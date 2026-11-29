@@ -5144,6 +5144,16 @@ class AtcBrain:
             rf"\b{re.escape(bearing)}(?:4)?{re.escape(distance)}\b",
             f"Bulls {bearing} range {distance}", normalized,
             flags=re.IGNORECASE)
+        # Whisper can split the same fusion at a pause after dropping the
+        # bearing's leading zero: "Bulls 46, 453" for "Bulls 046 for 53".
+        # Consume the leading 4 only when the remaining digits exactly match
+        # this task's expected range.
+        spoken_bearing = bearing.lstrip("0") or "0"
+        normalized = re.sub(
+            rf"\b(?:bulls?|bull'?s?eye)\s+0?{re.escape(spoken_bearing)}"
+            rf"\s*[, ]+\s*4{re.escape(distance)}\b",
+            f"Bulls {bearing} for {distance}", normalized,
+            flags=re.IGNORECASE)
         # The general STT number decoder treats "for" as a possible spoken
         # four between adjacent figures. Here it is the Bulls-range preposition.
         normalized = re.sub(

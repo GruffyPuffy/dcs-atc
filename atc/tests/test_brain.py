@@ -4785,6 +4785,35 @@ def test_stingray_training_task_accepts_epic_stt_readback(brain, airfield,
     assert pilot.stingray_training_tasks[-1]["readback_complete"]
 
 
+def test_stingray_training_task_accepts_split_fused_range_readback(
+        brain, airfield, monkeypatch):
+    from airspace import _destination
+
+    pilot = _stingray(brain)
+    pilot.stingray_radar_contact_confirmed = True
+    pilot.departure_climb_angels = 12
+    bull_lat, bull_lon = brain.bullseye
+    track = _track(airfield, bull_lat, bull_lon, alt_ft=12000.0)
+    target = _destination(
+        bull_lat, bull_lon,
+        46.0 - brain.cockpit_bearing_offset_deg, 53.0)
+    monkeypatch.setattr(airfield, "random_stingray_training_target",
+                        lambda: target)
+
+    order = brain.handle("Stingray, Colt 1, request training tasking", track,
+                         controller=Controller.STINGRAY)
+    assert "Bulls 046 for 53, Angels 12" in order
+
+    # Observed debrief rendering: the spoken "for" was fused with the range
+    # after Whisper dropped the bearing's leading zero.
+    reply = brain.handle(
+        "Bulls 46, 453, Angels 12, Colt 1",
+        controller=Controller.STINGRAY)
+
+    assert "readback correct" in reply.lower()
+    assert pilot.stingray_training_tasks[-1]["readback_complete"]
+
+
 def test_say_again_after_training_readback_feedback_repeats_task_order(
         brain, airfield, monkeypatch):
     from airspace import _destination
