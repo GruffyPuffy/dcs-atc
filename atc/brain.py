@@ -1796,13 +1796,24 @@ class AtcBrain:
             word = token.group()
             canonical = _READBACK_NUMBER_ALIASES.get(word)
             if canonical:
-                neighbors = tokens[max(0, index - 1):index] + tokens[index + 1:index + 2]
+                previous = tokens[index - 1:index]
+                following = tokens[index + 1:index + 2]
+                next_is_number = bool(following and (
+                    following[0].group().isdigit()
+                    or following[0].group() in numeric_words))
+                neighbors = previous + following
                 adjacent_number = any(
                     item.group().isdigit() or item.group() in numeric_words
                     for item in neighbors)
                 has_cue = bool(_READBACK_NUMBER_CUE_RE.search(
                     text[:token.start()]))
-                if adjacent_number or has_cue:
+                # "to" is especially ambiguous: "to niner niner" may be
+                # Whisper's rendering of "two niner niner", while the "to"
+                # after a complete heading ("heading 299 to join") is just a
+                # preposition. Only use the spoken-digit alias when another
+                # number follows, or an explicit cue such as "runway to" does.
+                if ((word == "to" and (next_is_number or has_cue))
+                        or (word != "to" and (adjacent_number or has_cue))):
                     word = canonical
             pieces.append(word)
         return cls._numbers(" ".join(pieces))
@@ -1813,12 +1824,14 @@ class AtcBrain:
         normalized = (text or "").lower()
         aliases = {
             "is here": "sierra",  # observed for "Sierra" in the MP debrief
+            "cra go": "sierra echo",  # observed for "Sierra Echo"
             "number": "november",
             "no member": "november",
             "whisky": "whiskey",
         }
         for heard, canonical in aliases.items():
-            pattern = r"\b" + r"\s+".join(map(re.escape, heard.split())) + r"\b"
+            pattern = (r"\b" + r"[\s,]+".join(
+                map(re.escape, heard.split())) + r"\b")
             normalized = re.sub(pattern, canonical, normalized)
         return re.findall(r"[a-z]+", normalized)
 
@@ -2085,7 +2098,10 @@ class AtcBrain:
         pilot.readback_replay = clearance
         item = self._readback_item(low, clearance)
         if pilot.arrival_join_heading:
-            spoken = self._numbers(self.callsigns.strip(low))
+            # Use the readback decoder here too: it contextually treats STT's
+            # "to" as the spoken digit "two" before another number word (for
+            # example, "turn left to niner niner" -> heading 299).
+            spoken = self._readback_numbers(self.callsigns.strip(low))
             expected_heading = (pilot.arrival_join_heading.lstrip("0") or "0")
             if not any((number.lstrip("0") or "0") == expected_heading
                        for number in spoken):

@@ -1394,6 +1394,22 @@ def test_control_join_wrong_heading_gets_feedback_and_can_be_corrected(
     assert brain.pilots["Colt 1"].arrival_join_readback_complete
 
 
+def test_control_join_readback_decodes_to_as_two_in_heading(brain, airfield):
+    track, _ = _start_control_join_for_readback(brain, airfield)
+    pilot = brain.pilots["Colt 1"]
+    # Keep the received clearance deterministic for the clipped STT example.
+    pilot.arrival_join_heading = "299"
+    pilot.arrival_join_turn = "left"
+
+    reply = brain.handle(
+        "turn left to Niner Niner, join via Entry East, Colt 1",
+        track,
+        controller=Controller.CONTROL)
+
+    assert "negative" not in reply.lower()
+    assert pilot.arrival_join_readback_complete
+
+
 def test_arrival_descent_backstop_waits_for_join_readback(brain, airfield):
     _, heading = _start_control_join_for_readback(brain, airfield)
     pilot = brain.pilots["Colt 1"]
@@ -1750,6 +1766,7 @@ def test_taxi_route_readback_normalizes_punctuation_spelling_and_length(brain):
         ("Charlie November", "Charlie, November"),
         ("Alpha November Delta Echo", "Alpha, November delta Echo"),
         ("Sierra Echo", "is here, echo"),
+        ("Sierra Echo", "CRA, go"),
         ("November Delta", "number delta"),
         ("November Alpha", "no member alpha"),
     )
