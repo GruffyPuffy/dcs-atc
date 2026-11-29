@@ -722,7 +722,7 @@ _CHANNEL_CHANGE_RE = re.compile(
 # generically ("request channel change", "when can I push"). This is a trainer:
 # the pilot may ask to move to *any* agency from any agency, so the request verb
 # is matched against any agency name rather than a hand-picked list.
-_AGENCY_WORDS = (r"ground|tower|control|approach|departure|stingray|awacs|"
+_AGENCY_WORDS = (r"ground|tower|control|approach|stingray|awacs|"
                  r"magic|overlord|center|centre")
 _CHANNEL_REQUEST_RE = re.compile(
     rf"\b(?:request(?:ing)?|ask(?:ing)? for|like|need|want|would like|"
@@ -730,6 +730,23 @@ _CHANNEL_REQUEST_RE = re.compile(
     rf"\b(?:channel|frequency|freq|push|switch|{_AGENCY_WORDS})\b"
     r"|\b(?:channel|frequency|freq)\s*(?:change|switch)\b"
     r"|\b(?:when can i|can i)\b[^.]*\bpush\b")
+
+# Explicit requests for an already issued clearance. Keep this separate from
+# ordinary clearance requests ("request clearance", "ready to copy clearance")
+# so those continue into the current phase handler.
+_LAST_CLEARANCE_RE = re.compile(
+    r"\b(?:last|previous)\s+(?:(?:taxi|departure|takeoff|landing)\s+)?clearance\b"
+    r"|\b(?:repeat|say again|read back|readback)\s+"
+    r"(?:(?:my|the|that|last|previous)\s+)?"
+    r"(?:(?:taxi|departure|takeoff|landing)\s+)?clearance\b"
+    r"|\b(?:what(?:\s+was|\s+is|'s)?|remind me of)\s+"
+    r"(?:(?:my|the|that|last|previous)\s+)?"
+    r"(?:(?:taxi|departure|takeoff|landing)\s+)?clearance\b"
+    r"|\b(?:forgot|missed|did not catch|didn't catch)\s+"
+    r"(?:(?:my|the|that|last|previous)\s+)?"
+    r"(?:(?:taxi|departure|takeoff|landing)\s+)?clearance\b"
+    r"|\bclearance\s+again\b",
+    re.IGNORECASE)
 # Everything the pilot said that is *not* the call itself: the agency name, the
 # callsign, the F-word of "F-word, calling" and punctuation. Used to tell a bare
 # check-in ("Tower, Epic 4") from a real call ("Tower, Epic 4, requesting taxi").
@@ -2236,6 +2253,11 @@ class AtcBrain:
         # readback-shaped retry may continue an incomplete exchange; ordinary
         # conversation (especially long comments containing words like
         # "exit" or "taxi") moves on and discards the pending expectation.
+        ground_taxi_position = (
+            controller == Controller.GROUND
+            and pilot.phase == Phase.TAXI
+            and bool(re.search(r"\b(ramp|apron|parking)\b", low))
+            and not bool(re.search(r"\b(request|taxi to|park at)\b", low)))
         if pilot.readback_pending:
             if self._is_callsign_only_call(low, speaker, callsign):
                 clearance = pilot.last_clearance or pilot.last_reply
@@ -2245,9 +2267,12 @@ class AtcBrain:
                 r"\b(say again|repeat|readback|read back|copy|roger|wilco|cleared|clear|"
                 r"hold short|line up|lined up|after departure|turn|heading|"
                 r"descend|climb|angels|exit|via|runway|qnh|in use)\b", low)
+            if _LAST_CLEARANCE_RE.search(low):
+                readback_cue = True
             if _vague_position_report(low):
                 readback_cue = None
-            if not readback_cue or len(low.split()) > 18:
+            if ((not readback_cue or len(low.split()) > 18)
+                    and not ground_taxi_position):
                 pilot.readback_pending = False
         if self._is_callsign_only_call(low, speaker, callsign):
             if (controller == Controller.GROUND and pilot.info_issued
@@ -2259,8 +2284,9 @@ class AtcBrain:
             return self._say("agency_ack", callsign,
                              agency=self._agency(controller))
         # Retain the expected instruction only for an immediate say-again.
-        if not re.search(r"\b(say again|repeat|repeat last|say again please|"
-                         r"repeat clearance)\b", low):
+        if (not re.search(r"\b(say again|repeat|repeat last|say again please)\b",
+                          low)
+                and not _LAST_CLEARANCE_RE.search(low)):
             pilot.readback_replay = ""
         reply = self._dispatch(callsign, pilot, low, track, controller, traffic,
                                speaker)
@@ -2478,9 +2504,16 @@ class AtcBrain:
         if re.search(r"\b(cancel|cancelling|canceling|disregard|abort|aborting|"
                      r"scratch that|scratch|belay|cancel clearance)\b", low):
             return self._cancel(callsign, pilot, controller)
-        if re.search(r"\b(say again|repeat|repeat last|say again please|"
-                     r"repeat clearance)\b", low):
-            return pilot.readback_replay or pilot.last_reply or self._say(
+        if (re.search(r"\b(say again|repeat|repeat last|say again please)\b",
+                      low)
+                or _LAST_CLEARANCE_RE.search(low)):
+            clearance = pilot.readback_replay or pilot.last_clearance
+            if clearance:
+                return clearance
+            if _LAST_CLEARANCE_RE.search(low):
+                return self._say("clearance_unavailable", callsign,
+                                 agency=self._agency(controller))
+            return pilot.last_reply or self._say(
                 "say_again", callsign, agency=self._agency(controller))
 
         # Frequency-change *request* ("request channel change", "request
@@ -3012,8 +3045,12 @@ class AtcBrain:
                      r"ready for|like|need|want|copy)\b[^.]*\b"
                      r"(clearance|ifr|clearance delivery)\b", low) \
                 and not re.search(r"\btaxi", low):
-            if re.search(r"\b(?:information|info)\s+[a-z]\b", low,
-                         re.IGNORECASE):
+            if re.search(
+                    r"\b(?:information|info)\s+(?:[a-z]|alpha|bravo|"
+                    r"charlie|delta|echo|foxtrot|golf|hotel|india|juliet|"
+                    r"kilo|lima|mike|november|oscar|papa|quebec|romeo|"
+                    r"sierra|tango|uniform|victor|whiskey|x-ray|yankee|"
+                    r"zulu)\b", low, re.IGNORECASE):
                 pilot.ground_information_complete = True
             if (pilot.phase == Phase.IDLE
                     and pilot.ground_info_readback_required
@@ -3094,6 +3131,67 @@ class AtcBrain:
             pilot.readback_fails = 0
             pilot.last_clearance = reply
             return reply
+        # A combined taxi readback + holding-short report is common and its
+        # clauses may arrive in either order. Validate the live position first
+        # (a claimed hold-short while still on the ramp is not accepted), then
+        # check the clearance and hand off to Tower in the same exchange.
+        holding_short_report = bool(re.search(r"\bholding short\b", low))
+        hold_short_readback = bool(re.search(r"\bhold short\b", low))
+        if (pilot.phase == Phase.TAXI
+                and (holding_short_report
+                     or (hold_short_readback and not pilot.readback_pending))):
+            if (track is not None and self.airfield is not None
+                    and not self.airfield.is_holding_short(
+                        track.lat, track.lon)):
+                challenge = self._challenge(callsign, self.ground_short,
+                                            track)
+                route = (self.airfield.taxi_route(
+                    track.lat, track.lon, self.runway)
+                    if self.airfield is not None else None)
+                instruction = self._say(
+                    "ground_continue_taxi", callsign,
+                    taxi_route=route or "Sierra Echo")
+                # Keep TAXI/readback state: the pilot still needs to reach the
+                # hold point and report again. The explicit instruction makes
+                # the next action clear after the position challenge.
+                return f"{challenge} {instruction}"
+            readback_reply = ""
+            if pilot.readback_pending and re.search(
+                    r"\b(clear|cleared|copy|roger|via|runway|taxi)\b", low):
+                readback_reply = self._check_readback(
+                    callsign, pilot, low,
+                    pilot.last_clearance or pilot.last_reply,
+                    Controller.GROUND)
+            pilot.phase = Phase.HOLDING
+            handoff = self._say("contact_tower", callsign)
+            return f"{readback_reply} {handoff}".strip()
+
+        # Once taxi clearance has been issued, a ramp/apron report is not a new
+        # check-in. Keep the pilot in the current taxi step and restate the
+        # route; do not send the initial weather/runway information again.
+        if (pilot.phase == Phase.TAXI
+                and re.search(r"\b(ramp|apron|parking)\b", low)
+                and not re.search(r"\b(request|taxi to|park at)\b", low)
+                and not (pilot.parking_cleared and pilot.readback_pending)):
+            route = (self.airfield.taxi_route(
+                track.lat, track.lon, self.runway)
+                if track is not None and self.airfield is not None else None)
+            return self._say("ground_taxi_position", callsign,
+                             taxi_route=route or "Sierra Echo")
+
+        # Runway/QNH information belongs to the initial Ground exchange. If it
+        # arrives after taxi clearance, identify the active clearance instead
+        # of grading it against the taxi-route readback.
+        if (pilot.phase == Phase.TAXI
+                and re.search(r"\b(qnh|q\.n\.h\.|in use)\b", low)
+                and not re.search(r"\b(taxi|via|hold short|holding short)\b",
+                                  low)):
+            route = (self.airfield.taxi_route(
+                track.lat, track.lon, self.runway)
+                if track is not None and self.airfield is not None else None)
+            return self._say("ground_taxi_clearance_reminder", callsign,
+                             taxi_route=route or "Sierra Echo")
+
         # Readback of the taxi clearance ("cleared taxi Sierra Echo and hold
         # short runway 25") -> "readback correct". Require clearance-like words
         # rather than the word "taxi" alone, which can appear in an unrelated
@@ -3136,18 +3234,9 @@ class AtcBrain:
         if vacated_report:
             return self._say("roger", callsign, agency=self.ground_short)
         if re.search(r"\bhold(?:ing)? short\b", low) and pilot.phase == Phase.TAXI:
-            # Cross-check the report against the live position: a pilot who
-            # claims to be holding short but is still on the ramp gets
-            # challenged, and their state does NOT advance.
-            if track is not None and self.airfield is not None \
-                    and not self.airfield.is_holding_short(track.lat, track.lon):
-                return self._challenge(callsign, self.ground_short, track)
+            # The combined report is handled above, including the case where
+            # no clearance readback is due.
             pilot.phase = Phase.HOLDING
-            # Match the Master Arms kneeboard: just hand the pilot to Tower
-            # ("contact Tower on channel 7"). The holding position is still
-            # cross-checked above (a pilot not actually at a holding point is
-            # challenged), but it is not named in the reply — the kneeboard
-            # dialog does not name it.
             return self._say("contact_tower", callsign)
         # Bare runup/hold-short follow-up: a pilot who got "say again" on a
         # readback may answer with just the missing item ("runway 07", 12:50:10
@@ -3166,8 +3255,9 @@ class AtcBrain:
         # X"), Ground also reads out the weather ("weather is CAVOK. Wind 270,
         # 2 knots, Runway 25 in use, QNH 2992."); with the information letter the
         # call is just runway/QNH.
-        if re.search(r"\b(ramp|apron|parking|taxiway|ship|hornets?|vipers?|"
-                     r"information|info)\b", low):
+        if (pilot.phase == Phase.IDLE
+                and re.search(r"\b(ramp|apron|parking|taxiway|ship|hornets?|vipers?|"
+                              r"information|info)\b", low)):
             pilot.info_issued = True
             pilot.ground_runway_readback_fails = 0
             pilot.ground_checkin_seen = True

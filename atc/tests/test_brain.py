@@ -3,6 +3,7 @@
 import dataclasses
 
 import brain as brain_module
+import pytest
 from brain import (AtcBrain, Controller, INCURSION_POLLS, Phase, Phraseology,
                    RADIO_ANSWER_KEYS, RADIO_ANSWER_POLICY,
                    RADIO_EMERGENCY_KEYS, RADIO_EMERGENCY_POLICY,
@@ -216,6 +217,40 @@ def test_ground_taxi(brain):
                          controller=Controller.GROUND)
     assert "cleared taxi" in reply
     assert brain.pilots["Colt 1"].phase == Phase.TAXI
+
+
+def test_ground_clearance_request_with_north_departure_is_not_frequency_change(
+        brain):
+    brain.handle("Ground, Colt one one", controller=Controller.GROUND)
+
+    reply = brain.handle(
+        "Kutaisi Ground, Colt one one, with information Quebec, 2996, "
+        "request clearance, north departure, and ready to copy clearance",
+        controller=Controller.GROUND)
+
+    assert "after departure" in reply.lower()
+    assert brain.pilots["Colt 1-1"].phase == Phase.CLEARANCE
+
+
+def test_ground_taxi_phase_reports_do_not_restart_initial_information(
+        brain, airfield):
+    ramp = _track(airfield, *airfield.parking_areas["Ramp South"])
+    brain.handle("Ground, Colt 1, requesting taxi", track=ramp,
+                 controller=Controller.GROUND)
+
+    apron = brain.handle("Colt 1, apron south", track=ramp,
+                         controller=Controller.GROUND)
+    assert "continue taxi via" in apron.lower()
+    assert "weather" not in apron.lower()
+    assert brain.pilots["Colt 1"].phase == Phase.TAXI
+    assert brain.pilots["Colt 1"].readback_pending
+
+    qnh = brain.handle("Colt 1, runway 25 in use, QNH 2996", track=ramp,
+                       controller=Controller.GROUND)
+    assert "current clearance is taxi" in qnh.lower()
+    assert "taxi route" not in qnh.lower()
+    assert brain.pilots["Colt 1"].phase == Phase.TAXI
+    assert brain.pilots["Colt 1"].readback_pending
 
 
 def test_ground_taxi_route_by_position(brain, airfield):
@@ -902,6 +937,48 @@ def test_say_again_does_not_use_up_a_readback_retry(brain):
                          controller=Controller.GROUND)
     assert "no further readback needed" in final.lower()
     assert not brain.pilots["Colt 1"].readback_pending
+
+
+@pytest.mark.parametrize("utterance", [
+    "Colt 1, what was my last clearance",
+    "Colt 1, I forgot my clearance, say again",
+    "Colt 1, last clearance",
+    "Colt 1, repeat my clearance",
+    "Colt 1, say again the clearance",
+    "Colt 1, I missed that clearance",
+    "Colt 1, what was my taxi clearance",
+    "Colt 1, clearance again please",
+])
+def test_pilot_can_ask_for_last_clearance_explicitly(brain, utterance):
+    pilot = brain._pilot("Colt 1")
+    pilot.last_clearance = "Colt 1, Ground, cleared taxi Sierra Echo."
+    pilot.last_reply = "Colt 1, Ground, runway 25 in use."
+
+    assert brain.handle(utterance, controller=Controller.GROUND) == pilot.last_clearance
+
+
+def test_explicit_last_clearance_without_one_does_not_replay_an_ack(brain):
+    pilot = brain._pilot("Colt 1")
+    pilot.last_reply = "Colt 1, Ground."
+    old_reply = pilot.last_reply
+
+    reply = brain.handle("Colt 1, last clearance?",
+                         controller=Controller.GROUND)
+
+    assert "no clearance on record" in reply.lower()
+    assert reply != old_reply
+
+
+def test_plain_clearance_request_does_not_trigger_clearance_replay(brain):
+    pilot = brain._pilot("Colt 1")
+    pilot.last_clearance = "stale sentinel clearance"
+    old_clearance = pilot.last_clearance
+
+    reply = brain.handle("Ground, Colt 1, request clearance",
+                         controller=Controller.GROUND)
+
+    assert "after departure" in reply.lower()
+    assert reply != old_clearance
 
 
 def test_readback_retry_limit_is_configurable(brain):
@@ -2880,6 +2957,48 @@ def test_holding_short_hands_to_tower(brain, airfield):
                          track=at_threshold, controller=Controller.GROUND)
     assert "contact Tower" in reply
     assert brain.pilots["Colt 1"].phase == Phase.HOLDING
+
+
+@pytest.mark.parametrize("call", [
+    "Colt 1, taxi Sierra Echo, holding short runway 25",
+    "Colt 1, holding short runway 25, taxi Sierra Echo",
+])
+def test_ground_combined_taxi_readback_and_hold_report_is_order_tolerant(
+        brain, airfield, call):
+    brain.handle("Ground, Colt 1, requesting taxi", controller=Controller.GROUND)
+    threshold = airfield.runway_threshold("25")
+    track = _track(airfield, threshold[0], threshold[1])
+
+    reply = brain.handle(call, track=track, controller=Controller.GROUND)
+
+    assert "contact Tower" in reply
+    assert brain.pilots["Colt 1"].phase == Phase.HOLDING
+
+
+def test_ground_combined_hold_report_challenged_and_reminds_taxi_instructions(
+        brain, airfield):
+    brain.handle("Ground, Colt 1, requesting taxi", controller=Controller.GROUND)
+    ramp = _track(airfield, *airfield.parking_areas["Ramp West"])
+
+    reply = brain.handle(
+        "Colt 1, taxi Sierra Echo, holding short runway 25",
+        track=ramp, controller=Controller.GROUND)
+
+    assert "negative" in reply.lower()
+    assert "continue taxi via" in reply.lower()
+    assert "hold short runway 25" in reply.lower()
+    assert brain.pilots["Colt 1"].phase == Phase.TAXI
+
+
+def test_trainer_menu_points_to_phase_aware_help(brain):
+    menu = brain.handle("Trainer, Colt 1", controller=Controller.GROUND)
+    assert "trainer commands" in menu.lower()
+    assert "say help for your next flight step" in menu.lower()
+
+    brain.pilots["Colt 1"].phase = Phase.TAXI
+    hint = brain.handle("Trainer, Colt 1, help", controller=Controller.GROUND)
+    assert "taxi to runway" in hint.lower()
+    assert "report holding short" in hint.lower()
 
 
 def test_ready_for_departure_challenged_when_not_at_runway(brain, airfield):
