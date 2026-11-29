@@ -198,10 +198,6 @@ _READBACK_NUMBER_ALIASES = {
     "fife": "five",
     "ait": "eight", "ate": "eight",
 }
-_READBACK_NUMBER_CUE_RE = re.compile(
-    r"\b(runway|channel|heading|angels?|altitude|qnh|feet|ft|bulls?"
-    r"|bull'?s?eye|marking|for|at)\s*$", re.IGNORECASE)
-
 # Stingray-only STT renderings of the radio abbreviation RTB (including the
 # observed R2D-style transcripts). These are intentionally not global aliases.
 _RTB_STT_VARIANT = r"(?:rtb|r\s*2\s*[- ]?\s*[bd]|r\s*[- ]?\s*t\s*[- ]?\s*[bdv])"
@@ -1745,78 +1741,82 @@ class AtcBrain:
         r"(?:\s+thousand)?\b")
 
     @classmethod
-    def _numbers(cls, text: str) -> set[str]:
-        """Every number in `text`, with spoken digits folded in.
+    def _number_candidates(cls, text: str, *, spoken: bool = False) -> set[str]:
+        """Decode numbers from clearance text or a spoken readback.
 
-        "two niner niner two" -> {2992}; "0 7 0" -> {070}; "1500 feet" -> {1500};
-        "angels fifteen" -> {15}; "angels thirty two" -> {32}. Used to compare a
-        readback against the clearance without depending on the filler words or
-        the exact phrasing.
+        Both paths share the same figure folding and punctuation handling.
+        ``spoken=True`` additionally enables cautious aliases for common STT
+        renderings (``tree``/3, ``to``/2, ``for``/4). Those aliases are only
+        enabled when the surrounding words make a numeric reading plausible.
+        "two niner niner two" -> {2992}; "0 7 0" -> {070}; "angels thirty two"
+        -> {32}.
         """
-        t = re.sub(r"[.,]", "", (text or "").lower())
-        t = cls._NUMBER_RUN_RE.sub(
-            lambda m: _spoken_figure(m.group(0)) or m.group(0), t)
-        t = re.sub(r"(?<=\d)\s+(?=\d)", "", t)  # "2 9 9 2" -> "2992"
-        return set(re.findall(r"\d+", t))
+        source = (text or "").lower()
+        if spoken:
+            tokens = list(re.finditer(r"[a-z]+|\d+", source))
+            pieces = []
+            numeric_words = set(_NUMBER_WORDS) | set(_READBACK_NUMBER_ALIASES)
+            for index, token in enumerate(tokens):
+                word = token.group()
+                canonical = _READBACK_NUMBER_ALIASES.get(word)
+                if canonical:
+                    previous = tokens[index - 1:index]
+                    following = tokens[index + 1:index + 2]
+                    next_is_number = bool(following and (
+                        following[0].group().isdigit()
+                        or following[0].group() in numeric_words))
+                    adjacent_number = any(
+                        item.group().isdigit()
+                        or item.group() in numeric_words
+                        for item in previous + following)
+                    prefix = source[:token.start()]
+                    numeric_cue = bool(re.search(
+                        r"\b(?:runway|channel|heading|angels?|altitude|qnh|"
+                        r"feet|ft|bulls?|bull'?s?eye|marking)\s*$", prefix))
+                    at_end = index == len(tokens) - 1
+                    has_runway_cue = bool(re.search(
+                        r"\b(?:runway|channel)\s*$", prefix))
+                    qnh_trailing_to = bool(
+                        word == "to"
+                        and re.search(r"\bqnh\s+\d+(?:\s+\d+)*\s*$",
+                                      prefix))
+                    # A "to" after a complete heading is normally a
+                    # preposition; runway/channel cues and following figures
+                    # are explicit enough to read it as two.
+                    if ((word == "to" and
+                         (next_is_number or has_runway_cue or qnh_trailing_to))
+                            or (word != "to" and
+                                (adjacent_number or
+                                 (numeric_cue and
+                                  (at_end or next_is_number))))):
+                        word = canonical
+                pieces.append(word)
+            source = " ".join(pieces)
+
+        folded = re.sub(r"[.,]", "", source)
+        folded = cls._NUMBER_RUN_RE.sub(
+            lambda match: _spoken_figure(match.group(0)) or match.group(0),
+            folded)
+        folded = re.sub(r"(?<=\d)\s+(?=\d)", "", folded)
+        return set(re.findall(r"\d+", folded))
 
     @staticmethod
-    def _number_read_back(number: str, spoken: set[str]) -> bool:
-        """True if `number` was read back, tolerating STT gluing the callsign on.
+    def _number_matches(expected: str, candidates: set[str]) -> bool:
+        """Match an expected figure against decoded readings.
 
-        STT often runs the callsign's digits into the last clearance number
-        ("...hold short runway zero seven" + "Ford one" -> "0741"), so an exact
-        set match would wrongly report the runway as missing. Accept a spoken
-        number that *starts with* the clearance number.
+        STT can glue callsign digits onto the final figure ("runway 25" +
+        callsign 1 -> "251"), so a candidate may start with the expected
+        figure. Leading zeros are also ignored ("07" and "7").
 
-        Leading zeros are also tolerated: STT writes the spoken word ("seven"
-        -> "7") while the clearance says "07", so compare with zeros stripped.
         """
-        bare = number.lstrip("0") or "0"
-        for s in spoken:
-            s_bare = s.lstrip("0") or "0"
-            if s == number or s_bare == bare:
+        bare = expected.lstrip("0") or "0"
+        for candidate in candidates:
+            candidate_bare = candidate.lstrip("0") or "0"
+            if candidate == expected or candidate_bare == bare:
                 return True
-            if len(s) > len(number) and s.startswith(number):
+            if len(candidate) > len(expected) and candidate.startswith(expected):
                 return True
         return False
-
-    @classmethod
-    def _readback_numbers(cls, text: str) -> set[str]:
-        """Decode likely spoken-number STT variants in a readback.
-
-        An alias such as ``to`` or ``for`` is rewritten only when it is next
-        to another number token or follows a number cue. This lets ``to five``
-        satisfy an expected 25 without treating ``taxi to Ramp`` as a spoken 2.
-        """
-        text = (text or "").lower()
-        tokens = list(re.finditer(r"[a-z]+|\d+", text))
-        pieces = []
-        numeric_words = set(_NUMBER_WORDS) | set(_READBACK_NUMBER_ALIASES)
-        for index, token in enumerate(tokens):
-            word = token.group()
-            canonical = _READBACK_NUMBER_ALIASES.get(word)
-            if canonical:
-                previous = tokens[index - 1:index]
-                following = tokens[index + 1:index + 2]
-                next_is_number = bool(following and (
-                    following[0].group().isdigit()
-                    or following[0].group() in numeric_words))
-                neighbors = previous + following
-                adjacent_number = any(
-                    item.group().isdigit() or item.group() in numeric_words
-                    for item in neighbors)
-                has_cue = bool(_READBACK_NUMBER_CUE_RE.search(
-                    text[:token.start()]))
-                # "to" is especially ambiguous: "to niner niner" may be
-                # Whisper's rendering of "two niner niner", while the "to"
-                # after a complete heading ("heading 299 to join") is just a
-                # preposition. Only use the spoken-digit alias when another
-                # number follows, or an explicit cue such as "runway to" does.
-                if ((word == "to" and (next_is_number or has_cue))
-                        or (word != "to" and (adjacent_number or has_cue))):
-                    word = canonical
-            pieces.append(word)
-        return cls._numbers(" ".join(pieces))
 
     @staticmethod
     def _taxi_route_words(text: str) -> list[str]:
@@ -1846,7 +1846,8 @@ class AtcBrain:
         repaired = re.sub(
             rf"\b(runway|hold short)\s+({digit})\s+to\b",
             r"\1 \2 two", low)
-        if self._number_read_back(number, self._numbers(repaired)):
+        if self._number_matches(
+                number, self._number_candidates(repaired, spoken=True)):
             return True
 
         # Observed transcript: "hold short, running to 5" for runway 25.
@@ -1877,12 +1878,12 @@ class AtcBrain:
         """
         clearance = self.callsigns.strip(clearance or "")
         low = self.callsigns.strip(low or "")
-        spoken = self._readback_numbers(low)
+        spoken = self._number_candidates(low, spoken=True)
         taxi_runway = re.search(
             r"\bhold short runway\s+(\d+)\b", clearance, re.IGNORECASE)
         missing_num = [
-            n for n in self._numbers(clearance)
-            if not self._number_read_back(n, spoken)
+            n for n in self._number_candidates(clearance)
+            if not self._number_matches(n, spoken)
             and not (taxi_runway and n == taxi_runway.group(1)
                      and self._taxi_runway_readback_matches(n, low))]
         # Only a gate named as "Exit X" / "Entry X" counts. A bare gate word
@@ -1998,9 +1999,9 @@ class AtcBrain:
                                          or pilot.last_reply)
         if not clearance:
             return False
-        spoken = self._readback_numbers(low)
-        if all(self._number_read_back(n, spoken)
-               for n in self._numbers(clearance)):
+        spoken = self._number_candidates(low, spoken=True)
+        if all(self._number_matches(n, spoken)
+               for n in self._number_candidates(clearance)):
             return True
         for g in self.gates:
             if re.search(rf"\b(?:exit|entry)\s+{re.escape(g)}\b",
@@ -2101,10 +2102,10 @@ class AtcBrain:
             # Use the readback decoder here too: it contextually treats STT's
             # "to" as the spoken digit "two" before another number word (for
             # example, "turn left to niner niner" -> heading 299).
-            spoken = self._readback_numbers(self.callsigns.strip(low))
             expected_heading = (pilot.arrival_join_heading.lstrip("0") or "0")
-            if not any((number.lstrip("0") or "0") == expected_heading
-                       for number in spoken):
+            if not self._number_matches(
+                    expected_heading, self._number_candidates(
+                        self.callsigns.strip(low), spoken=True)):
                 item = f"heading {pilot.arrival_join_heading}"
         said_turn = re.search(r"\b(?:turn\s+)?(left|right)\b", low)
         if (item is None and said_turn
@@ -2510,12 +2511,14 @@ class AtcBrain:
                 r"\b(request(?:ing)?|need|want|like|would like|asking for|"
                 r"give me)\b", low))
             if not request_vector:
-                spoken = self._numbers(low)
+                spoken = self._number_candidates(low, spoken=True)
                 runway_readback = (
                     not pilot.vector_runway
-                    or self._number_read_back(pilot.vector_runway, spoken))
+                    or self._number_matches(
+                        pilot.vector_runway, spoken))
                 if (pilot.vector_heading
-                        and self._number_read_back(pilot.vector_heading, spoken)
+                        and self._number_matches(
+                            pilot.vector_heading, spoken)
                         and runway_readback):
                     return ""
                 return self._say("say_again", callsign,
@@ -3200,8 +3203,9 @@ class AtcBrain:
         # pilot gets "say again", stalling the flow at the very first exchange.
         if pilot.phase == Phase.IDLE and pilot.info_issued and re.search(
                 r"\b(runway|in use|qnh|q\.?n\.?h\.?)\b", low):
-            spoken = self._readback_numbers(self.callsigns.strip(low))
-            if not self._number_read_back(self.runway, spoken):
+            spoken = self._number_candidates(
+                self.callsigns.strip(low), spoken=True)
+            if not self._number_matches(self.runway, spoken):
                 pilot.ground_runway_readback_fails += 1
                 if (pilot.ground_runway_readback_fails
                         > self.readback_retries):

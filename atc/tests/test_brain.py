@@ -520,8 +520,10 @@ def test_ground_runway_25_readback_accepts_q5_stt_and_preserves_qnh(brain):
 
     assert "readback correct" in reply.lower()
     assert "ready for clearance" in reply.lower()
-    assert "25" in AtcBrain._readback_numbers("Q5 in use, QNH 2996")
-    assert "2996" in AtcBrain._readback_numbers("Q5 in use, QNH 2996")
+    assert "25" in AtcBrain._number_candidates(
+        "Q5 in use, QNH 2996", spoken=True)
+    assert "2996" in AtcBrain._number_candidates(
+        "Q5 in use, QNH 2996", spoken=True)
 
 
 def test_ground_q5_readback_does_not_match_runway_07(brain):
@@ -1018,10 +1020,101 @@ def test_corrected_readback_is_confirmed_once(brain):
 
 def test_readback_numbers_accept_spoken_digits():
     from brain import AtcBrain
-    assert "25" in AtcBrain._numbers("runway two five")
-    assert "2992" in AtcBrain._numbers("qnh two niner niner two")
-    assert "1500" in AtcBrain._numbers("one five zero zero feet")
-    assert "070" in AtcBrain._numbers("heading zero seven zero")
+    assert "25" in AtcBrain._number_candidates("runway two five")
+    assert "2992" in AtcBrain._number_candidates("qnh two niner niner two")
+    assert "1500" in AtcBrain._number_candidates("one five zero zero feet")
+    assert "070" in AtcBrain._number_candidates("heading zero seven zero")
+
+
+@pytest.mark.parametrize(("heard", "expected"), [
+    ("QNH 2992", "2992"),
+    ("QNH 29.92", "2992"),
+    ("QNH two niner niner two", "2992"),
+    ("QNH two, niner, niner, two", "2992"),
+    ("QNH 2, 9, 9, 2", "2992"),
+    ("QNH 299 to", "2992"),
+    ("heading 299 to join", "299"),
+    ("heading two, niner, niner", "299"),
+    ("turn left to Niner Niner", "299"),
+    ("turn left to 99", "299"),
+    ("heading tree niner", "39"),
+    ("heading free niner", "39"),
+    ("heading wun fife", "15"),
+    ("heading won fife", "15"),
+    ("heading too niner", "29"),
+    ("heading fower niner", "49"),
+    ("heading fife ait", "58"),
+    ("heading fife ate", "58"),
+    ("heading for tree", "43"),
+    ("runway zero seven", "07"),
+    ("channel seven", "7"),
+    ("altitude one, five, zero, zero feet", "1500"),
+    ("Angels fifteen", "15"),
+])
+def test_readback_number_variants_match_expected_value(heard, expected):
+    spoken = AtcBrain._number_candidates(heard, spoken=True)
+    assert AtcBrain._number_matches(expected, spoken), (heard, spoken)
+
+
+@pytest.mark.parametrize(("heard", "expected"), [
+    ("heading 299 to join", "2992"),
+    ("heading to join", "2"),
+    ("heading for taxi", "4"),
+    ("taxi to Ramp North", "2"),
+    ("QNH two niner niner two", "2996"),
+    ("turn right heading 299", "239"),
+])
+def test_readback_number_variants_do_not_match_unrelated_values(
+        heard, expected):
+    spoken = AtcBrain._number_candidates(heard, spoken=True)
+    assert not AtcBrain._number_matches(expected, spoken), (heard, spoken)
+
+
+def test_fused_bullseye_separator_is_not_a_global_number_rewrite():
+    assert AtcBrain._number_candidates(
+        "heading 443", spoken=True) == {"443"}
+
+
+def test_readback_item_uses_qnh_context_for_trailing_to(brain):
+    clearance = "Adder 1-1, Ground, QNH 2992."
+    assert brain._readback_item("QNH 299 to, Adder one one", clearance) is None
+
+
+@pytest.mark.parametrize(("heard", "clearance", "expected_failure"), [
+    # Punctuation between spoken digits is handled by the same readback
+    # decoder as uninterrupted speech and digit strings.
+    ("QNH two, niner, niner, two", "Ground QNH 2992", None),
+    ("QNH 2, 9, 9, 2", "Ground QNH 2992", None),
+    ("heading two, three, niner", "turn left heading 239", None),
+    ("QNH 2, 9, 9, 6", "Ground QNH 2992", "QNH 2992"),
+    # The same "to" is a spoken two in a runway readback, but an ordinary
+    # preposition after a complete heading.
+    ("runway to", "cleared runway 2", None),
+    ("heading 299 to join", "turn left heading 299", None),
+    ("heading 299 to join", "turn left heading 2992", "heading 2992"),
+    # "for" is a digit when adjacent to another spoken figure, not filler.
+    ("heading for tree", "turn left heading 43", None),
+    ("heading for taxi", "turn left heading 4", "heading 4"),
+    # Generic number matching keeps 443 literal; only the task-aware Stingray
+    # parser may split its leading four as the Bullseye range separator.
+    ("heading 443", "turn left heading 443", None),
+    ("heading 443", "turn left heading 43", "heading 43"),
+])
+def test_readback_number_interpretations_stay_in_their_context(
+        brain, heard, clearance, expected_failure):
+    assert brain._readback_item(heard, clearance) == expected_failure
+
+
+@pytest.mark.parametrize(("heard", "expected"), [
+    ("heading tree", "3"),
+    ("heading fower", "4"),
+    ("heading fife", "5"),
+    ("heading wun", "1"),
+    ("heading ate", "8"),
+])
+def test_single_word_number_aliases_match_an_explicit_heading(heard, expected):
+    spoken = AtcBrain._number_candidates(heard, spoken=True)
+    assert AtcBrain._number_matches(expected, spoken), (heard, spoken)
 
 
 def test_readback_decoder_accepts_casual_number_pronunciations():
@@ -1031,12 +1124,12 @@ def test_readback_decoder_accepts_casual_number_pronunciations():
         ("free two", "32"), ("wun fife", "15"),
         ("runway to", "2"), ("heading for tree", "43"),
     ):
-        spoken = AtcBrain._readback_numbers(phrase)
-        assert AtcBrain._number_read_back(expected, spoken), (phrase, spoken)
+        spoken = AtcBrain._number_candidates(phrase, spoken=True)
+        assert AtcBrain._number_matches(expected, spoken), (phrase, spoken)
     # Common filler must not count as a number when it is not part of a
     # number sequence or attached to an expected-number cue.
-    assert not AtcBrain._number_read_back(
-        "2", AtcBrain._readback_numbers("taxi to Ramp North"))
+    assert not AtcBrain._number_matches(
+        "2", AtcBrain._number_candidates("taxi to Ramp North", spoken=True))
 
 
 def test_picture_decoder_accepts_casual_number_pronunciations():
@@ -1055,12 +1148,13 @@ def test_readback_numbers_accept_compound_number_words():
     # 2026-10-22: "angels fifteen" compared against a "15" clearance as if the
     # pilot had said nothing at all).
     from brain import AtcBrain
-    assert "15" in AtcBrain._numbers("angels fifteen")
-    assert "32" in AtcBrain._numbers("angels thirty two")
-    assert "240" in AtcBrain._numbers("flight level two four zero")
-    assert "21000" in AtcBrain._numbers("angels two one thousand")
+    assert "15" in AtcBrain._number_candidates("angels fifteen")
+    assert "32" in AtcBrain._number_candidates("angels thirty two")
+    assert "240" in AtcBrain._number_candidates("flight level two four zero")
+    assert "21000" in AtcBrain._number_candidates("angels two one thousand")
     # The digit-by-digit form still works and agrees with the compound form.
-    assert AtcBrain._numbers("angels one five") == AtcBrain._numbers("angels fifteen")
+    assert AtcBrain._number_candidates(
+        "angels one five") == AtcBrain._number_candidates("angels fifteen")
 
 
 def test_radio_stt_normalizes_singular_angels_and_cued_er_suffix():
@@ -1765,6 +1859,7 @@ def test_taxi_route_readback_normalizes_punctuation_spelling_and_length(brain):
         ("Whiskey", "WHISKY"),
         ("Charlie November", "Charlie, November"),
         ("Alpha November Delta Echo", "Alpha, November delta Echo"),
+        ("Sierra Echo", "Sierra, Echo"),
         ("Sierra Echo", "is here, echo"),
         ("Sierra Echo", "CRA, go"),
         ("November Delta", "number delta"),
@@ -4929,6 +5024,48 @@ def test_stingray_training_task_accepts_split_fused_range_readback(
 
     assert "readback correct" in reply.lower()
     assert pilot.stingray_training_tasks[-1]["readback_complete"]
+
+
+@pytest.mark.parametrize("wrong_readback", [
+    "Bulls 44, 442, Angels 15, Colt 1",
+    # A flat number set contains both expected figures, but their roles are
+    # reversed. Bearing and range must be checked in their respective fields.
+    "Bulls 43 for 44, Angels 15, Colt 1",
+])
+def test_stingray_training_readback_disambiguates_443_using_task(
+        brain, airfield, monkeypatch, wrong_readback):
+    from airspace import _destination
+
+    pilot = _stingray(brain)
+    pilot.stingray_radar_contact_confirmed = True
+    pilot.departure_climb_angels = 15
+    bull_lat, bull_lon = brain.bullseye
+    track = _track(airfield, bull_lat, bull_lon, alt_ft=15000.0)
+    target = _destination(
+        bull_lat, bull_lon,
+        44.0 - brain.cockpit_bearing_offset_deg, 43.0)
+    monkeypatch.setattr(airfield, "random_stingray_training_target",
+                        lambda: target)
+
+    order = brain.handle("Stingray, Colt 1, request training tasking", track,
+                         controller=Controller.STINGRAY)
+    assert "Bulls 044 for 43, Angels 15" in order
+
+    wrong_range = brain.handle(wrong_readback,
+                               controller=Controller.STINGRAY)
+    assert "negative" in wrong_range.lower()
+    task = pilot.stingray_training_tasks[-1]
+    assert task["readback_fails"] == 1
+    assert not task["readback_complete"]
+    assert brain._readback_item(
+        wrong_readback, task["readback_clearance"]) is not None
+
+    # Whisper can fuse the spoken "for" into the range: "44, 443" can be
+    # the task bearing 044 followed by "for 43", rather than literal 443.
+    reply = brain.handle("Bulls 44, 443, Angels 15, Colt 1",
+                         controller=Controller.STINGRAY)
+    assert "readback correct" in reply.lower()
+    assert task["readback_complete"]
 
 
 def test_say_again_after_training_readback_feedback_repeats_task_order(
