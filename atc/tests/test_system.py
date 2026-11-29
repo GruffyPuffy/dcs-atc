@@ -22,6 +22,14 @@ def _scenario(airfield, brain):
     return Scenario(airfield, brain)
 
 
+def _join_readback(brain, callsign="Colt 1"):
+    """Read back the join details actually assigned to this pilot."""
+    pilot = brain.pilots[callsign]
+    heading = (f"heading {pilot.arrival_join_heading} "
+               if pilot.arrival_join_heading else "")
+    return f"{heading}join via {pilot.entry_gate}, {callsign}"
+
+
 def _pass_departure_exit(sc, brain, airfield, gate=None):
     """Advance the radar track through an outbound gate arc."""
     gate = gate or brain.pilots["Colt 1"].exit_gate or "West"
@@ -264,7 +272,7 @@ def test_light_path_return_and_landing(airfield, brain):
     r = sc.say("Kutaisi Control, Colt 1, inbound 10 miles east at 4000 feet",
                Controller.CONTROL)
     assert "join via Entry East" in r           # best entry for runway 25
-    r = sc.say("150 to join via Entry East, Colt 1", Controller.CONTROL)
+    r = sc.say(_join_readback(brain), Controller.CONTROL)
     assert "descend to 1500 feet" in r.lower()
     # Straight to Tower (no formal Control→Tower handoff required).
     sc.at_gate("East")
@@ -378,7 +386,7 @@ def test_full_arrival_two_ship(airfield, brain):
     r = sc.say("Kutaisi Control, Colt 1, inbound 10 miles east at 4000 feet",
                Controller.CONTROL)
     assert "join via Entry East" in r
-    r = sc.say("150 to join via Entry East, Colt 1", Controller.CONTROL)
+    r = sc.say(_join_readback(brain), Controller.CONTROL)
     assert "descend to 1500 feet" in r.lower()
     # Readback of the descent does not itself trigger a Tower handoff.
     r = sc.say("Descend to 1500 feet, Colt 1", Controller.CONTROL)
@@ -637,7 +645,7 @@ def test_entry_report_far_from_gate_is_challenged(airfield, brain):
     sc = _scenario(airfield, brain).at_gate("North")  # far from Entry West
     sc.say("Kutaisi Control, Colt 1, inbound 35 miles north at Angels 12",
            Controller.CONTROL)
-    sc.say("150 to join via Entry East, Colt 1", Controller.CONTROL)
+    sc.say(_join_readback(brain), Controller.CONTROL)
     # Still far from Entry West, but claims to be there (before the descend
     # readback would hand the flight off).
     r = sc.say("Control, Colt 1, entry west", Controller.CONTROL)
@@ -651,7 +659,7 @@ def test_entry_report_at_gate_hands_to_tower(airfield, brain):
     sc = _scenario(airfield, brain).at_gate("West")
     sc.say("Kutaisi Control, Colt 1, inbound 35 miles west at Angels 12",
            Controller.CONTROL)
-    sc.say("150 to join via Entry East, Colt 1", Controller.CONTROL)
+    sc.say(_join_readback(brain), Controller.CONTROL)
     r = sc.say("Control, Colt 1, entry west", Controller.CONTROL)
     assert "contact Tower" in r
     assert sc.phase() == Phase.INBOUND
@@ -700,7 +708,7 @@ def test_arrival_descent_split_avoids_back_to_back_calls(
            Controller.CONTROL)
     brain.pilots["Colt 1"].entry_gate = "East"
 
-    reply = sc.say("150 to join via Entry East, Colt 1", Controller.CONTROL)
+    reply = sc.say(_join_readback(brain), Controller.CONTROL)
 
     assert expected_altitude in reply
     assert brain.pilots["Colt 1"].descend_issued is (expected_altitude == "1500")
@@ -717,7 +725,7 @@ def test_far_inbound_gets_intermediate_descent(airfield, brain):
     sc.lon = airfield.ctr.center_lon
     sc.say("Kutaisi Control, Colt 1, inbound 35 miles north at Angels 12",
            Controller.CONTROL)
-    r = sc.say("150 to join via Entry East, Colt 1", Controller.CONTROL)
+    r = sc.say(_join_readback(brain), Controller.CONTROL)
     assert "descend and maintain 5000" in r.lower()
     assert brain.pilots["Colt 1"].descend_intermediate is True
     assert brain.pilots["Colt 1"].descend_issued is False
@@ -728,7 +736,7 @@ def test_close_inbound_gets_final_descent(airfield, brain):
     sc = _scenario(airfield, brain).at_gate("East").set_alt(4000)
     sc.say("Kutaisi Control, Colt 1, inbound 10 miles east at Angels 12",
            Controller.CONTROL)
-    r = sc.say("150 to join via Entry East, Colt 1", Controller.CONTROL)
+    r = sc.say(_join_readback(brain), Controller.CONTROL)
     assert "descend to 1500 feet" in r.lower()
     assert brain.pilots["Colt 1"].descend_issued is True
 
@@ -740,7 +748,7 @@ def test_far_inbound_already_below_5000_skips_intermediate_clearance(
     sc.lon = airfield.ctr.center_lon
     sc.say("Kutaisi Control, Colt 1, inbound 35 miles north at 4000 feet",
            Controller.CONTROL)
-    reply = sc.say("150 to join via Entry East, Colt 1", Controller.CONTROL)
+    reply = sc.say(_join_readback(brain), Controller.CONTROL)
     assert "5000" not in reply
     assert brain.pilots["Colt 1"].descend_intermediate is True
     assert brain.pilots["Colt 1"].descend_readback is True
@@ -757,7 +765,7 @@ def test_inbound_already_below_1500_gets_no_descent_clearance(
     sc = _scenario(airfield, brain).at_gate("East").set_alt(1200)
     sc.say("Kutaisi Control, Colt 1, inbound 10 miles east at 1200 feet",
            Controller.CONTROL)
-    reply = sc.say("150 to join via Entry East, Colt 1", Controller.CONTROL)
+    reply = sc.say(_join_readback(brain), Controller.CONTROL)
     assert "descend" not in reply.lower()
     assert brain.pilots["Colt 1"].descend_issued is True
     assert brain.pilots["Colt 1"].descend_readback is True
@@ -771,7 +779,7 @@ def test_final_descent_issued_when_close_after_step(airfield, brain):
     sc.lon = airfield.ctr.center_lon
     sc.say("Kutaisi Control, Colt 1, inbound 35 miles north at Angels 12",
            Controller.CONTROL)
-    sc.say("150 to join via Entry East, Colt 1", Controller.CONTROL)
+    sc.say(_join_readback(brain), Controller.CONTROL)
     assert brain.pilots["Colt 1"].descend_intermediate is True
     # Still far: no final descent yet.
     assert brain.check_arrival_descent("Colt 1", sc._track()) is None
@@ -1340,7 +1348,7 @@ def test_full_lifecycle_all_pages(airfield, brain):
                Controller.CONTROL)
     assert "join via Entry East" in r
     assert sc.phase() == Phase.INBOUND
-    r = sc.say("150 to join via Entry East, Colt 1", Controller.CONTROL)
+    r = sc.say(_join_readback(brain), Controller.CONTROL)
     assert "descend to 1500 feet" in r.lower()
 
     # Tower: entry, runway in sight (break), on final (land).
@@ -1699,7 +1707,7 @@ def test_debrief_descending_and_maintaining_5000_is_accepted(airfield, brain):
     sc.lon = airfield.ctr.center_lon
     sc.say("Kutaisi Control, Colt 1, inbound 35 miles north at Angels 12",
            Controller.CONTROL)
-    r = sc.say("150 to join via Entry East, Colt 1", Controller.CONTROL)
+    r = sc.say(_join_readback(brain), Controller.CONTROL)
     assert "descend and maintain 5000" in r.lower()
     reply = sc.say("descending and maintaining 5,000 feet, Colt 1",
                    Controller.CONTROL)

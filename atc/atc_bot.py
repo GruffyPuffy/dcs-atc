@@ -1041,6 +1041,14 @@ def main() -> None:
             for callsign, reminder in reminders:
                 log(f"READBACK REMINDER: {callsign}")
                 speak_to_pilot(callsign, reminder)
+                # For a join readback, the one-shot reminder is the final
+                # timeout: queue its "no further readback needed" notice
+                # before releasing the radar descent backstop. This preserves
+                # radio order and prevents the flight from getting stuck.
+                with lock:
+                    released = brain.complete_join_readback_timeout(callsign)
+                if released:
+                    log(f"JOIN READBACK TIMEOUT: {callsign}; continue arrival")
             if state is None:
                 continue
             try:

@@ -863,6 +863,7 @@ class PilotState:
     arrival_join_turn: str = ""  # left/right, or empty for fly heading
     arrival_join_readback_complete: bool = False
     arrival_join_readback_fails: int = 0
+    arrival_join_readback_timed_out: bool = False
     vector_heading: str = ""  # latest assigned vector, used to consume readback
     vector_runway: str = ""
     departure_previous_range_nm: float | None = None
@@ -1647,7 +1648,25 @@ class AtcBrain:
 
     def readback_reminder(self, callsign: str) -> str:
         """Render the one-shot, non-blocking reminder for a pilot."""
+        pilot = self.pilots.get(callsign)
+        if (pilot is not None and pilot.arrival_join_issued
+                and not pilot.arrival_join_readback_complete):
+            return self.phraseology.render(
+                "join_readback_timeout", callsign=callsign,
+                control=self.control_short)
         return self.phraseology.render("readback_reminder", callsign=callsign)
+
+    def complete_join_readback_timeout(self, callsign: str) -> bool:
+        """Release a silent join readback after its final reminder is queued."""
+        pilot = self.pilots.get(callsign)
+        if (pilot is None or not pilot.arrival_join_issued
+                or pilot.arrival_join_readback_complete):
+            return False
+        pilot.arrival_join_readback_complete = True
+        pilot.arrival_join_readback_fails = 0
+        pilot.readback_pending = False
+        pilot.arrival_join_readback_timed_out = True
+        return True
 
     def take_radio_policy(self) -> tuple[str, float]:
         """Take the policy associated with the last generated reply."""
@@ -2041,6 +2060,7 @@ class AtcBrain:
         pilot.arrival_join_turn = turn or ""
         pilot.arrival_join_readback_complete = False
         pilot.arrival_join_readback_fails = 0
+        pilot.arrival_join_readback_timed_out = False
 
     def _arrival_join_readback_feedback(self, callsign: str,
                                         pilot: PilotState, low: str,
@@ -3023,6 +3043,7 @@ class AtcBrain:
         pilot.arrival_join_turn = ""
         pilot.arrival_join_readback_complete = False
         pilot.arrival_join_readback_fails = 0
+        pilot.arrival_join_readback_timed_out = False
         pilot.vector_heading = ""
         pilot.vector_runway = ""
         pilot.arrival_previous_range_nm = None
@@ -4076,11 +4097,26 @@ class AtcBrain:
                 r"\b(join|via|heading|turn|descend\w*|descent|maintain\w*|"
                 r"level(?:ling|ling off)?|1500?|5000?)\b", low):
             join_feedback = ""
-            if (pilot.arrival_join_issued
-                    and not pilot.arrival_join_readback_complete
-                    and re.search(r"\b(join|via|entry|heading|turn)\b", low)):
-                join_feedback = self._arrival_join_readback_feedback(
-                    callsign, pilot, low, Controller.CONTROL)
+            join_pending = (pilot.arrival_join_issued
+                            and not pilot.arrival_join_readback_complete)
+            if join_pending:
+                if re.search(r"\b(join|via|entry|heading|turn)\b", low):
+                    join_feedback = self._arrival_join_readback_feedback(
+                        callsign, pilot, low, Controller.CONTROL)
+                    # Keep the join and descent exchanges serial. In
+                    # particular, do not append a descent clearance to
+                    # feedback for an incomplete/incorrect join readback.
+                    if not pilot.arrival_join_readback_complete:
+                        return join_feedback
+                elif re.search(r"\b(descend\w*|descent|maintain\w*|"
+                               r"level(?:ling|ling off)?|1500?|5000?)\b",
+                               low):
+                    # A descent phrase cannot satisfy a still-pending join
+                    # readback, and must not trigger the next clearance.
+                    return self._say(
+                        "readback_incomplete_retry", callsign,
+                        agency=self._agency(Controller.CONTROL),
+                        item="assigned heading and entry")
             if not pilot.descend_issued:
                 # Step the descent by distance: far out -> an intermediate
                 # altitude; close to the entry -> the final 1500 ft. The
@@ -5427,8 +5463,18 @@ class AtcBrain:
         pilot = self._pilot(callsign)
         if (pilot.phase != Phase.INBOUND
                 or pilot.pending_handoff_to == Controller.TOWER.value
-                or pilot.descend_issued):
+                or pilot.descend_issued
+                or (pilot.arrival_join_issued
+                    and not pilot.arrival_join_readback_complete)):
             return None
+        if pilot.arrival_join_readback_timed_out:
+            # The final no-readback reminder releases the serial voice flow.
+            # Run the same distance-based descent step the successful join
+            # readback would have triggered (5000 ft when far out, 1500 ft
+            # when already inside the intermediate gate).
+            pilot.arrival_join_readback_timed_out = False
+            reply = self._descend_reply(callsign, pilot, track)
+            return reply or None
         gate = pilot.entry_gate or self._pick_entry_gate(track, None, pilot)
         distance = self._distance_to_gate(track, gate)
         if distance is not None and distance <= DESCENT_FINAL_NM:

@@ -1306,7 +1306,7 @@ def test_new_departure_resets_previous_stingray_handoff(brain, airfield):
 def test_control_join_readback_descends(brain):
     brain.handle("Control, Colt 1, inbound 35 miles north",
                  controller=Controller.CONTROL)
-    reply = brain.handle("150 to join via Entry East, Colt 1",
+    reply = brain.handle(_join_readback(brain),
                          controller=Controller.CONTROL)
     assert "descend to 1500 feet" in reply
     assert brain.pilots["Colt 1"].descend_issued
@@ -1365,6 +1365,13 @@ def _start_control_join_for_readback(brain, airfield):
     return south, heading
 
 
+def _join_readback(brain, callsign="Colt 1"):
+    pilot = brain.pilots[callsign]
+    heading = (f"heading {pilot.arrival_join_heading} "
+               if pilot.arrival_join_heading else "")
+    return f"{heading}join via {pilot.entry_gate}, {callsign}"
+
+
 def test_control_join_wrong_heading_gets_feedback_and_can_be_corrected(
         brain, airfield):
     south, heading = _start_control_join_for_readback(brain, airfield)
@@ -1377,14 +1384,95 @@ def test_control_join_wrong_heading_gets_feedback_and_can_be_corrected(
     assert f"heading {heading:03d}" in reply.lower()
     assert brain.pilots["Colt 1"].phase == Phase.INBOUND
     assert not brain.pilots["Colt 1"].arrival_join_readback_complete
-    assert (brain.pilots["Colt 1"].descend_intermediate
-            or brain.pilots["Colt 1"].descend_issued)
+    assert not brain.pilots["Colt 1"].descend_intermediate
+    assert not brain.pilots["Colt 1"].descend_issued
 
     corrected = brain.handle(
         f"turn right heading {heading:03d} to join via Entry East, Colt 1",
         track=south, controller=Controller.CONTROL)
     assert "readback correct" in corrected.lower()
     assert brain.pilots["Colt 1"].arrival_join_readback_complete
+
+
+def test_arrival_descent_backstop_waits_for_join_readback(brain, airfield):
+    _, heading = _start_control_join_for_readback(brain, airfield)
+    pilot = brain.pilots["Colt 1"]
+    gate = airfield.gates[pilot.entry_gate.removeprefix("Entry ")]
+    near = _Track(
+        callsign="Colt 1", inside=False,
+        lat=gate[0] + _math.degrees(10 * 1852 / 6_371_000),
+        lon=gate[1], alt_ft=8000, distance_nm=10, relative="near entry")
+
+    # The independent radar backstop must not interleave a second clearance
+    # while the pilot still owes the join heading/entry readback.
+    assert brain.check_arrival_descent("Colt 1", near) is None
+    assert not pilot.descend_issued
+    premature_descent = brain.handle(
+        "descend to 1500 feet, Colt 1", near,
+        controller=Controller.CONTROL)
+    assert "negative" in premature_descent.lower()
+    assert not pilot.descend_issued
+
+    readback = brain.handle(
+        f"turn {pilot.arrival_join_turn} heading {heading:03d} to join via "
+        f"{pilot.entry_gate}, Colt 1",
+        near, controller=Controller.CONTROL)
+    assert "descend to 1500 feet" in readback.lower()
+    assert pilot.arrival_join_readback_complete
+    assert pilot.descend_issued
+    assert brain.check_arrival_descent("Colt 1", near) is None
+
+
+def test_join_readback_timeout_releases_descent_backstop(brain, airfield):
+    south = _track(airfield, airfield.ctr.center_lat - 0.3,
+                   airfield.ctr.center_lon, alt_ft=15000)
+    clearance = brain.handle(
+        "Control, Colt 1, inbound 35 miles south", south,
+        controller=Controller.CONTROL)
+    pilot = brain.pilots["Colt 1"]
+    assert pilot.arrival_join_issued
+    brain.mark_transmission_spoken("Colt 1", clearance, audio_duration=4.0)
+    deadline = pilot.readback_reminder_deadline
+    assert deadline is not None
+    assert brain.pop_due_readback_reminders(deadline) == ["Colt 1"]
+
+    timeout_notice = brain.readback_reminder("Colt 1")
+    assert "no further readback needed" in timeout_notice.lower()
+    assert not pilot.arrival_join_readback_complete
+
+    # The timeout path releases the arrival only after its final notice has
+    # been queued, so the next radar poll can now issue the descent.
+    assert brain.complete_join_readback_timeout("Colt 1")
+    gate = airfield.gates[pilot.entry_gate.removeprefix("Entry ")]
+    near = _Track(
+        callsign="Colt 1", inside=False,
+        lat=gate[0] + _math.degrees(10 * 1852 / 6_371_000),
+        lon=gate[1], alt_ft=8000, distance_nm=10, relative="near entry")
+    descent = brain.check_arrival_descent("Colt 1", near)
+    assert descent and "descend to 1500 feet" in descent.lower()
+
+
+def test_join_readback_timeout_issues_intermediate_descent_when_far(
+        brain, airfield):
+    south = _track(airfield, airfield.ctr.center_lat - 0.58,
+                   airfield.ctr.center_lon, alt_ft=12000)
+    clearance = brain.handle(
+        "Control, Colt 1, inbound 35 miles south", south,
+        controller=Controller.CONTROL)
+    pilot = brain.pilots["Colt 1"]
+    brain.mark_transmission_spoken("Colt 1", clearance, audio_duration=4.0)
+    deadline = pilot.readback_reminder_deadline
+    assert deadline is not None
+    assert brain.pop_due_readback_reminders(deadline) == ["Colt 1"]
+    assert "no further readback needed" in brain.readback_reminder(
+        "Colt 1").lower()
+    assert brain.complete_join_readback_timeout("Colt 1")
+
+    descent = brain.check_arrival_descent("Colt 1", south)
+    assert descent and "5000 feet" in descent.lower()
+    assert pilot.descend_intermediate
+    assert not pilot.descend_issued
+    assert brain.check_arrival_descent("Colt 1", south) is None
 
 
 def test_control_join_readback_uses_one_retry_then_continue(brain, airfield):
@@ -1437,7 +1525,7 @@ def test_control_descent_readback_uses_the_noun(brain):
     """
     brain.handle("Control, Colt 1, inbound 35 miles north",
                  controller=Controller.CONTROL)
-    brain.handle("150 to join via Entry East, Colt 1",
+    brain.handle(_join_readback(brain),
                  controller=Controller.CONTROL)
     reply = brain.handle("descent of 1,500 feet, Colt 1",
                          controller=Controller.CONTROL)
@@ -3446,7 +3534,7 @@ def test_control_never_reissues_join_after_handoff(brain):
     # re-issue the join or pull the flight back from Tower (live-log regression).
     brain.handle("Control, Colt 1, inbound 35 miles southeast",
                  controller=Controller.CONTROL)
-    brain.handle("150 to join via Entry East, Colt 1", controller=Controller.CONTROL)
+    brain.handle(_join_readback(brain), controller=Controller.CONTROL)
     reply = brain.handle("Descend to 1500 feet, Colt 1", controller=Controller.CONTROL)
     assert reply == ""
     assert brain.pilots["Colt 1"].phase == Phase.INBOUND
@@ -3467,7 +3555,7 @@ def test_bare_control_checkin_after_handoff_does_not_rearm_join(brain):
     # Landing -> Inbound and re-arm the join flow (12:55:33 in the debrief).
     brain.handle("Control, Colt 1, inbound 35 miles southeast",
                  controller=Controller.CONTROL)
-    brain.handle("150 to join via Entry East, Colt 1",
+    brain.handle(_join_readback(brain),
                  controller=Controller.CONTROL)
     brain.handle("Descend to 1500 feet, Colt 1", controller=Controller.CONTROL)
     assert brain.pilots["Colt 1"].phase == Phase.INBOUND
@@ -3877,6 +3965,8 @@ def test_final_descent_distance_backstop_does_not_wait_for_5000(brain, airfield)
     # so the descent distances are measured against the gate we fly to.
     pilot = brain.pilots["Colt 1"]
     pilot.entry_gate = "West"
+    # This test covers the distance backstop after the join exchange is done.
+    pilot.arrival_join_readback_complete = True
     assert not pilot.descend_intermediate
     # Simulate missing the earlier step-down and its readback entirely. The
     # range monitor still issues the final clearance while the aircraft is
@@ -3944,8 +4034,8 @@ def test_distance_backstop_issues_final_when_high_inside_the_gate(brain, airfiel
     # The checkin assigns the best gate for the position; the scenario flies
     # to Entry West, so pin it (the pilot reads back the assigned gate).
     brain.pilots["Colt 1"].entry_gate = "West"
-    reply = brain.handle("turn left heading 215 to join via entry west,"
-                         " Colt 1", t, controller=Controller.CONTROL)
+    reply = brain.handle(_join_readback(brain), t,
+                         controller=Controller.CONTROL)
     assert "1500" in reply
     assert brain.pilots["Colt 1"].descend_issued
     # The monitor cannot issue it a second time.
@@ -3974,8 +4064,8 @@ def test_final_descent_direct_when_low_and_close(brain, airfield):
     brain.handle("Control, Colt 1, one ship Hornet, inbound, 10 miles west",
                  t, controller=Controller.CONTROL)
     brain.pilots["Colt 1"].entry_gate = "West"
-    reply = brain.handle("turn heading 213 to join via entry west, Colt 1",
-                         t, controller=Controller.CONTROL)
+    reply = brain.handle(_join_readback(brain), t,
+                         controller=Controller.CONTROL)
     assert "1500" in reply
     assert brain.pilots["Colt 1"].descend_issued
 
