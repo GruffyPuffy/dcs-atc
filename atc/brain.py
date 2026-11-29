@@ -1541,6 +1541,10 @@ class AtcBrain:
         """
         self.bullseye = (float(lat), float(lon))
 
+    def clear_bullseye(self) -> None:
+        """Clear the mission bullseye when a newly loaded mission has none."""
+        self.bullseye = None
+
     def _say(self, key: str, callsign: str, agency: str | None = None,
              **fields: object) -> str:
         self._radio_policy = radio_policy_for_key(key)

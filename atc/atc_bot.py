@@ -1332,6 +1332,37 @@ def main() -> None:
         brain.set_weather(report.weather_summary())
         return report
 
+    def refresh_bullseye() -> None:
+        """Track the active mission's Bullseye, including mission reloads."""
+        if state is None:
+            return
+        try:
+            bullseye = state.bullseye()
+        except (OSError, RuntimeError):
+            # The bridge may be temporarily unavailable while DCS loads a
+            # mission. Keep the last known value and retry on the next poll.
+            return
+        position = ((float(bullseye["lat"]), float(bullseye["lon"]))
+                    if bullseye else None)
+        with lock:
+            current = brain.bullseye
+            if current == position:
+                return
+            if position is None:
+                brain.clear_bullseye()
+            else:
+                brain.set_bullseye(*position)
+        if position is None:
+            log("Bullseye (blue): not set in mission")
+        else:
+            log(f"Bullseye (blue): {position[0]:.4f}, {position[1]:.4f}")
+
+    def bullseye_loop() -> None:
+        """Retry during startup and notice a Bullseye change after mission load."""
+        while True:
+            time.sleep(10.0)
+            refresh_bullseye()
+
     def atis_loop() -> None:
         """Broadcast ATIS, then leave a fixed silent gap before repeating.
 
@@ -1428,9 +1459,9 @@ def main() -> None:
         if initial is not None:
             log(f"Active runway {initial.active_runway} (wind "
                 f"{initial.wind_dir:03.0f}/{initial.wind_speed:.0f} m/s)")
-        # Coalition bullseye from the mission (blue). Fetched once: it is a
-        # mission-editor constant, not weather. Without it, a bullseye call is
-        # acknowledged but not position-checked.
+        # Fetch the active mission's coalition bullseye (blue). A background
+        # poll below retries if DCS has not finished loading and tracks changes
+        # when DCS loads another mission without restarting this bot.
         try:
             bullseye = state.bullseye()
         except (OSError, RuntimeError) as error:
@@ -1442,6 +1473,7 @@ def main() -> None:
         else:
             log("Bullseye (blue): not set in mission — bullseye calls are "
                 "acknowledged without a position check")
+        threading.Thread(target=bullseye_loop, daemon=True).start()
         if atis_hz and args.atis_interval > 0:
             threading.Thread(target=atis_loop, daemon=True).start()
         elif args.atis_interval > 0:

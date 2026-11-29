@@ -41,12 +41,18 @@ function syncMapLayout() {
   if (map) requestAnimationFrame(() => map.invalidateSize({ pan: false }));
 }
 
-function fitReplayPaths(aircraft) {
+function fitReplayPaths(aircraft, bullseye) {
   const points = [];
   for (const ac of aircraft || []) {
     for (const p of ac.path || []) {
       if (Number.isFinite(p[0]) && Number.isFinite(p[1])) points.push([p[0], p[1]]);
     }
+  }
+  // The mission bullseye can sit well outside the flown track bounds. Include
+  // it so replay viewers can see the reference marker alongside the paths.
+  if (Array.isArray(bullseye) && bullseye.length === 2
+      && bullseye.every(Number.isFinite)) {
+    points.push(bullseye);
   }
   if (points.length) {
     map.fitBounds(L.latLngBounds(points), {
@@ -1429,7 +1435,7 @@ async function tick() {
     drawAircraft(data.aircraft);
     const replayName = data.replay ? (data.replay_name || '') : '';
     if (replayName && replayName !== displayedReplayName) {
-      fitReplayPaths(data.aircraft);
+      fitReplayPaths(data.aircraft, data.airfield.bullseye);
     }
     displayedReplayName = replayName;
     drawBullseyeCalls(data.aircraft, data.airfield);

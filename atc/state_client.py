@@ -264,7 +264,9 @@ class StateClient:
         """
         reply = self.exchange("bullseye", coalition=coalition)
         if not reply.get("ok"):
-            return None
+            if reply.get("error") == "NO_BULLSEYE":
+                return None
+            raise RuntimeError(f"state bridge error: {reply.get('error')}")
         return reply["result"]
 
     def message(self, text: str, player: str = "",
