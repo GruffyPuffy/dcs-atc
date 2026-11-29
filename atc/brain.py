@@ -712,13 +712,15 @@ class PilotState:
     # Tower has issued the overhead-break clearance (debrief 2026-10-18: the
     # pilot's readback "right overhead brake" must not re-trigger the request).
     break_cleared: bool = False
-    # The aircraft has reached the overhead-break turn (reported by the pilot
-    # or observed by radar) since the break clearance. The radar-driven landing
-    # clearance requires this:
-    # an arrival sitting on the centreline (straight-in geometry) must never
-    # look "established on final" before it has broken (debrief 2026-10-18
-    # 20:49:55: cleared to land 1 s after the RWIS report, 8 NM out).
+    # The pilot has reported the overhead-break turn, or radar has observed it.
+    # Used by pattern/traffic handling; automatic radar landing clearance uses
+    # radar_pattern_seen so a voice report cannot arm it by itself. This keeps
+    # a straight-in arrival from looking "established on final" before it has
+    # broken (debrief 2026-10-18 20:49:55: cleared 1 s after RWIS, 8 NM out).
     pattern_flown: bool = False
+    # Radar independently observed this aircraft inside a pattern-turn slice
+    # during the current approach. Required for automatic radar clearance.
+    radar_pattern_seen: bool = False
     go_around_issued: bool = False
     already_cleared_landing_reminder_sent: bool = False
     # The pilot is flying the circuit after a go-around/touch-and-go. Keep
@@ -2721,6 +2723,7 @@ class AtcBrain:
         pilot.landing_clearance_readback_received = False
         pilot.break_cleared = False
         pilot.pattern_flown = False
+        pilot.radar_pattern_seen = False
         pilot.go_around_issued = False
         pilot.go_around_circuit = False
         pilot.touch_and_go_pending = False
@@ -2804,6 +2807,7 @@ class AtcBrain:
         pilot.landing_clearance_readback_received = False
         pilot.break_cleared = False
         pilot.pattern_flown = False
+        pilot.radar_pattern_seen = False
         pilot.go_around_circuit = False
         pilot.touch_and_go_pending = False
         pilot.descend_issued = False
@@ -3219,6 +3223,7 @@ class AtcBrain:
             pilot.cleared_landing = False
             pilot.landing_clearance_readback_received = False
             pilot.pattern_flown = False
+            pilot.radar_pattern_seen = False
             pilot.go_around_issued = True
             pilot.go_around_circuit = True
             # The airborne/on-the-go report confirms the next circuit has
@@ -3250,6 +3255,7 @@ class AtcBrain:
                 pilot.cleared_landing = False
                 pilot.landing_clearance_readback_received = False
                 pilot.pattern_flown = False
+                pilot.radar_pattern_seen = False
                 pilot.go_around_issued = True
                 pilot.go_around_circuit = True
                 pilot.touch_and_go_pending = False
@@ -3268,6 +3274,7 @@ class AtcBrain:
             pilot.cleared_landing = False
             pilot.landing_clearance_readback_received = False
             pilot.pattern_flown = False
+            pilot.radar_pattern_seen = False
             pilot.go_around_circuit = True
             pilot.touch_and_go_pending = True
             pilot.awaiting_landing = False
@@ -3330,6 +3337,8 @@ class AtcBrain:
         if re.search(r"\b(runway (?:in )?(?:sight|inside|insight)|visual)\b",
                      low):
             pilot.phase = Phase.LANDING
+            if not pilot.break_cleared:
+                pilot.radar_pattern_seen = False
             pilot.break_cleared = True
             # Master Arms: the break clearance is valid for the whole flight
             # (same as the landing clearance — see the OHB branch below).
@@ -3337,6 +3346,8 @@ class AtcBrain:
                 wing_state = self.pilots.get(wing)
                 if wing_state is not None and wing_state.phase in (
                         Phase.INBOUND, Phase.LANDING):
+                    if not wing_state.break_cleared:
+                        wing_state.radar_pattern_seen = False
                     wing_state.break_cleared = True
             return self._say("cleared_overhead", callsign,
                              flight=self._formation_prefix(pilot))
@@ -3419,6 +3430,7 @@ class AtcBrain:
                 # writes "brake"). Silence, same as a full readback.
                 return ""
             pilot.break_cleared = True
+            pilot.radar_pattern_seen = False
             # Master Arms: the break clearance is valid for the whole flight.
             # Mark same-flight wingmen already in the arrival flow as covered,
             # so their own pattern calls/radar flow work without an
@@ -3428,6 +3440,7 @@ class AtcBrain:
                 if wing_state is not None and wing_state.phase in (
                         Phase.INBOUND, Phase.LANDING):
                     wing_state.break_cleared = True
+                    wing_state.radar_pattern_seen = False
             return self._say("cleared_overhead", callsign,
                              flight=self._formation_prefix(pilot))
         if re.search(r"\b(?:in the br(eak|ake)|on the br(eak|ake)|"
@@ -5190,8 +5203,9 @@ class AtcBrain:
         pattern, so its clearance still comes from the SOP "on final" call.
 
         And the radar must have **seen the turn**: the clearance requires
-        `pattern_flown` — the aircraft was observed inside a pattern turn
-        slice since the break clearance. Being pointed at the runway is not
+        `radar_pattern_seen` — the aircraft was observed inside a pattern turn
+        slice since the break clearance. A spoken report is not radar evidence.
+        Being pointed at the runway is not
         enough (debrief 2026-10-18 20:49:55: the RWIS report at 8 NM put the
         aircraft on the centreline, and the clearance fired 1 s later, before
         the break). The slices are the radar evidence that the OHB happened.
@@ -5208,8 +5222,9 @@ class AtcBrain:
         # cannot be both).
         if self.airfield.in_pattern_turn(track.lat, track.lon, self.runway):
             pilot.pattern_flown = True
+            pilot.radar_pattern_seen = True
             return None
-        if not pilot.pattern_flown:
+        if not pilot.radar_pattern_seen:
             return None
         if not self.airfield.is_established_final(track.lat, track.lon,
                                                   track.heading, self.runway):
@@ -5294,6 +5309,7 @@ class AtcBrain:
             pilot.cleared_landing = False
             pilot.landing_clearance_readback_received = False
             pilot.pattern_flown = False
+            pilot.radar_pattern_seen = False
             pilot.go_around_circuit = True
             pilot.touch_and_go_pending = False
             pilot.landing_handoff_announced = False

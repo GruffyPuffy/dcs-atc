@@ -1981,6 +1981,39 @@ def test_known_srs_speaker_call_cannot_mutate_named_other_flight(brain):
     assert brain.callsign_for_speaker("[MA] Mags") == "Epic 4-1"
 
 
+def test_misattributed_break_report_cannot_arm_radar_landing_clearance(
+        brain, airfield):
+    """A heard callsign cannot substitute for radar-observed pattern geometry."""
+    brain.sync_speakers([("[MA] Mags", "Epic41"),
+                         ("[MA] Apollo", "Adder11")])
+    epic = brain._pilot("Epic 4-1")
+    epic.phase = Phase.LANDING
+    epic.break_cleared = True
+    adder = brain._pilot("Adder 1-1")
+    adder.phase = Phase.STINGRAY
+
+    inbound = _inbound_bearing(airfield)
+    final = _track_on(airfield, inbound, 2.0)
+    assert brain.handle("Adder one one, in the break", final,
+                        controller=Controller.TOWER,
+                        speaker="[MA] Mags") == ""
+    assert epic.pattern_flown  # the report is retained as a voice status
+    assert not epic.radar_pattern_seen
+    assert adder.phase is Phase.STINGRAY
+
+    # Even inside the radar clearance range and on final, a voice report alone
+    # must not satisfy the automatic-clearance pattern gate.
+    assert brain.check_landing_clearance("Epic 4-1", final) is None
+    assert not epic.cleared_landing
+
+    # A radar-observed turn followed by the same final position does qualify.
+    turn = _track_on(airfield, (inbound + 45) % 360, 2.0)
+    assert brain.check_landing_clearance("Epic 4-1", turn) is None
+    assert epic.radar_pattern_seen
+    reply = brain.check_landing_clearance("Epic 4-1", final)
+    assert reply and "cleared to land" in reply.lower()
+
+
 def test_unknown_speaker_still_needs_a_callsign(brain):
     # A speaker we have never identified is not guessed at (multiplayer): the
     # call is ignored rather than attributed to the wrong flight.
@@ -2294,6 +2327,7 @@ def test_touch_and_go_blocks_radar_and_voice_landing_until_airborne(
     turn = _track_on(airfield, (inbound + 90) % 360, 2.0)
     final = _track_on(airfield, inbound, 2.9)
     pilot.pattern_flown = True  # radar observed the turn in this approach
+    pilot.radar_pattern_seen = True
     assert brain.check_landing_clearance("Colt 1", final) is None
     assert brain.handle("Colt 1, on final", final,
                         controller=Controller.TOWER) == ""
