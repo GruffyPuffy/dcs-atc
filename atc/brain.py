@@ -4142,7 +4142,7 @@ class AtcBrain:
             pilot.stingray_training_tasks)
             if not task["completed"] and not task["abandoned"]), None)
         if (active_task is not None
-                and re.search(r"\bproceed\s+to\s+(?:bulls?|bull'?s?eye|booth)\b",
+                and re.search(r"\bproceed\s+(?:to\s+)?(?:bulls?|bull'?s?eye|booth|both)\b",
                               low)):
             # STT/debrief can duplicate a task readback after it has already
             # been accepted. Keep that instruction-shaped repeat out of the
@@ -4154,7 +4154,7 @@ class AtcBrain:
                 callsign, pilot, active_task, low)
         if (active_task is not None
                 and not active_task.get("readback_complete", False)
-                and re.search(r"\b(bulls?|bull'?s?eye|booth|angels)\b", low)):
+                and re.search(r"\b(bulls?|bull'?s?eye|booth|both|angels?)\b", low)):
             return self._stingray_training_readback(
                 callsign, pilot, active_task, low)
 
@@ -4966,8 +4966,19 @@ class AtcBrain:
         clearance = task.get("readback_clearance", "")
         normalized = re.sub(r"\bbooth\b", "Bulls", low,
                             flags=re.IGNORECASE)
+        # Whisper can fuse "Bulls" into "both" after a fluent "proceed"
+        # readback and drop the final s from singular "Angel".
+        normalized = re.sub(r"\bproceed\s+both\b", "proceed to Bulls",
+                            normalized, flags=re.IGNORECASE)
+        normalized = re.sub(r"\bangel\b", "Angels", normalized,
+                            flags=re.IGNORECASE)
         bearing = task["bearing"]
         distance = task["range"]
+        # In the observed transcript "for 59" became "for 59er". Repair only
+        # the assigned range value, and only in this task-readback path.
+        normalized = re.sub(
+            rf"\b{re.escape(distance)}er\b", distance, normalized,
+            flags=re.IGNORECASE)
         normalized = re.sub(
             # Whisper sometimes renders the spoken "for" as a digit 4 and
             # glues it between the three-digit bearing and range.

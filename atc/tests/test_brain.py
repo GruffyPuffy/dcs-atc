@@ -4685,6 +4685,34 @@ def test_stingray_training_task_accepts_logged_readback(brain, airfield,
     assert duplicate == ""
 
 
+def test_stingray_training_task_accepts_epic_stt_readback(brain, airfield,
+                                                           monkeypatch):
+    from airspace import _destination
+
+    pilot = _stingray(brain)
+    pilot.stingray_radar_contact_confirmed = True
+    pilot.departure_climb_angels = 16
+    bull_lat, bull_lon = brain.bullseye
+    track = _track(airfield, bull_lat, bull_lon, alt_ft=16000.0)
+    target = _destination(
+        bull_lat, bull_lon,
+        53.0 - brain.cockpit_bearing_offset_deg, 59.0)
+    monkeypatch.setattr(airfield, "random_stingray_training_target",
+                        lambda: target)
+
+    order = brain.handle("Stingray, Colt 1, request training tasking", track,
+                         controller=Controller.STINGRAY)
+    assert "Bulls 053 for 59, Angels 16" in order
+
+    # This is the session's Whisper rendering of the assigned task.
+    reply = brain.handle(
+        "Proceed both 053 for 59er, Angel 16, Colt 1",
+        controller=Controller.STINGRAY)
+
+    assert "readback correct" in reply.lower()
+    assert pilot.stingray_training_tasks[-1]["readback_complete"]
+
+
 def test_say_again_after_training_readback_feedback_repeats_task_order(
         brain, airfield, monkeypatch):
     from airspace import _destination
