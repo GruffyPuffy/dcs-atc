@@ -5079,6 +5079,23 @@ def test_spoken_figure_handles_tens_and_teens():
     assert _spoken_figure("zero seven zero") == "070"
 
 
+def test_comma_separated_spoken_figures_fold_after_numeric_cues():
+    cases = {
+        "runway two, five": "runway 25",
+        "runway zero, seven": "runway 07",
+        "channel three, one": "channel 31",
+        "heading two, three, Niner": "heading 239",
+        "angels one, five": "angels 15",
+        "altitude five, thousand": "altitude 5000",
+        "QNH two, Niner, Niner six": "QNH 2996",
+    }
+    for spoken, expected in cases.items():
+        assert _fold_spoken_figures(spoken) == expected
+
+    # Keep the fold contextual; commas in ordinary speech are not number cues.
+    assert _fold_spoken_figures("one, five on final") == "one, five on final"
+
+
 def test_a_heading_with_a_tens_word_does_not_crash(brain):
     # The crash was reachable through handle(): the worker catches the exception
     # and the pilot hears nothing, which is exactly the "stuck" symptom.

@@ -408,21 +408,36 @@ def _fold_spoken_figures(text: str) -> str:
     and destroy the formation ("two-ship") and flight-check-in ("two") word
     forms. The flight check-in runs on the original text, before this.
     """
-    # Whisper can put pauses/commas between heading digits. Fold the whole
-    # sequence before the general context regex gets only its first token:
-    # "heading two, three, niner" -> "heading 239".
-    heading_word = rf"(?:{_FIGURE_WORD}|niner|oh)"
-    heading_digits = re.compile(
-        rf"\b(heading)\s+({heading_word}(?:\s*,\s*{heading_word}){{1,3}})",
+    # Whisper often preserves pauses as commas between spoken digits. Fold
+    # those runs after explicit numeric cues before the ordinary context regex
+    # can consume only the first word ("runway two, five" -> 25; "angels one,
+    # five" -> 15; "heading two, three, niner" -> 239).
+    cue_word = rf"(?:{_FIGURE_WORD}|niner|oh|wun|won|too|tree|free|fower|fife|ait|ate|thousand)"
+    comma_context = re.compile(
+        rf"\b(runway|channel|heading|angels|altitude|flight level|qnh)"
+        rf"\s*,?\s+({cue_word}\s*,\s*{cue_word}"
+        rf"(?:(?:\s*,\s*|\s+){cue_word}){{0,3}})",
         re.IGNORECASE)
+    aliases = {"niner": "nine", "oh": "zero", "wun": "one",
+               "won": "one", "too": "two", "tree": "three",
+               "free": "three", "fower": "four", "fife": "five",
+               "ait": "eight", "ate": "eight"}
 
-    def fold_heading(match: re.Match) -> str:
-        spoken = re.sub(r"\bniner\b", "nine", match.group(2),
-                        flags=re.IGNORECASE)
-        spoken = re.sub(r"\boh\b", "zero", spoken, flags=re.IGNORECASE)
-        return f"{match.group(1)} {_spoken_figure(spoken.replace(',', ' '))}"
+    def fold_comma_context(match: re.Match) -> str:
+        spoken = re.sub(
+            rf"\b({'|'.join(aliases)})\b",
+            lambda alias: aliases[alias.group(1).lower()], match.group(2),
+            flags=re.IGNORECASE)
+        figure = _spoken_figure(re.sub(r"\s*,\s*", " ", spoken))
+        if not figure:
+            return match.group(0)
+        if match.group(1).lower() == "runway":
+            figure = figure.zfill(2) if len(figure) < 2 else figure
+        else:
+            figure = figure.lstrip("0") or "0"
+        return f"{match.group(1)} {figure}"
 
-    text = heading_digits.sub(fold_heading, text)
+    text = comma_context.sub(fold_comma_context, text)
 
     def merge(match: "re.Match") -> str:
         figure = _spoken_figure(match.group(2))
