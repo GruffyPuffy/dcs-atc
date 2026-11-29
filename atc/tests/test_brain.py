@@ -1235,6 +1235,27 @@ def test_control_join_readback_accepts_stt_n3_for_entry(brain, airfield):
     assert brain.pilots["Colt 1"].arrival_join_readback_complete
 
 
+def test_control_join_readback_accepts_comma_heading_and_enter_east_stt(
+        brain, airfield):
+    pilot = brain._pilot("Colt 1")
+    pilot.phase = Phase.INBOUND
+    pilot.entry_gate = "Entry East"
+    pilot.arrival_join_issued = True
+    brain._remember_arrival_join(pilot, 252, "left")
+    track = _track(airfield, airfield.ctr.center_lat - 0.3,
+                   airfield.ctr.center_lon, alt_ft=15000)
+
+    reply = brain.handle(
+        "turn left heading two, three, Niner, enter east, Colt 1",
+        track=track, controller=Controller.CONTROL)
+
+    assert "negative" not in reply.lower(), reply
+    assert "taxi route" not in reply.lower(), reply
+    assert "descend" in reply.lower(), reply
+    assert reply.count("Control") == 1, reply
+    assert pilot.arrival_join_readback_complete
+
+
 def test_gate_stt_aliases_are_contextual_and_readback_safe(brain):
     from brain import _normalize_gate_transcription
 

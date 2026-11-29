@@ -408,6 +408,22 @@ def _fold_spoken_figures(text: str) -> str:
     and destroy the formation ("two-ship") and flight-check-in ("two") word
     forms. The flight check-in runs on the original text, before this.
     """
+    # Whisper can put pauses/commas between heading digits. Fold the whole
+    # sequence before the general context regex gets only its first token:
+    # "heading two, three, niner" -> "heading 239".
+    heading_word = rf"(?:{_FIGURE_WORD}|niner|oh)"
+    heading_digits = re.compile(
+        rf"\b(heading)\s+({heading_word}(?:\s*,\s*{heading_word}){{1,3}})",
+        re.IGNORECASE)
+
+    def fold_heading(match: re.Match) -> str:
+        spoken = re.sub(r"\bniner\b", "nine", match.group(2),
+                        flags=re.IGNORECASE)
+        spoken = re.sub(r"\boh\b", "zero", spoken, flags=re.IGNORECASE)
+        return f"{match.group(1)} {_spoken_figure(spoken.replace(',', ' '))}"
+
+    text = heading_digits.sub(fold_heading, text)
+
     def merge(match: "re.Match") -> str:
         figure = _spoken_figure(match.group(2))
         if not figure:
@@ -442,9 +458,11 @@ def _normalize_gate_transcription(text: str) -> str:
         r"\b(join\s+(?:via|the)\s+)n\s*(?:3|three)\s+"
         r"(east|west|north|south)\b",
         r"\1entry \2", text, flags=re.IGNORECASE)
-    return re.sub(
+    text = re.sub(
         r"\b(?:x\s+it|xit)\s+(east|west|north|south)\b",
         r"exit \1", text, flags=re.IGNORECASE)
+    return re.sub(r"\benter\s+(east|west|north|south)\b",
+                  r"entry \1", text, flags=re.IGNORECASE)
 
 
 # A bullseye or marking call's figures, folded as one unit. The bearing follows
@@ -1781,7 +1799,8 @@ class AtcBrain:
         taxi_route = re.search(
             r"\bcleared taxi\s+(.+?)\s+and hold short runway\b",
             clearance, re.IGNORECASE)
-        if taxi_route is None:
+        if taxi_route is None and re.search(r"\btaxi\b", clearance,
+                                            re.IGNORECASE):
             taxi_route = re.search(r"\bvia\s+(.+?)(?:[.,]|$)",
                                    clearance, re.IGNORECASE)
         route_missing = False
