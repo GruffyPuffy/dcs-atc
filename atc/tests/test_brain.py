@@ -3105,6 +3105,28 @@ def test_requested_entry_survives_followup_inbound(brain):
     assert brain.pilots["Colt 1"].entry_gate == "Entry North"
 
 
+@pytest.mark.parametrize("utterance", [
+    "Control, Colt 1, at entry west",
+    "Control, Colt 1, at entry, exit west",
+    "Control, Colt 1, request exit west",
+])
+def test_departure_exit_wording_does_not_start_inbound_flow(brain,
+                                                            utterance):
+    # Whisper can confuse the assigned Exit West with an arrival Entry West.
+    # While this aircraft is an airborne departure, keep that report in the
+    # climb flow instead of reclassifying it as an inbound join.
+    pilot = brain._pilot("Colt 1")
+    pilot.phase = Phase.AIRBORNE
+    pilot.exit_gate = "West"
+
+    reply = brain.handle(utterance, controller=Controller.CONTROL)
+
+    assert "climb to Angels" in reply
+    assert pilot.phase == Phase.AIRBORNE
+    assert not pilot.cleared_inbound
+    assert pilot.entry_gate == ""
+
+
 def test_bare_position_report_is_not_an_entry_request(brain):
     # "35 miles north" in an inbound call is a position, not a gate request.
     reply = brain.handle("Control, Colt 1, inbound 35 miles north",

@@ -11,6 +11,7 @@ import socket
 import struct
 import threading
 import time
+import traceback
 import uuid
 
 import av
@@ -81,6 +82,9 @@ class SrsClient:
 
         # Active PCM is isolated by frequency and SRS source GUID.
         self.audio: dict[tuple[float, str], list[bytes]] = {}
+        # The UDP reader appends packets while the watchdog closes streams.
+        # Protect all receive-stream maps as one state transition.
+        self._rx_lock = threading.Lock()
         self._frequencies = {round(freq) for freq in freqs_hz}
         self.clients: dict[str, dict] = {}
         self.on_transmission_start = None  # callable(freq, client_name)
@@ -196,7 +200,11 @@ class SrsClient:
                 self._udp_ready.set()
                 continue
             if len(message) > PACKET_HEADER_LENGTH + FIXED_PACKET_LENGTH:
-                self._handle_voice(message)
+                try:
+                    self._handle_voice(message)
+                except Exception:
+                    print("[srs] error processing UDP voice packet; continuing")
+                    traceback.print_exc()
 
     def _handle_voice(self, message: bytes) -> None:
         try:
@@ -219,19 +227,23 @@ class SrsClient:
             if key not in self._frequencies:
                 continue
             stream = (key, source_guid)
-            if stream not in self._source_stream_start:
-                self._source_stream_start[stream] = now
-                name = self.clients.get(source_guid, {}).get(
-                    "Name", source_guid[:8] or "?")
-                self._source_stream_client[stream] = name
-                self.audio[stream] = []
-                if key not in self._stream_start:
-                    self._stream_start[key] = now
-                if self.on_transmission_start:
-                    self.on_transmission_start(key, name)
-            self._source_last_rx[stream] = now
+            with self._rx_lock:
+                is_new_stream = stream not in self._source_stream_start
+                if is_new_stream:
+                    self._source_stream_start[stream] = now
+                    name = self.clients.get(source_guid, {}).get(
+                        "Name", source_guid[:8] or "?")
+                    self._source_stream_client[stream] = name
+                    self.audio[stream] = []
+                    if key not in self._stream_start:
+                        self._stream_start[key] = now
+                else:
+                    name = self._source_stream_client.get(stream, "?")
+                self._source_last_rx[stream] = now
+                self.audio[stream].append(pcm)
             self._cancel_tx_wait(key)
-            self.audio[stream].append(pcm)
+            if is_new_stream and self.on_transmission_start:
+                self.on_transmission_start(key, name)
 
     def _decode_voice(self, source_guid: str, audio: bytes) -> bytes:
         """Decode one Opus packet with the codec state for its SRS source."""
@@ -257,25 +269,38 @@ class SrsClient:
 
     def _flush_rx_streams(self, now: float) -> None:
         """Deliver each source's completed stream independently."""
-        for stream in list(self._source_stream_start):
-            if now - self._source_last_rx.get(stream, 0.0) <= 0.4:
-                continue
-            freq, _source_guid = stream
-            start = self._source_stream_start.pop(stream)
-            self._source_last_rx.pop(stream, None)
-            name = self._source_stream_client.pop(stream, "?")
-            pcm = b"".join(self.audio.pop(stream, []))
-            if self.on_transmission_end and len(pcm) > 9600:
-                self.on_transmission_end(freq, name, pcm, now - start)
-            if not any(active_freq == freq
-                       for active_freq, _guid in self._source_stream_start):
-                self._stream_start.pop(freq, None)
+        completed = []
+        with self._rx_lock:
+            for stream in list(self._source_stream_start):
+                if now - self._source_last_rx.get(stream, 0.0) <= 0.4:
+                    continue
+                freq, _source_guid = stream
+                start = self._source_stream_start.pop(stream)
+                self._source_last_rx.pop(stream, None)
+                name = self._source_stream_client.pop(stream, "?")
+                pcm = b"".join(self.audio.pop(stream, []))
+                completed.append((freq, name, pcm, now - start))
+                if not any(active_freq == freq
+                           for active_freq, _guid in self._source_stream_start):
+                    self._stream_start.pop(freq, None)
+        if self.on_transmission_end:
+            for freq, name, pcm, duration in completed:
+                try:
+                    self.on_transmission_end(freq, name, pcm, duration)
+                except Exception:
+                    print(f"[srs] error handling completed RX stream from {name}; "
+                          "continuing")
+                    traceback.print_exc()
 
     def _watchdog_loop(self) -> None:
         while self._running:
             time.sleep(0.1)
             now = time.monotonic()
-            self._flush_rx_streams(now)
+            try:
+                self._flush_rx_streams(now)
+            except Exception:
+                print("[srs] error flushing RX streams; watchdog continuing")
+                traceback.print_exc()
 
     def client_position(self, name: str) -> tuple[float, float] | None:
         """Position (lat, lng) of an SRS client by name, or None.
@@ -348,7 +373,9 @@ class SrsClient:
             for index in indices:
                 freq_hz, _packets, _wait_after, emergency = self._tx_queue[index]
                 key = round(freq_hz)
-                if key in self._stream_start:
+                with self._rx_lock:
+                    channel_active = key in self._stream_start
+                if channel_active:
                     continue
                 if not emergency and now < self._tx_not_before.get(key, 0.0):
                     continue

@@ -948,6 +948,7 @@ def main() -> None:
     start_tracks_lock = threading.Lock()
 
     def on_start(freq: float, who: str) -> None:
+        debug(f"SRS RX start: {who} on {freq / 1_000_000:.3f} MHz")
         try:
             track = track_for(who)
         except Exception:
@@ -961,8 +962,20 @@ def main() -> None:
         with start_tracks_lock:
             start_track = _start_tracks.pop((round(freq), who), None)
         worker = workers.get(round(freq))
-        if worker is None or duration < MIN_TRANSMISSION_SECONDS:
+        if worker is None:
+            debug(f"SRS RX drop: {who} on {freq / 1_000_000:.3f} MHz; no controller worker; "
+                  f"{duration:.2f}s, {len(pcm)} bytes")
             return
+        if len(pcm) <= 9600:
+            debug(f"SRS RX drop: {who} on {freq / 1_000_000:.3f} MHz; decoded audio too short; "
+                  f"{duration:.2f}s, {len(pcm)} bytes")
+            return
+        if duration < MIN_TRANSMISSION_SECONDS:
+            debug(f"SRS RX drop: {who} on {freq / 1_000_000:.3f} MHz; duration below "
+                  f"{MIN_TRANSMISSION_SECONDS:.1f}s; {duration:.2f}s, {len(pcm)} bytes")
+            return
+        debug(f"SRS RX queued: {who} on {freq / 1_000_000:.3f} MHz; "
+              f"{duration:.2f}s, {len(pcm)} bytes")
         worker.submit(who, apply_gain(pcm), duration, start_track)
 
     # TopGun easter egg: the tower position (from the bridge, cached) and the

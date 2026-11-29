@@ -3944,8 +3944,26 @@ class AtcBrain:
         # names an altitude ("inbound 35 miles north at Angels 12"), which must
         # NOT be read as a departure check-in (that would answer a joining
         # aircraft with "climb to Angels 15").
-        if pilot.phase != Phase.LANDING and re.search(
-                r"\binbound\b|\bentry\b", low):
+        # A departure may report its assigned exit while checking in with
+        # Control. Whisper can substitute "entry" for "exit" (e.g. "at entry
+        # west"). If that direction matches this flight's assigned departure
+        # exit, prefer the departure context. Explicit inbound calls still
+        # take the arrival path.
+        spoken_gate = self._spoken_gate(low)
+        spoken_direction = (spoken_gate.removeprefix("Entry ")
+                            if spoken_gate else "")
+        assigned_exit = pilot.exit_gate.removeprefix("Exit ")
+        departure_exit_report = (
+            pilot.phase == Phase.AIRBORNE
+            and (re.search(r"\bexit\s+(?:north|south|east|west|northeast|"
+                           r"northwest|southeast|southwest)\b", low)
+                 or (re.search(r"\bentry\b", low)
+                     and spoken_direction
+                     and assigned_exit
+                     and spoken_direction.lower() == assigned_exit.lower()))
+            and not re.search(r"\binbound\b", low))
+        if (pilot.phase != Phase.LANDING and not departure_exit_report
+                and re.search(r"\binbound\b|\bentry\b", low)):
             pilot.phase = Phase.INBOUND
             pilot.tower_handoff_announced = False
             pilot.arrival_previous_range_nm = None
@@ -4004,7 +4022,8 @@ class AtcBrain:
                       r"ready to climb)\b", low)
                 or _SPOKEN_ALTITUDE_REPORT_RE.search(low)
                 or (pilot.phase == Phase.AIRBORNE
-                    and _spoken_position_report(low))):
+                    and (_spoken_position_report(low)
+                         or departure_exit_report))):
             # A departure stays a departure: it must NOT be flipped to Inbound
             # here, or Control would treat the outbound leg as an arrival
             # (debrief 2026-10-22: the post-takeoff check-in moved the pilot
@@ -4674,6 +4693,10 @@ class AtcBrain:
         Requires a request verb *and* a gate name, so a bare directional position
         report ("35 miles north") is not mistaken for a request.
         """
+        # Do not turn an outbound exit request/report into an inbound Entry
+        # merely because it contains a direction ("request exit west").
+        if re.search(r"\bexit\b", low):
+            return None
         if not re.search(r"\b(request(?:ing)?|like|prefer|would like|"
                          r"asking for)\b", low):
             return None
