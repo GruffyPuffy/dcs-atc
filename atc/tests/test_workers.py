@@ -62,8 +62,10 @@ def test_worker_delivers_trainer_info_to_private_log_callback(brain):
     assert len(reports) == 1
     who, report = reports[0]
     assert who == "Colt 1"
-    assert all(f"{agency} =>" in report for agency in
-               ("Ground", "Tower", "Control", "Stingray"))
+    assert "Tower [Idle, Idle]*" in report
+    assert "Ground [" not in report
+    assert "Control [" not in report
+    assert "Stingray [" not in report
     assert spoken == []
 
 

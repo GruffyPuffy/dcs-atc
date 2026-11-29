@@ -939,17 +939,23 @@ def main() -> None:
 
     shared.coach = coach_note
 
+    def trainer_info_to_player(player: str, report: str) -> None:
+        """Write a private trainer report to one known DCS player."""
+        if state is None or not player:
+            return
+        try:
+            if not state.message(report, player=player, mission=True):
+                log(f"Trainer info for {player!r} was not delivered to the mission log")
+        except (OSError, RuntimeError) as error:
+            log(f"Trainer info delivery failed for {player!r}: {error}")
+
     def trainer_info(who: str, report: str) -> None:
         """Write a private trainer state report to the DCS mission log."""
         aircraft = unit_for_speaker(who)
         if state is None or aircraft is None or not aircraft.player:
             log(f"Trainer info for {who!r} could not be delivered to the mission log")
             return
-        try:
-            if not state.message(report, player=aircraft.player, mission=True):
-                log(f"Trainer info for {who!r} was not delivered to the mission log")
-        except (OSError, RuntimeError) as error:
-            log(f"Trainer info delivery failed for {who!r}: {error}")
+        trainer_info_to_player(aircraft.player, report)
 
     shared.trainer_info = trainer_info
 
@@ -1338,6 +1344,13 @@ def main() -> None:
                               callsign=callsign,
                               radio_policy=RADIO_ANSWER_POLICY[0],
                               radio_wait=RADIO_ANSWER_POLICY[1])
+                    # Radar checks above can change state without a radio call.
+                    # Emit the pilot's private state trace after all this tick's
+                    # checks, with deduplication performed by the brain.
+                    with lock:
+                        changed_info = brain.take_changed_trainer_info(callsign)
+                    if changed_info:
+                        trainer_info_to_player(ac.player, changed_info)
             except (OSError, RuntimeError):
                 pass  # bridge down or mission not running; retry next tick
 

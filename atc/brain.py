@@ -913,7 +913,10 @@ class PilotState:
     # Internal DCS mission-log destination for radio echo; toggled by the
     # existing per-pilot echo on/off command.
     mission_radio_log: bool = False
-    # One-shot private agency snapshot requested with `trainer, info`.
+    # Private, opt-in state-change trace for debugging this pilot's ATC flow.
+    trainer_state_info: bool = False
+    last_trainer_state_info: str = ""
+    # One-shot private trainer note, delivered through the mission log.
     pending_trainer_info: str = ""
     # Ground has issued the taxi-to-parking clearance. Guards against the
     # readback ("cleared taxi to ramp north") re-matching the parking request
@@ -2803,8 +2806,9 @@ class AtcBrain:
                  track: AircraftTrack | None = None) -> str:
         """Handle a "trainer, ..." command (trainer aid, any frequency).
 
-        Currently: "trainer, info" writes this pilot's agency states to the
-        DCS mission log; "trainer, echo on|off" toggles the transcript;
+        Currently: "trainer, info on|off" writes state changes to this
+        pilot's DCS mission log; bare "trainer, info" requests one snapshot;
+        "trainer, echo on|off" toggles the transcript;
         "trainer, volume X" sets the GLOBAL TTS volume;
         "trainer, coach mode|casual mode" sets the GLOBAL trainer mode.
         Unknown trainer commands get a short usage hint.
@@ -2813,7 +2817,16 @@ class AtcBrain:
         if re.search(r"\b(help|assist|what do i do|what now|remind me)\b", low):
             return self._help(callsign, pilot, controller, track)
         if re.search(r"\binfo(?:rmation)?\b", low):
-            pilot.pending_trainer_info = self._trainer_info(callsign, pilot)
+            if re.search(r"\b(off|stop|disable)\b", low):
+                pilot.trainer_state_info = False
+                pilot.last_trainer_state_info = ""
+                pilot.pending_trainer_info = "ATC state info off."
+            elif re.search(r"\b(on|start|enable)\b", low):
+                pilot.trainer_state_info = True
+                pilot.last_trainer_state_info = ""
+            else:
+                # Keep bare `trainer, info` useful as a one-time snapshot.
+                pilot.pending_trainer_info = self._trainer_info(callsign, pilot)
             return ""
         if re.search(r"\becho\b", low):
             if re.search(r"\b(off|stop|disable|no)\b", low):
@@ -2838,53 +2851,121 @@ class AtcBrain:
 
     @staticmethod
     def _trainer_info(callsign: str, pilot: PilotState) -> str:
-        """Build a compact, per-agency view of the pilot's current state."""
-        phase = pilot.phase
-        next_by_agency: dict[str, str] = {
-            "Ground": "not active; request clearance when starting",
-            "Tower": "standby for the Ground handoff",
-            "Control": "standby until departure",
-            "Stingray": "standby until the climb and AWACS handoff",
-        }
-        if phase == Phase.IDLE:
-            next_by_agency["Ground"] = "request clearance and provide the required information"
-        elif phase == Phase.CLEARANCE:
-            next_by_agency["Ground"] = "read back the clearance, then request taxi"
-        elif phase == Phase.TAXI:
-            next_by_agency["Ground"] = "read back taxi, then report holding short"
-        elif phase == Phase.HOLDING:
-            next_by_agency["Tower"] = "contact Tower and report ready for departure"
-        elif phase == Phase.LINEUP:
-            next_by_agency["Tower"] = "read back line-up, or report ready for departure"
-        elif phase == Phase.TAKEOFF:
-            next_by_agency["Tower"] = "depart via the assigned exit; then contact Control"
-            next_by_agency["Control"] = "expect the departure handoff after the exit"
-        elif phase == Phase.AIRBORNE:
-            next_by_agency["Tower"] = "departure handoff is pending or complete"
-            next_by_agency["Control"] = (
-                f"report position and intentions; push Stingray at Angels "
-                f"{pilot.departure_climb_angels or DEFAULT_DEPARTURE_CLIMB_ANGELS}, "
-                "or report inbound when returning")
-            next_by_agency["Stingray"] = "next after the climb; give a bullseye picture"
-        elif phase == Phase.STINGRAY:
-            next_by_agency["Control"] = "standby for the RTB handoff"
-            next_by_agency["Stingray"] = (
-                "give a bullseye picture for radar contact; then request a task, "
-                "free flight, or RTB")
-        elif phase == Phase.INBOUND:
-            next_by_agency["Control"] = "report entering the CTR or give your position"
-            next_by_agency["Tower"] = "after handoff, report runway in sight"
-            next_by_agency["Stingray"] = "RTB handoff is complete; continue with Control"
-        elif phase == Phase.LANDING:
-            next_by_agency["Control"] = "arrival handoff is complete; Tower owns the approach"
-            next_by_agency["Tower"] = (
-                "report in the break/downwind, then base/final for landing clearance")
-            next_by_agency["Stingray"] = "RTB handoff is complete; continue with Tower"
+        """Build a compact private summary for the active agency only."""
+        active_agency = (pilot.pending_handoff_to or pilot.checked_in_at
+                         or pilot.last_controller).lower()
+        checked_in = pilot.checked_in_at or "—"
+        handoff = pilot.pending_handoff_to or "—"
+        lines = [
+            f"ATC {callsign} | phase={pilot.phase.value} | "
+            f"checked in={checked_in} | handoff={handoff}"
+        ]
+        if active_agency not in {"ground", "tower", "control", "stingray"}:
+            lines.append("Active agency: none")
+            return "\n".join(lines)
 
-        lines = [f"ATC state for {callsign} ({phase.value}):"]
-        lines.extend(f"{agency} => {next_by_agency[agency]}"
-                     for agency in ("Ground", "Tower", "Control", "Stingray"))
+        agency = active_agency.capitalize()
+        substates: list[str] = []
+        details: list[str] = []
+        if pilot.readback_pending:
+            substates.append("readback pending")
+            if pilot.last_clearance:
+                details.append(f"clearance=\"{pilot.last_clearance}\"")
+        elif pilot.last_readback:
+            details.append("readback=complete")
+
+        if agency == "Ground":
+            if pilot.ground_info_readback_required:
+                substates.append("runway/QNH readback")
+            if pilot.pending_ground_clearance:
+                details.append("clearance=queued")
+            if pilot.ground_information_complete:
+                details.append("information=complete")
+            if pilot.parking_cleared:
+                substates.append("parking clearance issued")
+            if pilot.phase == Phase.CLEARANCE and not pilot.readback_pending:
+                substates.append("clearance readback complete")
+                details.append("next=request taxi")
+            elif pilot.phase == Phase.TAXI and not pilot.parking_cleared:
+                substates.append("taxi")
+                if not pilot.readback_pending:
+                    details.append("next=report holding short")
+        elif agency == "Tower":
+            if pilot.phase == Phase.HOLDING:
+                substates.append("ready for departure")
+                details.append("expected=ready for departure")
+            if pilot.exit_gate:
+                details.append(f"exit={pilot.exit_gate}")
+            if pilot.lineup_readback:
+                substates.append("line-up readback received")
+            if pilot.awaiting_takeoff:
+                substates.append("takeoff clearance waiting")
+            if pilot.break_cleared:
+                substates.append("break cleared")
+            if pilot.cleared_landing:
+                substates.append("landing clearance issued")
+            if pilot.pattern_flown:
+                details.append("pattern_flown=True")
+            if pilot.radar_pattern_seen:
+                details.append("radar_pattern_seen=True")
+        elif agency == "Control":
+            if pilot.control_checkin_received:
+                details.append("check-in=received")
+            if pilot.climb_issued:
+                substates.append("climb issued")
+                details.append(f"Angels={pilot.departure_climb_angels}")
+            if pilot.descend_issued:
+                substates.append("descent issued")
+            if pilot.descend_intermediate:
+                details.append("intermediate_descent=True")
+            if pilot.entry_gate:
+                details.append(f"entry={pilot.entry_gate}")
+            if pilot.arrival_join_issued:
+                details.append(
+                    f"join={pilot.arrival_join_turn} {pilot.arrival_join_heading}".strip())
+            if pilot.tower_handoff_announced:
+                details.append("Tower handoff=sent")
+        else:  # Stingray
+            if pilot.stingray_radar_contact_confirmed:
+                substates.append("radar contact")
+                details.append("radar contact=yes")
+            else:
+                details.append("radar contact=no")
+            if pilot.stingray_bullseye_failures:
+                details.append(f"bullseye attempts={pilot.stingray_bullseye_failures}")
+            if pilot.rtb_requested:
+                substates.append("RTB requested")
+            if pilot.stingray_training_tasks:
+                task = pilot.stingray_training_tasks[-1]
+                status = ("complete" if task.get("completed") else
+                          "cancelled" if task.get("abandoned") else "active")
+                readback = ("complete" if task.get("readback_complete")
+                            else "pending")
+                target = (
+                    f"Bulls {task.get('bearing', '?')} for "
+                    f"{task.get('range', '?')}; Angels {task.get('angels', '?')}")
+                details.append(
+                    f"task={status}; {target}; readback={readback}")
+
+        if not substates:
+            substates.append(pilot.phase.value)
+        if not details:
+            details.append("—")
+        lines.append(
+            f"{agency} [{pilot.phase.value}, {', '.join(substates)}]* : "
+            f"{'; '.join(details)}")
         return "\n".join(lines)
+
+    def take_changed_trainer_info(self, callsign: str) -> str:
+        """Return a private state summary only when its generated text changes."""
+        pilot = self.pilots.get(callsign or "")
+        if pilot is None or not pilot.trainer_state_info:
+            return ""
+        report = self._trainer_info(callsign, pilot)
+        if report == pilot.last_trainer_state_info:
+            return ""
+        pilot.last_trainer_state_info = report
+        return report
 
     def take_trainer_info(self, callsign: str) -> str:
         """Take and clear a one-shot `trainer, info` mission-log report."""

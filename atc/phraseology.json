@@ -131,7 +131,7 @@
     "trainer_volume": "{callsign}, {agency}, trainer volume set to {volume}.",
     "trainer_mode_coach": "{callsign}, {agency}, trainer coach mode. I will suggest the better call when your wording is off.",
     "trainer_mode_casual": "{callsign}, {agency}, trainer casual mode. Relaxed: I will not comment on wording.",
-    "trainer_unknown": "{callsign}, {agency}, trainer commands are info, coach mode, casual mode, echo on or off, and volume. Say help for your next flight step.",
+    "trainer_unknown": "{callsign}, {agency}, trainer commands are info on or off, coach mode, casual mode, echo on or off, and volume. Say help for your next flight step.",
     "stingray_ack": "{callsign}, {stingray}.",
     "stingray_radar_contact": "{callsign}, {stingray}, radar contact.",
     "stingray_radar_contact_altitude": "{callsign}, {stingray}, radar contact. I show you Angels {angels}.",

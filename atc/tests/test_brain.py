@@ -2791,14 +2791,24 @@ def test_trainer_info_reports_all_agencies_without_radio_reply(brain):
     report = brain.take_trainer_info("Colt 1")
 
     assert reply == ""
-    assert "ATC state for Colt 1 (Airborne)" in report
-    assert "Ground =>" in report
-    assert "Tower =>" in report
-    assert "Control => report position and intentions" in report
-    assert "Angels 15" in report
-    assert "Stingray => next after the climb" in report
+    assert "ATC Colt 1 | phase=Airborne | checked in=control | handoff=—" in report
+    assert "Control [Airborne, Airborne]* : —" in report
     assert brain.take_trainer_info("Colt 1") == ""
     assert pilot.phase == Phase.AIRBORNE
+
+
+def test_trainer_info_reports_clearance_readback_status(brain):
+    pilot = brain._pilot("Colt 1")
+    pilot.phase = Phase.CLEARANCE
+    pilot.readback_pending = False
+
+    brain.handle("Trainer, Colt 1, info", controller=Controller.GROUND)
+    report = brain.take_trainer_info("Colt 1")
+    assert "Ground [Clearance, clearance readback complete]* : next=request taxi" in report
+
+    pilot.readback_pending = True
+    report = brain._trainer_info("Colt 1", pilot)
+    assert "Ground [Clearance, readback pending]* : —" in report
 
 
 def test_trainer_volume_sets_and_clamps(brain):

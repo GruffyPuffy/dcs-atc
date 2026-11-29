@@ -155,6 +155,11 @@ class ControllerWorker:
             # wrong worker or left for the next transmission.
             coach_note = self.shared.brain.take_coach(callsign or who)
             trainer_info = self.shared.brain.take_trainer_info(callsign or who)
+            changed_info = self.shared.brain.take_changed_trainer_info(
+                callsign or who)
+            if changed_info:
+                trainer_info = (trainer_info + "\n" + changed_info
+                                if trainer_info else changed_info)
         if changes:
             self.shared.debug(f"[{tag}] state: " + " | ".join(changes))
         if coach_note:
