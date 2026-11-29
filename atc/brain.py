@@ -199,7 +199,7 @@ _READBACK_NUMBER_ALIASES = {
     "ait": "eight", "ate": "eight",
 }
 _READBACK_NUMBER_CUE_RE = re.compile(
-    r"\b(runway|channel|heading|angels|altitude|qnh|feet|ft|bulls?"
+    r"\b(runway|channel|heading|angels?|altitude|qnh|feet|ft|bulls?"
     r"|bull'?s?eye|marking|for|at)\s*$", re.IGNORECASE)
 
 # Stingray-only STT renderings of the radio abbreviation RTB (including the
@@ -227,7 +227,7 @@ _FIGURE_WORD = "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True))
 # the compound form ("angels thirty two" -> 32) are captured, with an optional
 # trailing "thousand" ("flight level two four zero", "angels two one thousand").
 _FIGURE_CONTEXT_RE = re.compile(
-    r"\b(runway|channel|heading|angels|altitude|flight level)\s+"
+    r"\b(runway|channel|heading|angels?|altitude|flight level)\s+"
     rf"((?:(?:{_FIGURE_WORD})\s*){{1,4}}(?:thousand)?)",
     re.IGNORECASE)
 
@@ -239,6 +239,24 @@ _SPOKEN_ALTITUDE_REPORT_RE = re.compile(
     rf"\bat\s+(?:\d+|{_SPOKEN_ALTITUDE_WORD}"
     rf"(?:\s+{_SPOKEN_ALTITUDE_WORD})*)\s+(?:feet|ft)\b",
     re.IGNORECASE)
+
+
+def _normalize_radio_stt(text: str) -> str:
+    """Repair small STT slips around radio altitude and numeric cues.
+
+    Keep these transformations bounded to an explicit number cue: ordinary
+    uses of "angel" and words ending in "er" must remain untouched.
+    """
+    figure = rf"(?:\d+|{_FIGURE_WORD})"
+    text = re.sub(
+        rf"\bangel(?=\s*,?\s*{figure}\b)",
+        lambda match: match.group(0) + "s", text,
+        flags=re.IGNORECASE)
+    cue = (r"runway|channel|heading|angels?|altitude|qnh|feet|ft|speed|"
+           r"airspeed|knots?|kt|bulls?|bull'?s?eye|for|at|range")
+    return re.sub(
+        rf"\b({cue})(\s*,?\s*)(\d{{1,5}})er\b",
+        r"\1\2\3", text, flags=re.IGNORECASE)
 
 
 def _spoken_position_report(text: str) -> bool:
@@ -414,7 +432,7 @@ def _fold_spoken_figures(text: str) -> str:
     # five" -> 15; "heading two, three, niner" -> 239).
     cue_word = rf"(?:{_FIGURE_WORD}|niner|oh|wun|won|too|tree|free|fower|fife|ait|ate|thousand)"
     comma_context = re.compile(
-        rf"\b(runway|channel|heading|angels|altitude|flight level|qnh)"
+        rf"\b(runway|channel|heading|angels?|altitude|flight level|qnh)"
         rf"\s*,?\s+({cue_word}\s*,\s*{cue_word}"
         rf"(?:(?:\s*,\s*|\s+){cue_word}){{0,3}})",
         re.IGNORECASE)
@@ -578,14 +596,15 @@ def _stem(word: str) -> str:
 _BULLSEYE_CALL_RE = re.compile(
     r"\b(?:bull'?s?eye|bulls?)\b\s*,?\s*(\d{2,3})"
     r"\s*,?\s*(?:for|at|,)\s*(\d{1,3})")
-_ANGELS_RE = re.compile(r"\bangels\s*,?\s*(\d{1,3})\b")
+_ANGELS_RE = re.compile(r"\bangels?\s*,?\s*(\d{1,3})\b", re.IGNORECASE)
 # An exact-altitude statement: "angels 15703", "15703 feet", "15703 tf". The SOP
 # wants whole thousands ("angels 16"); reading the digits off the altimeter is a
 # habit the trainer should coach out (Mags: "Apollo blir irriterad om man läser
 # siffrorna exakt"). Deliberately 4-5 digits, so it cannot collide with the
 # 1-3 digit angels figure above.
 _EXACT_ALT_RE = re.compile(
-    r"\b(?:angels\s*(\d{4,5})|(\d{4,5})\s*(?:feet|foot|ft|tf)\b)")
+    r"\b(?:angels?\s*(\d{4,5})|(\d{4,5})\s*(?:feet|foot|ft|tf)\b)",
+    re.IGNORECASE)
 # A marking call: "marking <point> <bearing> for <range>". The point is the
 # bullseye ("bull"/"bulls"/"bullseye") or a named point ("Kutaisi"). The range
 # separator is "for"/"at" or just a comma (Mags' "marking bull, 077, 440").
@@ -2239,6 +2258,7 @@ class AtcBrain:
         # Live STT once rendered "hold in short" for "holding short". Fold
         # that narrow phrase into the established hold-short intent.
         low = re.sub(r"\bhold\s+in\s+short\b", "holding short", low)
+        low = _normalize_radio_stt(low)
         low = _normalize_picture_transcription(low)
         low = _fold_spoken_figures(low)
         low = _fold_bullseye_figures(low)
@@ -4967,18 +4987,11 @@ class AtcBrain:
         normalized = re.sub(r"\bbooth\b", "Bulls", low,
                             flags=re.IGNORECASE)
         # Whisper can fuse "Bulls" into "both" after a fluent "proceed"
-        # readback and drop the final s from singular "Angel".
+        # readback. Other number/altitude slips are normalized at input.
         normalized = re.sub(r"\bproceed\s+both\b", "proceed to Bulls",
                             normalized, flags=re.IGNORECASE)
-        normalized = re.sub(r"\bangel\b", "Angels", normalized,
-                            flags=re.IGNORECASE)
         bearing = task["bearing"]
         distance = task["range"]
-        # In the observed transcript "for 59" became "for 59er". Repair only
-        # the assigned range value, and only in this task-readback path.
-        normalized = re.sub(
-            rf"\b{re.escape(distance)}er\b", distance, normalized,
-            flags=re.IGNORECASE)
         normalized = re.sub(
             # Whisper sometimes renders the spoken "for" as a digit 4 and
             # glues it between the three-digit bearing and range.

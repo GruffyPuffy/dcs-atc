@@ -487,6 +487,14 @@ function normalizePictureSpeech(text) {
   if (!/\b(bull'?s?eye|bulls?|marking)\b/i.test(text || '')) return text || '';
   let normalized = (text || '').replace(/\b(marking\s+)balls?\b/i,
     '$1bulls');
+  // Keep the viewer's picture-call parsing in step with brain.py: Whisper may
+  // drop the final s in "Angels" or append "er" to a recognized figure.
+  const figure = `(?:\\d|${FIGURE_WORD})`;
+  const singularAngel = new RegExp(`\\bangel(?=\\s*,?\\s*${figure}\\b)`, 'ig');
+  normalized = normalized.replace(singularAngel, '$&s');
+  normalized = normalized.replace(
+    /\b((?:runway|channel|heading|angels?|altitude|qnh|feet|ft|speed|airspeed|knots?|kt|bulls?|bull'?s?eye|for|at|range)\s*,?\s*\d{1,5})er\b/ig,
+    '$1');
   // Mirror the constrained named-point repair in brain.py:
   // "marking, Kutaisi, one, three, five, four, eight miles".
   const namedPoint = new RegExp(
@@ -535,11 +543,12 @@ function foldAngels(text) {
   // "angels five" -> "angels 5". The brain folds this in the general
   // `_fold_spoken_figures` pass, before the bullseye pass; the overlay needs
   // the same so a spoken angels shows in the tooltip.
-  const re = new RegExp(`\\bangels\\s+((?:(?:${FIGURE_WORD})\\s*){1,4})`, 'i');
+  const re = new RegExp(`\\bangels?\\s+((?:(?:${FIGURE_WORD})\\s*){1,4})`, 'i');
   return (text || '').replace(re, (all, spoken) => {
     const trailing = spoken.slice(spoken.trimEnd().length);
     const digits = spokenFigure(spoken);
-    return digits ? 'angels ' + String(Number(digits)) + trailing : all;
+    return digits ? all.slice(0, all.toLowerCase().indexOf('angel'))
+      + 'angels ' + String(Number(digits)) + trailing : all;
   });
 }
 
@@ -611,7 +620,7 @@ function parsePictureCall(text, af, lat = null, lon = null) {
   }
   const bearing = Number(m[m.length - 2]);
   const range = Number(m[m.length - 1]);
-  const a = /\bangels\s*,?\s*(\d{1,3})\b/i.exec(t);
+  const a = /\bangels?\s*,?\s*(\d{1,3})\b/i.exec(t);
   return { point, lat: refLat, lon: refLon, referenceCertain, bearing, range,
            angels: a ? Number(a[1]) : null };
 }

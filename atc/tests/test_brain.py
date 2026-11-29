@@ -1063,6 +1063,16 @@ def test_readback_numbers_accept_compound_number_words():
     assert AtcBrain._numbers("angels one five") == AtcBrain._numbers("angels fifteen")
 
 
+def test_radio_stt_normalizes_singular_angels_and_cued_er_suffix():
+    from brain import _normalize_radio_stt, parse_angels
+
+    assert _normalize_radio_stt("Angel 16") == "Angels 16"
+    assert _normalize_radio_stt("Bulls 053 for 59er") == "Bulls 053 for 59"
+    assert _normalize_radio_stt("Angel met the pilot in hangar 9er") == \
+        "Angel met the pilot in hangar 9er"
+    assert parse_angels("Angel 16") == 16.0
+
+
 def test_compound_number_readback_is_accepted():
     # End to end: a clearance of "Angels 15" is satisfied by "angels fifteen".
     brain = AtcBrain()
