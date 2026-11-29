@@ -843,8 +843,9 @@ def _assert_picture_overlay_review_contract(js):
         b"function bindBullseyePopup", 1)[0]
     assert b"bullseyeLayer.clearLayers()" in draw_calls  # each poll redraws
     # ATC tasking can also say "Bulls <bearing> for <range>"; only a pilot
-    # transmission (rx) is eligible for the marking-call overlay.
-    assert b"if (c.kind !== 'rx') continue;" in draw_calls
+    # pilot transmissions and check-ins are eligible for the marking overlay;
+    # Stingray check-ins otherwise hide a valid initial picture report.
+    assert b"c.kind !== 'rx' && c.kind !== 'checkin'" in draw_calls
     assert b"proceed\\s+to" in draw_calls
     assert b".setLatLng(" not in draw_calls  # redraw never moves an open popup
     assert b".setLatLng(event.latlng)" in js

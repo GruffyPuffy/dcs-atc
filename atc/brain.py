@@ -87,7 +87,7 @@ RADIO_ANSWER_KEYS = frozenset({
     "speed_position_unknown", "speed_restriction_ctr",
     "stingray_bullseye_challenge", "stingray_marking_unclear",
     "stingray_angels_rounding",
-    "stingray_angels_and_position",
+    "stingray_angels_and_position", "stingray_radar_contact_altitude",
     "stingray_training_cancelled", "stingray_training_no_active",
     "control_picture_challenge", "control_picture_unclear",
     "position_reference_prompt",
@@ -273,6 +273,40 @@ def _normalize_picture_transcription(text: str) -> str:
     if not re.search(r"\b(bull'?s?eye|bulls?|marking)\b", text,
                      re.IGNORECASE):
         return text
+
+    # Whisper sometimes preserves pauses as commas between every spoken
+    # digit.  Fold the common Bullseye report shape before the generic figure
+    # pass can consume only its first digit ("zero, seven, six, four, ninety
+    # three" = 076 for 93; the spoken "four" is the separator "for").
+    comma_report = re.compile(
+        rf"\b(bull'?s?eye|bulls?)\s*,?\s*"
+        rf"({_FIGURE_WORD})\s*,\s*({_FIGURE_WORD})\s*,\s*({_FIGURE_WORD})"
+        rf"\s*,\s*(?:for|four)\s*,?\s*"
+        rf"({_FIGURE_WORD}(?:\s*,?\s*{_FIGURE_WORD}){{0,2}})",
+        re.IGNORECASE)
+
+    def fold_comma_report(match: re.Match) -> str:
+        bearing = _spoken_figure(" ".join(match.group(i)
+                                            for i in (2, 3, 4)))
+        range_words = re.sub(r"\s*,\s*", " ", match.group(5))
+        distance = _spoken_figure(range_words)
+        # Whisper may append the spoken "for" as a 4 to the range. Accept
+        # that interpretation only for the characteristic 4xx form.
+        if distance.startswith("4") and len(distance) == 3:
+            distance = distance[1:]
+        if not bearing or not distance:
+            return match.group(0)
+        return f"{match.group(1)} {bearing.zfill(3)} for {distance}"
+
+    text = comma_report.sub(fold_comma_report, text)
+    # A trailing spoken unit after a tens word can remain outside the bounded
+    # comma-group match ("ninety three" -> "90 three"). Rejoin only in the
+    # parsed BRA range, where this is an unambiguous numeric continuation.
+    units = "|".join(sorted(_ONES, key=len, reverse=True))
+    text = re.sub(
+        rf"(\bfor\s+(?:20|30|40|50|60|70|80|90))\s+({units})\b",
+        lambda m: f"for {int(m.group(1).split()[-1]) + int(_ONES[m.group(2).lower()])}",
+        text, flags=re.IGNORECASE)
     # Repair number pronunciations only in the picture-call tail. Position is
     # checked against radar later, so this merely supplies plausible BRA
     # candidates; it never makes a guessed position correct by itself.
@@ -4150,6 +4184,9 @@ class AtcBrain:
                              airfield=self.airfield.name
                              if self.airfield else "the airfield")
         if off:
+            if off.get("altitude_only"):
+                return self._say("stingray_radar_contact_altitude", callsign,
+                                 angels=off["actual_angels"])
             return self._say("stingray_bullseye_challenge", callsign, **off)
         return self._say("stingray_radar_contact", callsign)
 
@@ -4243,8 +4280,10 @@ class AtcBrain:
         rounded_actual_angels = int(actual_angels + 0.5)
         off_angels = (abs(reported_angels - rounded_actual_angels)
                       if reported_angels is not None else 0)
-        if (matched is not None
-                and off_angels <= ANGELS_TOLERANCE):
+        if matched is not None and off_angels > ANGELS_TOLERANCE:
+            return {"altitude_only": True,
+                    "actual_angels": str(rounded_actual_angels)}
+        if matched is not None:
             return None
         return {"point": label, "bearing": f"{bearing:03.0f}",
                 "range": f"{distance:.0f}",

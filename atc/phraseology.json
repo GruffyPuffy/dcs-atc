@@ -130,6 +130,7 @@
     "trainer_unknown": "{callsign}, {agency}, trainer commands: coach mode, casual mode, echo on, echo off, volume 0.3.",
     "stingray_ack": "{callsign}, {stingray}.",
     "stingray_radar_contact": "{callsign}, {stingray}, radar contact.",
+    "stingray_radar_contact_altitude": "{callsign}, {stingray}, radar contact. I show you Angels {angels}.",
     "stingray_rtb_copy": "{callsign}, {stingray}, copy, RTB.",
     "stingray_contact_control": "{callsign}, {stingray}, contact {control} on channel {channel}.",
     "stingray_bullseye_challenge": "{callsign}, {stingray}, negative. I show you {point} {bearing} for {range}, angels {actual_angels}. Confirm your position.",

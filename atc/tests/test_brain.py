@@ -4919,11 +4919,12 @@ def test_stingray_bullseye_angels_is_checked(brain):
             f"Stingray, Colt 1, bullseye 355 for 33, angels {angels}",
             controller=Controller.STINGRAY, track=track)
         assert "radar contact" in reply.lower(), angels
-    # Clearly wrong -> coached, and the real angels is stated.
+    # Clearly wrong altitude does not invalidate a correct position report;
+    # contact is granted with the radar altitude stated back.
     reply = brain.handle("Stingray, Colt 1, bullseye 355 for 33, angels 25",
                          controller=Controller.STINGRAY, track=track)
-    assert "negative" in reply.lower()
-    assert "angels 15" in reply
+    assert "radar contact" in reply.lower()
+    assert "angels 15" in reply.lower()
 
 
 def test_stingray_bullseye_angels_is_optional(brain):
@@ -5021,6 +5022,29 @@ def test_spoken_bullseye_call_is_folded(brain):
     assert parse_bullseye_call(
         _fold_bullseye_figures(_fold_spoken_figures(
             "bullseye zero six five for four zero"))) == (65.0, 40.0)
+
+
+def test_comma_separated_stingray_report_is_folded(brain):
+    folded = _fold_bullseye_figures(_fold_spoken_figures(
+        _normalize_picture_transcription(
+            "bulls, zero, seven, six, four, ninety three, angels, fifty")))
+    assert parse_bullseye_call(folded) == (76.0, 93.0)
+
+
+def test_correct_bullseye_with_wrong_angels_still_grants_radar_contact(
+        brain, airfield):
+    from scenario import _bearing_range_point
+    brain.cockpit_bearing_offset_deg = 0
+    brain.set_bullseye(42.05, 42.40)
+    lat, lon = _bearing_range_point(42.05, 42.40, 70, 40)
+    track = _track(airfield, lat, lon, alt_ft=15000)
+    _stingray(brain)
+
+    reply = brain.handle(
+        "Stingray, Colt 1, Bulls 070 for 40, Angels 50",
+        controller=Controller.STINGRAY, track=track)
+    assert "radar contact" in reply.lower(), reply
+    assert "i show you angels 15" in reply.lower(), reply
 
 
 def test_stt_commas_and_joined_four_are_verified_against_track(brain):
