@@ -45,7 +45,8 @@ def new_guid() -> str:
 
 class SrsClient:
     """Connects to an SRS server as a spectator-ish client and yields PCM audio
-    per frequency. EAM password lets it transmit/receive without DCS running."""
+    per source and frequency. EAM password lets it transmit/receive without DCS
+    running."""
 
     def __init__(self, host: str, port: int, name: str, freqs_hz: list[float],
                  eam_password: str | None = None, coalition: int = 0,
@@ -66,10 +67,10 @@ class SrsClient:
 
         self._tcp: socket.socket | None = None
         self._udp: socket.socket | None = None
-        self._decoder = av.codec.CodecContext.create("libopus", "r")
-        # libopus decodes to stereo by default; SRS voice is mono. Without this
-        # resampler the interleaved stereo bytes saved as mono play at half speed.
-        self._resampler = av.AudioResampler(format="s16", layout="mono", rate=48000)
+        # SRS can deliver overlapping transmitters on one frequency. Opus state
+        # belongs to the source client, so never decode packets from different
+        # GUIDs through one decoder/resampler.
+        self._decoders: dict[str, tuple[object, object]] = {}
         self._tx_queue: list[tuple[float, list[bytes], float, bool]] = []
         self._tx_lock = threading.Lock()
         self._tx_not_before: dict[float, float] = {}
@@ -78,15 +79,17 @@ class SrsClient:
         self._running = False
         self._packet_id = 0
 
-        # frequency (Hz, rounded) -> list of float32 PCM chunks (48 kHz mono)
-        self.audio: dict[float, list[bytes]] = {f: [] for f in freqs_hz}
+        # Active PCM is isolated by frequency and SRS source GUID.
+        self.audio: dict[tuple[float, str], list[bytes]] = {}
+        self._frequencies = {round(freq) for freq in freqs_hz}
         self.clients: dict[str, dict] = {}
         self.on_transmission_start = None  # callable(freq, client_name)
-        self.on_transmission_end = None  # callable(freq, pcm_bytes)
+        self.on_transmission_end = None  # callable(freq, client_name, pcm, duration)
 
         self._stream_start: dict[float, float] = {}
-        self._stream_client: dict[float, str] = {}
-        self._last_rx: dict[float, float] = {}
+        self._source_stream_start: dict[tuple[float, str], float] = {}
+        self._source_stream_client: dict[tuple[float, str], str] = {}
+        self._source_last_rx: dict[tuple[float, str], float] = {}
         self._watchdog = None
         self._voice_ready_printed = False
 
@@ -206,50 +209,73 @@ class SrsClient:
         # by this bot). Without this the bot hears its own radio and answers it.
         if packet.get("original_client_guid") in self.ignore_guids:
             return
-        try:
-            opus_packet = av.Packet(packet["audio_part1_bytes"])
-            frames = list(self._decoder.decode(opus_packet))
-        except (av.error.InvalidDataError, StopIteration):
+        source_guid = packet.get("original_client_guid", "")
+        pcm = self._decode_voice(source_guid, packet["audio_part1_bytes"])
+        if not pcm:
             return
-        if not frames:
-            return
-        mono = self._resampler.resample(*frames)
-        if not mono:
-            return
-        pcm = b"".join(bytes(f.planes[0]) for f in mono)
         now = time.monotonic()
         for freq in packet["frequencies"]:
             key = round(freq)
-            if key not in self.audio:
+            if key not in self._frequencies:
                 continue
-            if key not in self._stream_start:
-                self._stream_start[key] = now
-                name = self.clients.get(packet["original_client_guid"], {}).get(
-                    "Name", packet["original_client_guid"][:8])
-                self._stream_client[key] = name
-                self._last_rx[key] = now
+            stream = (key, source_guid)
+            if stream not in self._source_stream_start:
+                self._source_stream_start[stream] = now
+                name = self.clients.get(source_guid, {}).get(
+                    "Name", source_guid[:8] or "?")
+                self._source_stream_client[stream] = name
+                self.audio[stream] = []
+                if key not in self._stream_start:
+                    self._stream_start[key] = now
                 if self.on_transmission_start:
                     self.on_transmission_start(key, name)
-            # Mark the stream active before clearing the timer, so the TX loop
-            # cannot mistake this first packet for a quiet channel.
+            self._source_last_rx[stream] = now
             self._cancel_tx_wait(key)
-            self._last_rx[key] = now
-            self.audio[key].append(pcm)
+            self.audio[stream].append(pcm)
+
+    def _decode_voice(self, source_guid: str, audio: bytes) -> bytes:
+        """Decode one Opus packet with the codec state for its SRS source."""
+        decoder_pair = self._decoders.get(source_guid)
+        if decoder_pair is None:
+            decoder = av.codec.CodecContext.create("libopus", "r")
+            # SRS voice is mono. Normalize each source independently so its
+            # decoder/resampler state cannot bleed into another transmitter.
+            resampler = av.AudioResampler(format="s16", layout="mono", rate=48000)
+            decoder_pair = (decoder, resampler)
+            self._decoders[source_guid] = decoder_pair
+        decoder, resampler = decoder_pair
+        try:
+            frames = list(decoder.decode(av.Packet(audio)))
+        except (av.error.InvalidDataError, StopIteration):
+            return b""
+        if not frames:
+            return b""
+        mono = resampler.resample(*frames)
+        if not mono:
+            return b""
+        return b"".join(bytes(frame.planes[0]) for frame in mono)
+
+    def _flush_rx_streams(self, now: float) -> None:
+        """Deliver each source's completed stream independently."""
+        for stream in list(self._source_stream_start):
+            if now - self._source_last_rx.get(stream, 0.0) <= 0.4:
+                continue
+            freq, _source_guid = stream
+            start = self._source_stream_start.pop(stream)
+            self._source_last_rx.pop(stream, None)
+            name = self._source_stream_client.pop(stream, "?")
+            pcm = b"".join(self.audio.pop(stream, []))
+            if self.on_transmission_end and len(pcm) > 9600:
+                self.on_transmission_end(freq, name, pcm, now - start)
+            if not any(active_freq == freq
+                       for active_freq, _guid in self._source_stream_start):
+                self._stream_start.pop(freq, None)
 
     def _watchdog_loop(self) -> None:
         while self._running:
             time.sleep(0.1)
             now = time.monotonic()
-            for key in list(self._stream_start):
-                if now - self._last_rx.get(key, 0) > 0.4:
-                    start = self._stream_start.pop(key)
-                    self._last_rx.pop(key, None)
-                    name = self._stream_client.pop(key, "?")
-                    pcm = b"".join(self.audio[key])
-                    self.audio[key] = []
-                    duration = now - start
-                    if self.on_transmission_end and len(pcm) > 9600:
-                        self.on_transmission_end(key, name, pcm, duration)
+            self._flush_rx_streams(now)
 
     def client_position(self, name: str) -> tuple[float, float] | None:
         """Position (lat, lng) of an SRS client by name, or None.

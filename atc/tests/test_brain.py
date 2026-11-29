@@ -1962,6 +1962,25 @@ def test_known_speaker_callsign_used_when_stt_drops_it(brain):
     assert "Colt 1" in brain.pilots
 
 
+def test_known_srs_speaker_call_cannot_mutate_named_other_flight(brain):
+    """A call naming another flight is still this SRS speaker's input."""
+    brain.sync_speakers([("[MA] Mags", "Epic41"),
+                         ("[MA] Apollo", "Adder11")])
+    epic = brain._pilot("Epic 4-1")
+    epic.phase = Phase.LANDING
+    epic.break_cleared = True
+    adder = brain._pilot("Adder 1-1")
+    adder.phase = Phase.STINGRAY
+    reply = brain.handle("Adder one one, in the break",
+                         controller=Controller.TOWER,
+                         speaker="[MA] Mags")
+    assert reply == ""
+    assert epic.pattern_flown
+    assert adder.phase is Phase.STINGRAY
+    assert not adder.pattern_flown
+    assert brain.callsign_for_speaker("[MA] Mags") == "Epic 4-1"
+
+
 def test_unknown_speaker_still_needs_a_callsign(brain):
     # A speaker we have never identified is not guessed at (multiplayer): the
     # call is ignored rather than attributed to the wrong flight.

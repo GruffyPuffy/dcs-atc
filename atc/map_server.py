@@ -62,6 +62,8 @@ TRACK_RADIUS_NM = 60.0
 # Don't add a point unless the aircraft has moved at least this far, so a parked
 # or orbiting aircraft does not fill the trail with near-identical points.
 TRACK_MIN_MOVE_NM = 0.02
+# Even a stationary aircraft gets a radar breadcrumb at least this often.
+TRACK_SAMPLE_INTERVAL_S = 2.0
 # How many radio calls to keep per aircraft (comm markers on the path).
 COMM_MAX = 1000
 # How often (seconds of wall clock) to autosave the track history when a
@@ -188,7 +190,9 @@ class TrackHistory:
         self.comm_max = comm_max
         # Where to report save failures (the bot's log()); no-op by default.
         self.log = log or _noop_log
-        self._tracks: dict[str, deque[tuple[float, float, float, str]]] = {}
+        self._tracks: dict[str, deque[tuple[float, float, float, str,
+                                           float | None, float | None,
+                                           float | None]]] = {}
         self._comms: dict[str, deque[dict]] = {}
         self._active: set[str] = set()
         # Last known position per callsign, even when off-station (where we do
@@ -198,8 +202,11 @@ class TrackHistory:
 
     def update(self, callsign: str, lat: float, lon: float,
                distance_nm: float, alt_ft: float = 0.0,
-               agency: str = "") -> None:
-        """Record a position for a callsign (skips off-station / tiny moves)."""
+               agency: str = "", speed_kt: float | None = None,
+               heading_deg: float | None = None,
+               ts: float | None = None) -> None:
+        """Record a timed radar sample, keeping a periodic trail."""
+        ts = time.time() if ts is None else float(ts)
         self._active.add(callsign)
         self._last_pos[callsign] = (lat, lon)
         if distance_nm > self.radius_nm:
@@ -210,21 +217,27 @@ class TrackHistory:
             self._tracks[callsign] = track
         if track:
             plat, plon = track[-1][0], track[-1][1]
-            if _nm_between(plat, plon, lat, lon) < self.min_move_nm:
-                if track[-1][3] != agency:
-                    track[-1] = (track[-1][0], track[-1][1], track[-1][2], agency)
+            moved_nm = _nm_between(plat, plon, lat, lon)
+            previous_ts = track[-1][4]
+            elapsed = (ts - previous_ts if previous_ts is not None
+                       else TRACK_SAMPLE_INTERVAL_S)
+            if (moved_nm < self.min_move_nm
+                    and track[-1][3] == agency
+                    and elapsed < TRACK_SAMPLE_INTERVAL_S):
                 return  # barely moved
-        track.append((lat, lon, alt_ft, agency))
+        track.append((lat, lon, alt_ft, agency, ts, speed_kt, heading_deg))
 
     def add_comm(self, callsign: str, lat: float, lon: float, kind: str,
-                 text: str, controller: str = "", t: str = "") -> None:
+                 text: str, controller: str = "", t: str = "",
+                 ts: float | None = None) -> None:
         """Attach a radio call (or state event) to a position on the path."""
         comms = self._comms.get(callsign)
         if comms is None:
             comms = deque(maxlen=self.comm_max)
             self._comms[callsign] = comms
         comms.append({"lat": lat, "lon": lon, "kind": kind, "text": text,
-                      "controller": controller, "t": t})
+                      "controller": controller, "t": t,
+                      "ts": time.time() if ts is None else float(ts)})
 
     def last_position(self, callsign: str) -> tuple[float, float] | None:
         track = self._tracks.get(callsign)
@@ -235,8 +248,9 @@ class TrackHistory:
         return self._last_pos.get(callsign)
 
     def path(self, callsign: str) -> list[list[float | str]]:
-        return [[lat, lon, alt, agency] if agency else [lat, lon, alt]
-                for lat, lon, alt, agency in self._tracks.get(callsign, ())]
+        return [[lat, lon, alt, agency, ts, speed, heading]
+                for lat, lon, alt, agency, ts, speed, heading
+                in self._tracks.get(callsign, ())]
 
     def comms(self, callsign: str) -> list[dict]:
         return list(self._comms.get(callsign, ()))
@@ -298,7 +312,10 @@ class TrackHistory:
                 try:
                     track.append((float(p[0]), float(p[1]),
                                   float(p[2]) if len(p) > 2 else 0.0,
-                                  str(p[3]) if len(p) > 3 else ""))
+                                  str(p[3]) if len(p) > 3 else "",
+                                  float(p[4]) if len(p) > 4 and p[4] is not None else None,
+                                  float(p[5]) if len(p) > 5 and p[5] is not None else None,
+                                  float(p[6]) if len(p) > 6 and p[6] is not None else None))
                 except (TypeError, ValueError, IndexError):
                     continue
             if track:
@@ -717,9 +734,19 @@ class MapService:
         names = {player.lower()}
         if callsign:
             names.add(callsign.lower())
-        return [e for e in self._chatter
-                if (e.get("who") or "").lower() in names
-                or (e.get("callsign") or "").lower() in names]
+        result = []
+        for event in self._chatter:
+            who = (event.get("who") or "").lower()
+            event_callsign = (event.get("callsign") or "").lower()
+            if event.get("kind") == "rx" and who:
+                # Incoming audio belongs to the SRS transmitter. Its spoken
+                # callsign may name another flight and must not copy the call
+                # into that flight's debrief.
+                if who == player.lower():
+                    result.append(event)
+            elif who in names or event_callsign in names:
+                result.append(event)
+        return result
 
     def _stingray_training_tasks(
             self, callsigns: set[str] | None = None,
@@ -897,13 +924,16 @@ class MapService:
                 distance = self.airfield.ctr.distance_nm(ac.lat, ac.lon)
                 self.tracks.update(callsign, ac.lat, ac.lon, distance,
                                    ac.alt_ft,
-                                   pilot.checked_in_at if pilot else "")
+                                   pilot.checked_in_at if pilot else "",
+                                   speed_kt=ac.speed_kt,
+                                   heading_deg=ac.heading)
                 phase = pilot.phase.value if pilot else "Unknown"
                 if pilot is not None and self._last_phase.get(callsign) != phase:
                     self._last_phase[callsign] = phase
                     self.tracks.add_comm(
                         callsign, ac.lat, ac.lon, "state", phase,
-                        pilot.last_controller, time.strftime("%H:%M:%S"))
+                        pilot.last_controller, time.strftime("%H:%M:%S"),
+                        ts=time.time())
             self.tracks.set_active(
                 {self.brain.callsign_for_speaker(ac.player) for ac in players})
         self._maybe_save_tracks()
@@ -911,18 +941,14 @@ class MapService:
     def log_chatter(self, kind: str, freq_mhz: float, who: str,
                     text: str, controller: str = "") -> None:
         """Record one radio event (kind: 'rx' pilot, 'tx' ATC, 'coach' note)."""
-        # Resolve the flight callsign for a pilot transmission (the brain learns
-        # SRS-name -> callsign from what the pilot says), so the log can show
-        # "Colt 1" instead of the raw DCS/SRS name. Empty for ATC/system lines.
+        # Resolve the flight callsign only from the SRS/DCS speaker binding.
+        # Transcript content cannot assign a call to another pilot's log.
         callsign = ""
         if kind == "rx" and who:
             with self.lock:
                 callsign = self.brain.callsign_for_speaker(who)
                 if callsign == who:
-                    # Not learned yet (the first call, before the worker maps
-                    # the speaker): fall back to the callsign named in the text,
-                    # so the first exchange is not split onto a ghost trail.
-                    callsign = self.brain.callsigns.extract(text) or ""
+                    callsign = ""
         elif kind == "tx":
             # An ATC reply always opens with the callsign; use it to pin the
             # reply to the pilot's position on the path.
@@ -934,7 +960,8 @@ class MapService:
             # pilot's position and lands in their per-spawn debrief, so the
             # post-flight review shows what was taught (and where).
             callsign = who
-        stamp = time.strftime("%H:%M:%S")
+        event_ts = time.time()
+        stamp = time.strftime("%H:%M:%S", time.localtime(event_ts))
         entry = {
             "t": stamp,
             "kind": kind,
@@ -943,6 +970,7 @@ class MapService:
             "callsign": callsign,
             "text": text,
             "controller": controller,
+            "ts": event_ts,
         }
         with self._chatter_lock:
             self._chatter.append(entry)
@@ -984,7 +1012,7 @@ class MapService:
                 pos = self._live_position(who or key)
             if pos is not None:
                 self.tracks.add_comm(key, pos[0], pos[1], map_kind, text,
-                                     controller, stamp)
+                                     controller, stamp, ts=event_ts)
 
     def _live_position(self, who: str) -> tuple[float, float] | None:
         """Live lat/lon for a pilot (SRS/DCS name), or None."""
@@ -1151,7 +1179,9 @@ class MapService:
                     distance = self.airfield.ctr.distance_nm(ac.lat, ac.lon)
                     self.tracks.update(callsign, ac.lat, ac.lon, distance,
                                        ac.alt_ft,
-                                       pilot.checked_in_at if pilot else "")
+                                   pilot.checked_in_at if pilot else "",
+                                   speed_kt=ac.speed_kt,
+                                   heading_deg=ac.heading)
                     phase = pilot.phase.value if pilot else "Unknown"
                     # Record a phase transition as a timeline event, so the path
                     # shows *when* the brain changed state (not just the calls).
@@ -1159,7 +1189,8 @@ class MapService:
                         self._last_phase[callsign] = phase
                         self.tracks.add_comm(
                             callsign, ac.lat, ac.lon, "state", phase,
-                            pilot.last_controller, time.strftime("%H:%M:%S"))
+                            pilot.last_controller,
+                            time.strftime("%H:%M:%S"), ts=time.time())
                     if not self.replay:
                         aircraft.append({
                             "callsign": callsign,

@@ -314,12 +314,29 @@ def test_chatter_resolves_pilot_callsign(brain, airfield):
     assert entry["callsign"] == "Colt 1"
 
 
-def test_chatter_callsign_from_text_before_learned(brain, airfield):
-    # Before the speaker mapping is learned, the callsign named in the text is
-    # used, so the first exchange is not split onto a ghost trail.
+def test_unbound_chatter_stays_with_srs_speaker(brain, airfield):
+    # Transcript content must not file an unbound speaker's call under the
+    # callsign they happened to say.
     service = MapService(airfield, brain, FakeState([]))
-    service.log_chatter("rx", 250.0, "Caveman", "Ground, Colt 1", "ground")
-    assert service.chatter()[-1]["callsign"] == "Colt 1"
+    service.log_chatter("rx", 250.0, "Caveman", "Ground, Ford 1", "ground")
+    entry = service.chatter()[-1]
+    assert entry["who"] == "Caveman"
+    assert entry["callsign"] == ""
+    assert service._filter_chatter("Caveman", "") == [entry]
+    assert service._filter_chatter("Ford pilot", "Ford 1") == []
+
+
+def test_mismatched_spoken_callsign_does_not_move_rx_to_other_debrief(
+        brain, airfield):
+    brain.sync_speakers([("[MA] Mags", "Epic41"),
+                         ("[MA] Apollo", "Adder11")])
+    service = MapService(airfield, brain, FakeState([]))
+    service.log_chatter("rx", 270.0, "[MA] Mags",
+                         "Adder one one, in the break", "tower")
+    mags = service._filter_chatter("[MA] Mags", "Epic 4-1")
+    apollo = service._filter_chatter("[MA] Apollo", "Adder 1-1")
+    assert len(mags) == 1 and mags[0]["callsign"] == "Epic 4-1"
+    assert apollo == []
 
 
 def test_chatter_coach_note_lands_in_the_pilot_debrief(brain, airfield):
@@ -346,7 +363,7 @@ def test_chatter_uses_live_position_when_no_trail(brain, airfield):
     # pinned to the pilot's live position (asked from the state client).
     service = MapService(airfield, brain, FakeState([_ac(lat=42.19, lon=42.51)]))
     service.log_chatter("rx", 250.0, "Caveman", "Ground, Colt 1", "ground")
-    comms = service.tracks.comms("Colt 1")
+    comms = service.tracks.comms("Caveman")
     assert comms and comms[-1]["lat"] == 42.19 and comms[-1]["lon"] == 42.51
 
 
@@ -361,9 +378,14 @@ def test_chatter_atc_lines_resolve_callsign(brain, airfield):
 
 def test_track_history_records_path():
     t = TrackHistory()
-    t.update("Colt 1", 42.18, 42.50, distance_nm=5.0, alt_ft=1000)
-    t.update("Colt 1", 42.19, 42.51, distance_nm=5.0, alt_ft=1200)
-    assert t.path("Colt 1") == [[42.18, 42.50, 1000], [42.19, 42.51, 1200]]
+    t.update("Colt 1", 42.18, 42.50, distance_nm=5.0, alt_ft=1000,
+             agency="tower", speed_kt=120, heading_deg=90, ts=100.0)
+    t.update("Colt 1", 42.19, 42.51, distance_nm=5.0, alt_ft=1200,
+             agency="control", speed_kt=180, heading_deg=270, ts=101.0)
+    assert t.path("Colt 1") == [
+        [42.18, 42.50, 1000, "tower", 100.0, 120, 90],
+        [42.19, 42.51, 1200, "control", 101.0, 180, 270],
+    ]
 
 
 def test_track_history_stops_beyond_radius():
@@ -375,9 +397,19 @@ def test_track_history_stops_beyond_radius():
 
 def test_track_history_skips_tiny_moves():
     t = TrackHistory(min_move_nm=0.02)
-    t.update("Colt 1", 42.1800, 42.5000, distance_nm=5.0)
-    t.update("Colt 1", 42.1800, 42.5000, distance_nm=5.0)  # identical
+    t.update("Colt 1", 42.1800, 42.5000, distance_nm=5.0, ts=100.0)
+    t.update("Colt 1", 42.1800, 42.5000, distance_nm=5.0, ts=101.0)
     assert len(t.path("Colt 1")) == 1
+
+
+def test_track_history_keeps_periodic_stationary_samples():
+    t = TrackHistory()
+    t.update("Colt 1", 42.18, 42.50, distance_nm=5.0, ts=100.0,
+             speed_kt=0, heading_deg=90)
+    t.update("Colt 1", 42.18, 42.50, distance_nm=5.0, ts=102.0,
+             speed_kt=0, heading_deg=90)
+    assert len(t.path("Colt 1")) == 2
+    assert t.path("Colt 1")[-1][4:] == [102.0, 0, 90]
 
 
 def test_track_history_caps_points():
@@ -408,8 +440,11 @@ def test_track_history_save_load(tmp_path):
     t.save(path)
     restored = TrackHistory()
     restored.load(path)
-    assert restored.path("Colt 1") == [[42.18, 42.50, 1000]]
+    assert restored.path("Colt 1")[0][:4] == [42.18, 42.50, 1000, ""]
+    assert isinstance(restored.path("Colt 1")[0][4], float)
+    assert restored.path("Colt 1")[0][5:] == [None, None]
     assert restored.comms("Colt 1")[0]["text"] == "hello"
+    assert isinstance(restored.comms("Colt 1")[0]["ts"], float)
 
 
 def test_snapshot_retains_departed_aircraft(brain, airfield):

@@ -26,7 +26,40 @@ def test_voice_from_ignored_guid_is_dropped(monkeypatch):
         "frequencies": [250_000_000.0],
     })
     c._handle_voice(b"packet")
-    assert c.audio[250_000_000] == []  # dropped before buffering
+    assert c.audio == {}  # dropped before buffering
+
+
+def test_same_frequency_sources_keep_separate_receive_streams(monkeypatch):
+    """Concurrent pilots on one frequency must not share PCM or attribution."""
+    c = _client("tower", set())
+    freq = 250_000_000
+    first, second = "PILOT_GUID_A", "PILOT_GUID_B"
+    c.clients = {first: {"Name": "Pilot A"}, second: {"Name": "Pilot B"}}
+    packets = iter((
+        {"original_client_guid": first, "audio_part1_bytes": b"A" * 10000,
+         "frequencies": [float(freq)]},
+        {"original_client_guid": second, "audio_part1_bytes": b"B" * 10000,
+         "frequencies": [float(freq)]},
+    ))
+    monkeypatch.setattr(srs_client, "decode_voice_packet", lambda _m: next(packets))
+    monkeypatch.setattr(c, "_decode_voice", lambda _guid, audio: audio)
+    ticks = iter((10.0, 10.1))
+    monkeypatch.setattr(srs_client.time, "monotonic", lambda: next(ticks))
+    started, ended = [], []
+    c.on_transmission_start = lambda f, who: started.append((f, who))
+    c.on_transmission_end = lambda f, who, pcm, _dur: ended.append((f, who, pcm))
+
+    c._handle_voice(b"a")
+    c._handle_voice(b"b")
+    # The LBT channel stays busy until both independently buffered streams end.
+    assert c._next_tx_item(now=10.2) is None
+    c._flush_rx_streams(10.5)
+
+    assert started == [(freq, "Pilot A"), (freq, "Pilot B")]
+    assert {(f, who, pcm[:1]) for f, who, pcm in ended} == {
+        (freq, "Pilot A", b"A"), (freq, "Pilot B", b"B")}
+    assert c.audio == {}
+    assert freq not in c._stream_start
 
 
 def test_ignore_guids_defaults_to_empty():
