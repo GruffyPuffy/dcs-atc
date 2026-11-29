@@ -50,6 +50,11 @@ Run these from the project root:
 | `./scripts/dcs.sh srs-logs` | Follow recent SRS server logs; Ctrl+C exits the log view |
 | `./scripts/dcs.sh srs-status` | Show connected SRS clients via the HTTP status API |
 | `./scripts/dcs.sh srs-autoconnect` | Install the SRS auto-connect announcer hook (port-only by default; `SRS_HOST=...` to force a host) |
+| `./scripts/dcs.sh pack-kneeboards` | Add or overwrite the project kneeboards in every `.miz` under the server's `Missions` directory |
+
+The kneeboard command leaves unrelated mission archive contents and custom
+kneeboard pages intact. It does not restart DCS; reload/restart any active
+mission after packing so DCS reads the updated `.miz` files.
 
 
 The setup script expects the current user to have Docker access. If `docker compose` reports a daemon permission error, the documented [Docker post-install options](https://docs.docker.com/engine/install/linux-postinstall/) include running Docker commands with sudo or adding the user to the `docker` group. Membership in that group grants root-level control over the host, so choose it deliberately.

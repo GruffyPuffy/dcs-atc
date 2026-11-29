@@ -91,6 +91,12 @@ Copy the JPGs into your kneeboard folder, e.g.
 
 They then appear in the in-game kneeboard (cycle with the kneeboard keys).
 
+For the dedicated server, run `./scripts/dcs.sh pack-kneeboards` from the
+project root to add or overwrite these pages in every mission `.miz` under the
+server's Saved Games `Missions` directory. Other mission files and custom
+kneeboard pages are preserved. Reload/restart an active mission after packing;
+DCS does not load the changed archive into a mission that is already running.
+
 ## Editing the wording
 
 The dialogs live in `PAGES` in `scripts/kneeboard.py` — edit them there and

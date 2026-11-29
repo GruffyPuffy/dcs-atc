@@ -19,6 +19,7 @@ Usage: ./scripts/dcs.sh <command>
   health    Read-only health summary (containers, bot mode, map, bridge)
   debriefs  List debrief and DEBUG marker files saved in the bot container
   debrief   Download a debrief (name, or 'all') to atc/debrief/ on the host
+  pack-kneeboards Pack/overwrite project kneeboards in every saved .miz mission
   logs      Follow recent container logs (Ctrl+C to exit)
 srs-autoconnect  Install the SRS auto-connect announcer hook (port-only by default)
   config    Prepare configuration and validate Compose without starting
@@ -290,6 +291,22 @@ deploy_srs_autoconnect() {
   fi
 }
 
+pack_kneeboards() {
+  require_data_disk
+  local missions="$saved_games/Missions"
+  if [[ ! -d "$missions" ]]; then
+    echo "DCS mission directory not found: $missions" >&2
+    exit 1
+  fi
+  python3 "$repo_dir/atc/mission_kneeboards.py" "$missions" \
+    "$repo_dir/kneeboard"
+  if is_dcs_running; then
+    echo "DCS is running. If any missions were updated, reload/restart the active mission for pilots to see the new kneeboards."
+  else
+    echo "The updated kneeboards will be available when DCS next loads a mission."
+  fi
+}
+
 deploy_hook() {
   require_data_disk
   local hooks="$saved_games/Scripts/Hooks"
@@ -366,6 +383,9 @@ case "$command" in
     ;;
   srs-autoconnect)
     deploy_srs_autoconnect
+    ;;
+  pack-kneeboards)
+    pack_kneeboards
     ;;
   atc-up)
     require_docker
