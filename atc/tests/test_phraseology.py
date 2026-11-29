@@ -35,6 +35,7 @@ REQUIRED_TEMPLATES = {
     "stingray_ack", "stingray_radar_contact", "stingray_radar_contact_altitude",
     "stingray_rtb_copy",
     "stingray_contact_control", "stingray_bullseye_challenge",
+    "stingray_bullseye_fallback", "stingray_training_not_ready",
     "stingray_training_task", "stingray_training_active",
     "stingray_training_complete", "stingray_training_altitude",
     "stingray_training_cancelled", "stingray_training_no_active",

@@ -772,6 +772,7 @@ class PilotState:
     # not simulate channel 3, but the SOP call still goes out on Control.
     stingray_handoff_announced: bool = False
     stingray_radar_contact_confirmed: bool = False
+    stingray_bullseye_failures: int = 0
     # One-shot coaching state for a position report without a usable reference.
     position_reference_prompt_pending: bool = False
     # Per-flight, persistent task history for the live map and saved debrief.
@@ -4053,7 +4054,8 @@ class AtcBrain:
         # unchanged; a flight opts in after Stingray has positively answered
         # its Bullseye picture with radar contact.
         if re.search(r"\brequest(?:ing)?\s+(?:(?:a\s+)?"
-                     r"(?:training\s+)?task(?:ing)?|another\s+task|"
+                     r"(?:training|train)[\s,]+(?:task|tasking|taxi)|"
+                     r"(?:a\s+)?task(?:ing)?|another\s+task|"
                      r"new\s+task)\b", low):
             return self._request_stingray_training_task(
                 callsign, pilot, track)
@@ -4154,14 +4156,14 @@ class AtcBrain:
         # contact" acknowledgment: that sounds like a position check passed.
         if (re.search(r"\bmarking\b", low)
                 and parse_marking_call(low) is None):
-            return self._say("stingray_marking_unclear", callsign,
-                             airfield=self.airfield.name
-                             if self.airfield else "the airfield")
+            return self._stingray_bullseye_failure(
+                callsign, pilot, track, "stingray_marking_unclear",
+                airfield=self.airfield.name if self.airfield else "the airfield")
         if (re.search(r"\bbulls?\b", low)
                 and parse_bullseye_call(low) is None):
-            return self._say("stingray_marking_unclear", callsign,
-                             airfield=self.airfield.name
-                             if self.airfield else "the airfield")
+            return self._stingray_bullseye_failure(
+                callsign, pilot, track, "stingray_marking_unclear",
+                airfield=self.airfield.name if self.airfield else "the airfield")
         exact = parse_exact_altitude(low)
         if exact is not None:
             # The altitude format was wrong; the position may still be off, so
@@ -4170,25 +4172,53 @@ class AtcBrain:
             rounded = f"{round(exact / 1000.0):.0f}"
             off = self._verify_picture(callsign, low, track)
             if off and off.get("reference_unclear"):
-                return self._say("stingray_marking_unclear", callsign,
-                                 airfield=self.airfield.name
-                                 if self.airfield else "the airfield")
+                return self._stingray_bullseye_failure(
+                    callsign, pilot, track, "stingray_marking_unclear",
+                    airfield=self.airfield.name if self.airfield else "the airfield")
             if off:
+                if not off.get("altitude_only"):
+                    return self._stingray_bullseye_failure(
+                        callsign, pilot, track,
+                        "stingray_angels_and_position", angels=rounded,
+                        **off)
                 return self._say("stingray_angels_and_position", callsign,
                                  angels=rounded, **off)
             return self._say("stingray_angels_rounding", callsign,
                              angels=rounded)
         off = self._verify_picture(callsign, low, track)
         if off and off.get("reference_unclear"):
-            return self._say("stingray_marking_unclear", callsign,
-                             airfield=self.airfield.name
-                             if self.airfield else "the airfield")
+            return self._stingray_bullseye_failure(
+                callsign, pilot, track, "stingray_marking_unclear",
+                airfield=self.airfield.name if self.airfield else "the airfield")
         if off:
             if off.get("altitude_only"):
                 return self._say("stingray_radar_contact_altitude", callsign,
                                  angels=off["actual_angels"])
-            return self._say("stingray_bullseye_challenge", callsign, **off)
+            return self._stingray_bullseye_failure(
+                callsign, pilot, track, "stingray_bullseye_challenge", **off)
+        pilot.stingray_bullseye_failures = 0
         return self._say("stingray_radar_contact", callsign)
+
+    def _stingray_bullseye_failure(self, callsign: str, pilot: PilotState,
+                                  track: AircraftTrack | None, key: str,
+                                  **fields: str) -> str:
+        """Coach the first two bad pictures, then state the radar position."""
+        pilot.stingray_bullseye_failures += 1
+        if pilot.stingray_bullseye_failures > 3:
+            return ""
+        if pilot.stingray_bullseye_failures == 3 and track is not None:
+            point = self._resolve_point("bullseye")
+            if point is not None:
+                label, (lat, lon) = point
+                bearing, distance = bearing_distance(
+                    lat, lon, track.lat, track.lon)
+                return self._say(
+                    "stingray_bullseye_fallback", callsign,
+                    point=label,
+                    bearing=f"{self._cockpit_bearing(bearing):03.0f}",
+                    range=f"{distance:.0f}",
+                    actual_angels=str(int(track.alt_ft / 1000.0 + 0.5)))
+        return self._say(key, callsign, **fields)
 
     def _control_picture_reply(self, callsign: str, low: str,
                                track: AircraftTrack | None) -> str:

@@ -4460,6 +4460,56 @@ def test_stingray_training_task_uses_instrument_bulls_once(brain, airfield,
         assert f"Bulls {expected} for 30" in reply, reply
 
 
+def test_stingray_training_request_accepts_apollo_stt_variants(
+        brain, airfield, monkeypatch):
+    from airspace import _destination
+
+    pilot = _stingray(brain)
+    pilot.stingray_radar_contact_confirmed = True
+    bull_lat, bull_lon = brain.bullseye
+    target = _destination(bull_lat, bull_lon, 60, 30)
+    monkeypatch.setattr(airfield, "random_stingray_training_target",
+                        lambda: target)
+    for request in ("request train, taxi", "request train, tasking",
+                    "request training, tasking"):
+        pilot.stingray_training_tasks.clear()
+        reply = brain.handle(f"Stingray, Colt 1, {request}",
+                             controller=Controller.STINGRAY)
+        assert "training task: proceed" in reply.lower(), (request, reply)
+
+
+def test_stingray_three_failed_pictures_give_radar_position_and_next_steps(
+        brain, airfield):
+    from scenario import _bearing_range_point
+
+    pilot = _stingray(brain)
+    brain.cockpit_bearing_offset_deg = 0
+    brain.set_bullseye(42.05, 42.40)
+    lat, lon = _bearing_range_point(42.05, 42.40, 70, 40)
+    track = _track(airfield, lat, lon, alt_ft=15000)
+    bad_report = "Stingray, Colt 1, Bulls 250 for 10, Angels 15"
+
+    for _ in range(2):
+        reply = brain.handle(bad_report, controller=Controller.STINGRAY,
+                             track=track)
+        assert "negative" in reply.lower()
+    third = brain.handle(bad_report, controller=Controller.STINGRAY,
+                         track=track)
+    assert "i show you bullseye 070 for 40, angels 15" in third.lower()
+    assert third.endswith(
+        "Continue free flight, request another task, or report RTB when ready.")
+    assert not pilot.stingray_radar_contact_confirmed
+
+    # After the retry limit, repeated bad pictures no longer produce another
+    # challenge; a task request still clearly requires a valid position first.
+    assert brain.handle(bad_report, controller=Controller.STINGRAY,
+                        track=track) == ""
+    request = brain.handle("Stingray, Colt 1, request train, taxi",
+                           controller=Controller.STINGRAY, track=track)
+    assert "negative" in request.lower()
+    assert "report your bullseye position first" in request.lower()
+
+
 def test_stingray_training_task_accepts_logged_readback(brain, airfield,
                                                          monkeypatch):
     from airspace import _destination
