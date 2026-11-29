@@ -801,6 +801,13 @@ class Phase(str, Enum):
     LANDING = "Landing"
 
 
+class _PhaseIntent(str, Enum):
+    """Recognized actions that are allowed to change flight phase."""
+
+    ARRIVAL = "arrival"
+    DEPARTURE = "departure"
+
+
 @dataclass
 class PilotState:
     """Independent state for one callsign (multiplayer-safe)."""
@@ -906,6 +913,8 @@ class PilotState:
     # Internal DCS mission-log destination for radio echo; toggled by the
     # existing per-pilot echo on/off command.
     mission_radio_log: bool = False
+    # One-shot private agency snapshot requested with `trainer, info`.
+    pending_trainer_info: str = ""
     # Ground has issued the taxi-to-parking clearance. Guards against the
     # readback ("cleared taxi to ramp north") re-matching the parking request
     # (it contains "to ramp") and re-issuing the clearance forever.
@@ -2231,6 +2240,7 @@ class AtcBrain:
         # for the call being judged. A caller that never took the note (headless
         # test, worker crash) must not be taught a stale clearance.
         pilot.pending_coach = ""
+        pilot.pending_trainer_info = ""
         pilot.last_readback = False
         previous_controller = pilot.checked_in_at or pilot.last_controller
         if previous_controller and previous_controller != controller.value:
@@ -2793,14 +2803,18 @@ class AtcBrain:
                  track: AircraftTrack | None = None) -> str:
         """Handle a "trainer, ..." command (trainer aid, any frequency).
 
-        Currently: "trainer, echo on|off" toggles this pilot's DCS mission-log
-        transcript; "trainer, volume X" sets the GLOBAL TTS volume;
+        Currently: "trainer, info" writes this pilot's agency states to the
+        DCS mission log; "trainer, echo on|off" toggles the transcript;
+        "trainer, volume X" sets the GLOBAL TTS volume;
         "trainer, coach mode|casual mode" sets the GLOBAL trainer mode.
         Unknown trainer commands get a short usage hint.
         """
         agency = self._agency(controller)
         if re.search(r"\b(help|assist|what do i do|what now|remind me)\b", low):
             return self._help(callsign, pilot, controller, track)
+        if re.search(r"\binfo(?:rmation)?\b", low):
+            pilot.pending_trainer_info = self._trainer_info(callsign, pilot)
+            return ""
         if re.search(r"\becho\b", low):
             if re.search(r"\b(off|stop|disable|no)\b", low):
                 pilot.mission_radio_log = False
@@ -2821,6 +2835,64 @@ class AtcBrain:
             self.mode = "casual"
             return self._say("trainer_mode_casual", callsign, agency=agency)
         return self._say("trainer_unknown", callsign, agency=agency)
+
+    @staticmethod
+    def _trainer_info(callsign: str, pilot: PilotState) -> str:
+        """Build a compact, per-agency view of the pilot's current state."""
+        phase = pilot.phase
+        next_by_agency: dict[str, str] = {
+            "Ground": "not active; request clearance when starting",
+            "Tower": "standby for the Ground handoff",
+            "Control": "standby until departure",
+            "Stingray": "standby until the climb and AWACS handoff",
+        }
+        if phase == Phase.IDLE:
+            next_by_agency["Ground"] = "request clearance and provide the required information"
+        elif phase == Phase.CLEARANCE:
+            next_by_agency["Ground"] = "read back the clearance, then request taxi"
+        elif phase == Phase.TAXI:
+            next_by_agency["Ground"] = "read back taxi, then report holding short"
+        elif phase == Phase.HOLDING:
+            next_by_agency["Tower"] = "contact Tower and report ready for departure"
+        elif phase == Phase.LINEUP:
+            next_by_agency["Tower"] = "read back line-up, or report ready for departure"
+        elif phase == Phase.TAKEOFF:
+            next_by_agency["Tower"] = "depart via the assigned exit; then contact Control"
+            next_by_agency["Control"] = "expect the departure handoff after the exit"
+        elif phase == Phase.AIRBORNE:
+            next_by_agency["Tower"] = "departure handoff is pending or complete"
+            next_by_agency["Control"] = (
+                f"report position and intentions; push Stingray at Angels "
+                f"{pilot.departure_climb_angels or DEFAULT_DEPARTURE_CLIMB_ANGELS}, "
+                "or report inbound when returning")
+            next_by_agency["Stingray"] = "next after the climb; give a bullseye picture"
+        elif phase == Phase.STINGRAY:
+            next_by_agency["Control"] = "standby for the RTB handoff"
+            next_by_agency["Stingray"] = (
+                "give a bullseye picture for radar contact; then request a task, "
+                "free flight, or RTB")
+        elif phase == Phase.INBOUND:
+            next_by_agency["Control"] = "report entering the CTR or give your position"
+            next_by_agency["Tower"] = "after handoff, report runway in sight"
+            next_by_agency["Stingray"] = "RTB handoff is complete; continue with Control"
+        elif phase == Phase.LANDING:
+            next_by_agency["Control"] = "arrival handoff is complete; Tower owns the approach"
+            next_by_agency["Tower"] = (
+                "report in the break/downwind, then base/final for landing clearance")
+            next_by_agency["Stingray"] = "RTB handoff is complete; continue with Tower"
+
+        lines = [f"ATC state for {callsign} ({phase.value}):"]
+        lines.extend(f"{agency} => {next_by_agency[agency]}"
+                     for agency in ("Ground", "Tower", "Control", "Stingray"))
+        return "\n".join(lines)
+
+    def take_trainer_info(self, callsign: str) -> str:
+        """Take and clear a one-shot `trainer, info` mission-log report."""
+        pilot = self.pilots.get(callsign or "")
+        if pilot is None:
+            return ""
+        report, pilot.pending_trainer_info = pilot.pending_trainer_info, ""
+        return report
 
     def mission_radio_log_enabled(self, callsign: str) -> bool:
         """Internal mission-log destination toggled by the existing echo aid."""
@@ -2903,6 +2975,7 @@ class AtcBrain:
         pilot.pending_handoff_to = ""
         pilot.requested_handoff_to = ""
         pilot.pending_coach = ""
+        pilot.pending_trainer_info = ""
         if controller == Controller.GROUND:
             return self._say("state_reset_ground", callsign,
                              agency=self.ground_short)
@@ -3503,7 +3576,16 @@ class AtcBrain:
                 if handoff:
                     return handoff
                 return ""
-            pilot.phase = Phase.AIRBORNE
+            # A departure report may confirm an aircraft already in the
+            # departure flow, but it must not create that flow from an
+            # unrelated phase (for example, a taxiing pilot whose STT text
+            # happened to include "airborne"). Arrival liftoffs were handled
+            # above as go-arounds.
+            if not self._apply_phase_intent(
+                    pilot, _PhaseIntent.DEPARTURE,
+                    allowed_from=frozenset({Phase.AIRBORNE})):
+                return self._say("say_again", callsign,
+                                 agency=self.tower_short)
             return self._say("contact_control", callsign)
         # Readback of "report runway in sight" is not the actual runway-in-sight
         # report. Stay silent as in the MA kneeboard; only the subsequent
@@ -3796,6 +3878,31 @@ class AtcBrain:
 
     # ---------- Control ----------
 
+    @staticmethod
+    def _apply_phase_intent(pilot: PilotState, intent: _PhaseIntent,
+                            *, allowed_from: frozenset[Phase] | None = None
+                            ) -> bool:
+        """Commit a recognized phase intent through one gate.
+
+        Arrival intent cannot pull a flight back from Landing, and departure
+        intent cannot turn an active arrival back into an outbound flight. A
+        handler may further narrow the phases from which its specific utterance
+        is valid. Reply selection stays separate from phase-change policy.
+        """
+        if allowed_from is not None and pilot.phase not in allowed_from:
+            return False
+        if intent == _PhaseIntent.ARRIVAL:
+            if pilot.phase == Phase.LANDING:
+                return False
+            pilot.phase = Phase.INBOUND
+            return True
+        if intent == _PhaseIntent.DEPARTURE:
+            if pilot.phase in (Phase.INBOUND, Phase.LANDING):
+                return False
+            pilot.phase = Phase.AIRBORNE
+            return True
+        return False
+
     def _handle_control(self, callsign: str, pilot: PilotState, low: str,
                         track: AircraftTrack | None) -> str | None:
         if pilot.pending_handoff_to == Controller.TOWER.value:
@@ -3821,7 +3928,9 @@ class AtcBrain:
             pilot.arrival_previous_range_nm = None
             pilot.arrival_previous_bearing_deg = None
             pilot.arrival_previous_gate_range_nm = None
-            pilot.phase = Phase.INBOUND
+            if not self._apply_phase_intent(
+                    pilot, _PhaseIntent.ARRIVAL):
+                return self._say("control_handoff_repeat", callsign)
             pilot.cleared_inbound = True
             heading = None
             if track is not None and self.airfield is not None:
@@ -3850,7 +3959,8 @@ class AtcBrain:
         # promoted to inbound.
         if (pilot.phase == Phase.INBOUND and pilot.rtb_requested
                 and not pilot.arrival_join_issued):
-            pilot.phase = Phase.INBOUND
+            self._apply_phase_intent(
+                pilot, _PhaseIntent.ARRIVAL)
             pilot.cleared_inbound = True
             pilot.rtb_requested = False
             pilot.arrival_previous_range_nm = None
@@ -3964,7 +4074,9 @@ class AtcBrain:
             and not re.search(r"\binbound\b", low))
         if (pilot.phase != Phase.LANDING and not departure_exit_report
                 and re.search(r"\binbound\b|\bentry\b", low)):
-            pilot.phase = Phase.INBOUND
+            if not self._apply_phase_intent(
+                    pilot, _PhaseIntent.ARRIVAL):
+                return self._say("control_handoff_repeat", callsign)
             pilot.tower_handoff_announced = False
             pilot.arrival_previous_range_nm = None
             pilot.arrival_previous_bearing_deg = None
@@ -4029,8 +4141,10 @@ class AtcBrain:
             # (debrief 2026-10-22: the post-takeoff check-in moved the pilot
             # Lineup -> Inbound and the join flow then fought the departure
             # flow). The arrival flow is armed by an explicit inbound call.
-            if pilot.phase not in (Phase.INBOUND, Phase.LANDING):
-                pilot.phase = Phase.AIRBORNE
+            if not self._apply_phase_intent(
+                    pilot, _PhaseIntent.DEPARTURE):
+                return self._say("say_again", callsign,
+                                 agency=self.control_short)
             pilot.control_checkin_received = True
             # A pilot who checks in with Control while still inside the CTR
             # (below the ceiling) is on the wrong frequency: Tower owns the
@@ -4075,7 +4189,9 @@ class AtcBrain:
         # Common ways to say RTB. Resolve plain-language and STT variants the
         # same way as the abbreviation so accepted wording still enters arrival.
         if _RTB_INTENT_RE.search(low):
-            pilot.phase = Phase.INBOUND
+            if not self._apply_phase_intent(
+                    pilot, _PhaseIntent.ARRIVAL):
+                return self._say("control_handoff_repeat", callsign)
             pilot.cleared_inbound = True
             gate = self._pick_entry_gate(track, low, pilot)
             pilot.entry_gate = gate
@@ -4131,10 +4247,13 @@ class AtcBrain:
             # (debrief 2026-10-22: this is the check-in that moved the pilot
             # Lineup -> Inbound seconds after takeoff).
             if pilot.phase in (Phase.LINEUP, Phase.TAKEOFF):
-                pilot.phase = Phase.AIRBORNE
+                self._apply_phase_intent(
+                    pilot, _PhaseIntent.DEPARTURE)
                 return self._say("control_ack", callsign,
                                  agency=self.control_short)
-            pilot.phase = Phase.INBOUND
+            if not self._apply_phase_intent(
+                    pilot, _PhaseIntent.ARRIVAL):
+                return self._say("control_handoff_repeat", callsign)
             return self._say("control_ack", callsign,
                              agency=self.control_short)
         return None

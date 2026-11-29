@@ -939,6 +939,20 @@ def main() -> None:
 
     shared.coach = coach_note
 
+    def trainer_info(who: str, report: str) -> None:
+        """Write a private trainer state report to the DCS mission log."""
+        aircraft = unit_for_speaker(who)
+        if state is None or aircraft is None or not aircraft.player:
+            log(f"Trainer info for {who!r} could not be delivered to the mission log")
+            return
+        try:
+            if not state.message(report, player=aircraft.player, mission=True):
+                log(f"Trainer info for {who!r} was not delivered to the mission log")
+        except (OSError, RuntimeError) as error:
+            log(f"Trainer info delivery failed for {who!r}: {error}")
+
+    shared.trainer_info = trainer_info
+
 
     # Position snapshots at key-up: the pilot reads their instruments while
     # speaking, so the state that matches what they SAYS is the track at

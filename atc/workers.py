@@ -90,6 +90,8 @@ class SharedState:
     # Set by atc_bot (mirror); default is a no-op so offline tests can construct
     # a SharedState without wiring the message bridge.
     coach: Callable[[str, str], None] = lambda _who, _note: None
+    # Deliver a private trainer state report to that pilot's mission log.
+    trainer_info: Callable[[str, str], None] = lambda _who, _report: None
 
 
 class ControllerWorker:
@@ -152,12 +154,15 @@ class ControllerWorker:
             # brain call that produced it, so a note can never be taken by the
             # wrong worker or left for the next transmission.
             coach_note = self.shared.brain.take_coach(callsign or who)
+            trainer_info = self.shared.brain.take_trainer_info(callsign or who)
         if changes:
             self.shared.debug(f"[{tag}] state: " + " | ".join(changes))
         if coach_note:
             # Log-only coaching: a direct in-game message to THAT pilot, never
             # spoken on the radio (immersion for everyone else on frequency).
             self.shared.coach(callsign or who, coach_note)
+        if trainer_info:
+            self.shared.trainer_info(callsign or who, trainer_info)
         state = self.shared.brain.pilots.get(callsign or "")
         if reply:
             self.shared.debug(

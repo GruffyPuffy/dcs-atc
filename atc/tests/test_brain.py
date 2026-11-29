@@ -1491,6 +1491,13 @@ def test_tower_airborne_hands_off_to_control(brain):
     assert brain.pilots["Colt 1"].phase == Phase.TAKEOFF
 
 
+def test_tower_airborne_report_does_not_start_departure_from_idle(brain):
+    reply = brain.handle("Tower, Colt 1, airborne", controller=Controller.TOWER)
+
+    assert "say again" in reply.lower()
+    assert brain.pilots["Colt 1"].phase == Phase.IDLE
+
+
 def test_tower_wheels_up_hands_off_to_control(brain):
     # "Wheels up" does not trigger an invented handoff phrase; radar controls
     # the Tower-to-Control transfer at the exit arc.
@@ -2774,6 +2781,26 @@ def test_trainer_unknown_command_hints(brain):
     assert brain.mission_radio_log_enabled("Colt 1") is False
 
 
+def test_trainer_info_reports_all_agencies_without_radio_reply(brain):
+    pilot = brain._pilot("Colt 1")
+    pilot.phase = Phase.AIRBORNE
+    pilot.departure_climb_angels = 15
+
+    reply = brain.handle("Trainer, Colt 1, info",
+                         controller=Controller.CONTROL)
+    report = brain.take_trainer_info("Colt 1")
+
+    assert reply == ""
+    assert "ATC state for Colt 1 (Airborne)" in report
+    assert "Ground =>" in report
+    assert "Tower =>" in report
+    assert "Control => report position and intentions" in report
+    assert "Angels 15" in report
+    assert "Stingray => next after the climb" in report
+    assert brain.take_trainer_info("Colt 1") == ""
+    assert pilot.phase == Phase.AIRBORNE
+
+
 def test_trainer_volume_sets_and_clamps(brain):
     assert brain.tx_volume is None  # default: use --tx-volume
     reply = brain.handle("Trainer, Colt 1, volume 0.3", controller=Controller.TOWER)
@@ -3127,6 +3154,19 @@ def test_departure_exit_wording_does_not_start_inbound_flow(brain,
     assert pilot.entry_gate == ""
 
 
+def test_inbound_phase_blocks_departure_climb_intent(brain):
+    pilot = brain._pilot("Colt 1")
+    pilot.phase = Phase.INBOUND
+
+    reply = brain.handle("Control, Colt 1, ready to climb",
+                         controller=Controller.CONTROL)
+
+    assert "climb to Angels" not in reply
+    assert "say again" in reply.lower()
+    assert pilot.phase == Phase.INBOUND
+    assert not pilot.climb_issued
+
+
 def test_bare_position_report_is_not_an_entry_request(brain):
     # "35 miles north" in an inbound call is a position, not a gate request.
     reply = brain.handle("Control, Colt 1, inbound 35 miles north",
@@ -3360,11 +3400,11 @@ def test_lineup_help_mentions_readback(brain):
     assert "read back" in reply.lower() or "readback" in reply.lower()
 
 
-def test_taking_off_hands_off_to_control(brain):
+def test_taking_off_does_not_start_departure_from_idle(brain):
     reply = brain.handle("Tower, Colt 1, taking off",
                          controller=Controller.TOWER)
-    assert "contact Control" in reply
-    assert brain.pilots["Colt 1"].phase == Phase.AIRBORNE
+    assert "say again" in reply.lower()
+    assert brain.pilots["Colt 1"].phase == Phase.IDLE
 
 
 # ---------- Passing the entry point (Control -> Tower) ----------

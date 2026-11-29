@@ -49,6 +49,24 @@ def test_worker_passes_reply_wait_policy_to_radio_output(brain):
     assert policies[-1] == ("emergency", 2.0)
 
 
+def test_worker_delivers_trainer_info_to_private_log_callback(brain):
+    spoken, log, reports = [], [], []
+    shared = _shared(brain, spoken, log)
+    shared.trainer_info = lambda who, report: reports.append((who, report))
+    tower = ControllerWorker(Controller.TOWER, 263_000_000, shared)
+    tower.start()
+
+    tower.submit("PilotA", b"Trainer, Colt 1, info", 1.0)
+    tower.queue.join()
+
+    assert len(reports) == 1
+    who, report = reports[0]
+    assert who == "Colt 1"
+    assert all(f"{agency} =>" in report for agency in
+               ("Ground", "Tower", "Control", "Stingray"))
+    assert spoken == []
+
+
 def test_workers_share_pilot_state(brain):
     """Ground and Control workers must see the same pilot state."""
     spoken, log = [], []
