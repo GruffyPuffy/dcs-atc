@@ -119,6 +119,96 @@ def test_worker_does_not_consult_llm_for_successful_deterministic_readback(brain
     assert requests == []
 
 
+def test_worker_uses_llm_for_unparsed_call_before_generic_say_again(brain):
+    spoken, log, traces, requests = [], [], [], []
+    shared = _shared(brain, spoken, log)
+    shared.llm_trace = lambda who, agency, trace: traces.append(
+        (who, agency, trace))
+
+    def assist(request):
+        requests.append(request)
+        assert request.state["fallback_kind"] == "unparsed_radio_call"
+        assert request.state["phase"] == "Idle"
+        return Interpretation(
+            # The real Luna replay scored this interpretation at 0.84.
+            "request_clearance", 0.84, False, ("clearance stuff",),
+            "The pilot is asking to proceed with departure clearance.",
+            provider="test", model="fake")
+
+    shared.llm_assist = assist
+    brain.remember_speaker("PilotA", "Colt 1")
+    pilot = brain._pilot("Colt 1")
+    pilot.ground_information_complete = True
+    pilot.ground_checkin_seen = True
+    ground = ControllerWorker(Controller.GROUND, 250_000_000, shared)
+    ground.start()
+
+    ground.submit("PilotA", b"I think I'm ready to do that thing with the clearance stuff", 1.0)
+    ground.queue.join()
+
+    assert len(requests) == 1
+    assert "request_clearance" in [c["id"] for c in requests[0].candidates]
+    assert "after departure" in spoken[-1][2].lower()
+    assert pilot.phase == Phase.CLEARANCE
+    assert traces and '"execution":"selected request_clearance' in traces[0][2]
+
+
+def test_worker_keeps_say_again_when_generic_call_remains_unclear(brain):
+    spoken, log, requests = [], [], []
+    shared = _shared(brain, spoken, log)
+    shared.llm_assist = lambda request: (
+        requests.append(request) or Interpretation(
+            "__unclear__", 0.4, True, (), "No safe candidate.",
+            provider="test", model="fake"))
+    brain.remember_speaker("PilotA", "Colt 1")
+    brain._pilot("Colt 1").ground_information_complete = True
+    ground = ControllerWorker(Controller.GROUND, 250_000_000, shared)
+    ground.start()
+
+    ground.submit("PilotA", b"Colt 1, purple bicycle", 1.0)
+    ground.queue.join()
+
+    assert len(requests) == 1
+    assert "say again" in spoken[-1][2].lower()
+
+
+def test_worker_rejects_low_confidence_generic_call_candidate(brain):
+    spoken, log, requests = [], [], []
+    shared = _shared(brain, spoken, log)
+    shared.llm_assist = lambda request: (
+        requests.append(request) or Interpretation(
+            "request_clearance", 0.49, False, ("clearance",),
+            "Possibly asking for clearance.", provider="test", model="fake"))
+    brain.remember_speaker("PilotA", "Colt 1")
+    brain._pilot("Colt 1").ground_information_complete = True
+    ground = ControllerWorker(Controller.GROUND, 250_000_000, shared)
+    ground.start()
+
+    ground.submit("PilotA", b"Colt 1, maybe clearance", 1.0)
+    ground.queue.join()
+
+    assert len(requests) == 1
+    assert "say again" in spoken[-1][2].lower()
+
+
+def test_worker_does_not_use_llm_on_a_deterministically_understood_command(brain):
+    spoken, log, requests = [], [], []
+    shared = _shared(brain, spoken, log)
+    shared.llm_assist = lambda request: requests.append(request)
+    brain.remember_speaker("PilotA", "Colt 1")
+    pilot = brain._pilot("Colt 1")
+    pilot.ground_information_complete = True
+    pilot.ground_checkin_seen = True
+    ground = ControllerWorker(Controller.GROUND, 250_000_000, shared)
+    ground.start()
+
+    ground.submit("PilotA", b"Colt 1, request clearance", 1.0)
+    ground.queue.join()
+
+    assert requests == []
+    assert spoken and "after departure" in spoken[-1][2].lower()
+
+
 def test_worker_discards_assist_result_if_readback_advanced_while_waiting(brain):
     spoken, log = [], []
     shared = _shared(brain, spoken, log)

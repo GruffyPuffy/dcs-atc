@@ -38,7 +38,7 @@ class InterpretationRequest:
 
 
 class LLMProvider(Protocol):
-    """Provider adapter contract used by offline tools and future assist mode."""
+    """Provider adapter contract for offline tools and last-resort assist."""
 
     name: str
 
@@ -75,14 +75,18 @@ def build_interpretation_prompt(
             "You are a development-only assistant for a casual ATC radio trainer, "
             "not a controller. Select only a supplied candidate or "
             f"{UNCLEAR_CANDIDATE!r}; return structured output only. Never invent "
-            "fields, issue instructions, or change state.",
+            "fields, issue instructions, or change state. For command recovery, "
+            "a selected candidate is only a hypothesis; code replays its fixed "
+            "canonical phrase through the deterministic state machine.",
             "The transcript is STT from SRS radio audio and may contain phonetic, "
             "dropped, joined, or number-word errors. Assume the pilot is trying to "
             "follow the instruction; prefer a plausible intended readback over a "
             "literal STT mismatch. A later, clearer restatement often corrects an "
             "earlier value, even without 'correction'; use unclear if distinct "
-            "values remain plausible. Be forgiving, but do not fill in required "
-            "missing facts or accept a materially different instruction.",
+            "values remain plausible. For an unparsed call, choose a command "
+            "only when the transcript supports it and the candidate fits the "
+            "current phase. Be forgiving, but do not fill in required missing "
+            "facts or accept a materially different instruction.",
             "Use state as context, not proof. The code's interpretation is only a "
             "hypothesis; compare it with the raw transcript and candidates.",
             "Identity: state.speaker_callsign is the SRS-linked aircraft; speech "

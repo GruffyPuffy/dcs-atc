@@ -16,6 +16,7 @@ from __future__ import annotations
 import queue
 import json
 import threading
+import copy
 from dataclasses import dataclass
 from typing import Callable
 
@@ -27,6 +28,10 @@ from llm.core import (
     build_interpretation_prompt,
     output_schema,
 )
+from llm.fallback import command_fallback_candidates
+
+
+COMMAND_ASSIST_MIN_CONFIDENCE = 0.50
 
 
 # PilotState fields worth watching for a debug state-change trail, and a short
@@ -170,6 +175,7 @@ class ControllerWorker:
             else self.shared.track_for(who)
         traffic = self.shared.traffic()
         assist_call = None
+        command_assist = None
         with self.shared.lock:
             before = _state_snapshot(self.shared.brain)
             speaker_callsign = self.shared.brain.callsign_for_speaker(who)
@@ -178,6 +184,7 @@ class ControllerWorker:
             reply = self.shared.brain.handle(
                 text, track, controller=self.controller, traffic=traffic,
                 speaker=who)
+            unparsed_say_again = self.shared.brain.take_unparsed_say_again()
             radio_policy, radio_wait = self.shared.brain.take_radio_policy()
             callsign = self.shared.brain.extract_callsign(text, who)
             if callsign:
@@ -230,6 +237,116 @@ class ControllerWorker:
                     InterpretationRequest(text, self.controller.value,
                                           context, candidates),
                 )
+            elif (self.shared.llm_assist is not None and unparsed_say_again
+                  and assist_callsign and pilot is not None
+                  and (not callsign or callsign == assist_callsign)
+                  and not pilot.readback_pending):
+                candidates = command_fallback_candidates(
+                    self.controller.value, pilot.phase.value,
+                    assist_callsign, pilot)
+                if candidates:
+                    agency_state = {}
+                    if self.controller == Controller.GROUND:
+                        agency_state = {
+                            "ground_checkin_seen": pilot.ground_checkin_seen,
+                            "ground_information_complete":
+                                pilot.ground_information_complete,
+                            "ground_info_readback_required":
+                                pilot.ground_info_readback_required,
+                            "info_issued": pilot.info_issued,
+                            "pending_ground_clearance":
+                                pilot.pending_ground_clearance,
+                        }
+                    context = {
+                        "fallback_kind": "unparsed_radio_call",
+                        "speaker_callsign": assist_callsign,
+                        "phase": pilot.phase.value,
+                        "agency": self.controller.value,
+                        "agency_state": agency_state,
+                        "expected_clearance": pilot.last_clearance or None,
+                        "readback_pending": pilot.readback_pending,
+                        "next_step_candidates": [
+                            {"id": c["id"],
+                             "canonical_phrase": c["canonical_phrase"]}
+                            for c in candidates],
+                        "radar": ({"lat": track.lat, "lon": track.lon,
+                                   "altitude_ft": track.alt_ft,
+                                   "speed_kt": track.speed_kt}
+                                  if track is not None else None),
+                    }
+                    command_assist = (
+                        assist_callsign,
+                        copy.deepcopy(after.get(assist_callsign)),
+                        InterpretationRequest(text, self.controller.value,
+                                              context, candidates),
+                    )
+        if command_assist:
+            assist_callsign, state_at_request, request = command_assist
+            self.shared.llm_notice(
+                assist_callsign,
+                "Unparsed call: consulting LLM before say again.")
+            try:
+                result = self.shared.llm_assist(request)
+                execution = "not selected"
+                if (result is not None and not result.clarification_needed
+                        and result.confidence >= COMMAND_ASSIST_MIN_CONFIDENCE):
+                    selected = next((candidate for candidate in request.candidates
+                                     if candidate["id"] == result.candidate_id), None)
+                    if selected is not None:
+                        with self.shared.lock:
+                            current = _state_snapshot(
+                                self.shared.brain).get(assist_callsign)
+                            speaker_binding = self.shared.brain.callsign_for_speaker(who)
+                            if current == state_at_request \
+                                    and speaker_binding == assist_callsign:
+                                assisted_reply = self.shared.brain.handle(
+                                    str(selected["canonical_phrase"]), track,
+                                    controller=self.controller, traffic=traffic,
+                                    speaker=who)
+                                self.shared.brain.take_unparsed_say_again()
+                                if assisted_reply and assisted_reply != reply:
+                                    reply = assisted_reply
+                                    callsign = assist_callsign
+                                    radio_policy, radio_wait = (
+                                        self.shared.brain.take_radio_policy())
+                                    changes = _state_changes(
+                                        before, _state_snapshot(self.shared.brain))
+                                    coach_note = self.shared.brain.take_coach(
+                                        assist_callsign) or coach_note
+                                    extra_info = self.shared.brain.take_trainer_info(
+                                        assist_callsign)
+                                    changed_info = (
+                                        self.shared.brain.take_changed_trainer_info(
+                                            assist_callsign))
+                                    trainer_info = "\n".join(
+                                        part for part in
+                                        (trainer_info, extra_info, changed_info)
+                                        if part)
+                                    execution = (
+                                        f"selected {selected['id']}; deterministic "
+                                        f"reply={assisted_reply!r}")
+                                else:
+                                    execution = (
+                                        f"selected {selected['id']}; deterministic "
+                                        "state machine did not accept candidate")
+                            else:
+                                execution = "discarded: pilot state changed while waiting"
+                trace = {"request": _llm_request_record(request),
+                         "answer": result.__dict__ if result else None,
+                         "execution": execution}
+                self.shared.llm_trace(
+                    assist_callsign, self.controller.value,
+                    json.dumps(trace, ensure_ascii=False, separators=(",", ":")))
+            except Exception as error:
+                trace = {"request": _llm_request_record(request),
+                         "error": f"{type(error).__name__}: {error}",
+                         "execution": "using original say-again response"}
+                self.shared.llm_trace(
+                    assist_callsign, self.controller.value,
+                    json.dumps(trace, ensure_ascii=False, separators=(",", ":")))
+                self.shared.log(
+                    f"[{tag}] LLM command assist failed ({type(error).__name__}); "
+                    "using original say-again response")
         if assist_call:
             assist_callsign, prior_fails, clearance, request = assist_call
             self.shared.llm_notice(

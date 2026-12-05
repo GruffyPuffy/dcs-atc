@@ -1114,6 +1114,7 @@ class AtcBrain:
         # under the shared brain lock, so the worker can take this policy
         # immediately after the reply is produced without changing reply text.
         self._radio_policy = RADIO_NORMAL_POLICY
+        self._unparsed_say_again = False
         self._next_departure_climb_angels = DEPARTURE_CLIMB_ANGELS_MIN
         self.wind = "calm"  # spoken phrase, updated from live weather
         self.wind_dir = 0.0  # meteorological FROM, degrees
@@ -1754,6 +1755,11 @@ class AtcBrain:
         policy, self._radio_policy = self._radio_policy, RADIO_NORMAL_POLICY
         return policy
 
+    def take_unparsed_say_again(self) -> bool:
+        """Whether the last handle call reached its final generic fallback."""
+        value, self._unparsed_say_again = self._unparsed_say_again, False
+        return value
+
     def _agency(self, controller: Controller) -> str:
         """Short name of the agency handling a controller role."""
         return {Controller.GROUND: self.ground_short,
@@ -2330,6 +2336,7 @@ class AtcBrain:
         from the runway-occupancy check (they are not traffic to themselves).
         """
         self._radio_policy = RADIO_NORMAL_POLICY
+        self._unparsed_say_again = False
         # A reminder is canceled by any speech from this pilot, even an
         # unparseable call or a flight-internal check-in.
         known_speaker_call = self.callsign_for_speaker(speaker) if speaker else ""
@@ -2820,6 +2827,7 @@ class AtcBrain:
         if re.search(r"\b(reading back|roger|wilco|copy)\b", low):
             return self._say("roger", callsign, agency=agency)
         # bare callsign / unintelligible request: ask them to say again
+        self._unparsed_say_again = True
         return self._say("say_again", callsign, agency=agency)
 
     def _channel_request(self, callsign: str, pilot: PilotState,

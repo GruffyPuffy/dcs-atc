@@ -1,0 +1,49 @@
+{
+  "name": "Adder 1-1 unclear Ground request after weather readback",
+  "agency": "ground",
+  "state": {
+    "fallback_kind": "unparsed_radio_call",
+    "speaker_callsign": "Adder 1-1",
+    "phase": "Idle",
+    "agency": "ground",
+    "agency_state": {
+      "ground_checkin_seen": true,
+      "ground_information_complete": true,
+      "ground_info_readback_required": false,
+      "info_issued": false,
+      "pending_ground_clearance": false
+    },
+    "expected_clearance": null,
+    "readback_pending": false,
+    "next_step_candidates": [
+      {
+        "id": "trainer_help",
+        "canonical_phrase": "Trainer, Adder 1-1, help"
+      },
+      {
+        "id": "request_clearance",
+        "canonical_phrase": "Adder 1-1, request clearance"
+      }
+    ],
+    "radar": {
+      "lat": 42.17202382674,
+      "lon": 42.467985224436,
+      "altitude_ft": 153.62276492720704,
+      "speed_kt": 0.000010721700208748066
+    }
+  },
+  "transcript": "Adder one, I think I'm ready to do that thing with the clearance stuff",
+  "candidates": [
+    {
+      "id": "trainer_help",
+      "description": "The pilot asks for a hint about the next expected step.",
+      "canonical_phrase": "Trainer, Adder 1-1, help"
+    },
+    {
+      "id": "request_clearance",
+      "description": "The pilot is asking for departure clearance.",
+      "canonical_phrase": "Adder 1-1, request clearance"
+    }
+  ],
+  "expected_candidate_id": "request_clearance"
+}

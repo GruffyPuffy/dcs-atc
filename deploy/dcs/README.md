@@ -22,7 +22,7 @@ SRS voice never touches the DCS process: clients read their aircraft radios clie
 
 The API backend can also point at another OpenAI-compatible STT server. Set `ATC_STT_BACKEND=api`, `ATC_STT_BASE_URL` (ending in `/v1`), `ATC_STT_API_MODEL`, and optionally `ATC_STT_API_KEY`. For local `run_server.sh`, those variables are read directly from the shell. For the Docker bot, put them in `deploy/dcs/.env`; the regular bot command then uses the configured API backend.
 
-## Optional LLM readback assist
+## Optional LLM assist
 
 LLM assist is off by default. To try the Codex provider in Docker, add these
 settings to `deploy/dcs/.env`:
@@ -56,6 +56,15 @@ Check configuration without an inference request using
 `./scripts/dcs.sh llm-test`; it makes one small request with the configured
 model, so it uses model capacity/usage. Never put the contents of `auth.json`
 in `.env`, a command argument, or a log.
+
+In flight, the model is consulted only as a last resort: for an incomplete
+clearance readback or when a known pilot's call reaches the generic "say again"
+fallback. For an unparsed call, Luna can select only from fixed candidates
+appropriate to the pilot's current phase; the selected phrase is passed back
+through the normal deterministic state machine. Unclear answers, errors, and
+stale results keep the original ATC response. The debug notice is written to
+the bot log, never spoken over the radio, and request/result traces are stored
+in that pilot's debrief.
 
 This starts the STT service only; the bot does not yet send audio to it. Speaches loads models on demand. Check its logs and API docs at `http://127.0.0.1:18000/docs` before trying an audio request. The host port can be changed with `SPEACHES_HOST_PORT=...`. Keep the API bound to localhost during this experiment.
 
