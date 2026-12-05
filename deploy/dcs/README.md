@@ -43,11 +43,13 @@ package is installed only when assist is enabled.
 The bot stores Codex authentication under `/data/atc/codex-home` inside the
 persistent `atc-data` Docker volume. It is not a host-shared folder, but Docker
 keeps it when the bot container restarts or is recreated. To import a local,
-file-backed Codex login, run `./scripts/dcs.sh llm-import` while the bot
-container is running. This copies only the auth file and sets owner-only file
-permissions. If there is no file-backed login, use
-`./scripts/dcs.sh llm-login` for the device-code flow instead. Restart the ATC
-bot after importing or logging in so the running process reloads credentials.
+file-backed Codex login, run `./scripts/dcs.sh llm-import`. It copies only the
+auth file into the persistent volume with owner-only permissions and works
+while the bot container is stopped or running. If the container has never been
+created, start it once first. If there is no file-backed login, use
+`./scripts/dcs.sh llm-login` for the device-code flow instead. Start or restart
+the ATC bot after importing or logging in so the running process loads the
+credentials.
 
 Check configuration without an inference request using
 `./scripts/dcs.sh llm-status`. To verify the complete model path, run

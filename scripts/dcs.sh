@@ -110,6 +110,14 @@ require_running_atc_bot() {
   fi
 }
 
+require_atc_bot_container() {
+  require_docker
+  if ! docker inspect dcs-atc-bot >/dev/null 2>&1; then
+    echo "The ATC bot container has not been created yet. Run ./scripts/dcs.sh atc-up once to create its persistent volume." >&2
+    exit 1
+  fi
+}
+
 llm_container_model() {
   local model
   model="$(atc_env_value ATC_LLM_MODEL)"
@@ -496,7 +504,7 @@ case "$command" in
     fi
     ;;
   llm-import)
-    require_running_atc_bot
+    require_atc_bot_container
     host_codex_home="${CODEX_HOME:-$HOME/.codex}"
     host_auth_file="$host_codex_home/auth.json"
     if [[ ! -s "$host_auth_file" ]]; then
@@ -504,12 +512,15 @@ case "$command" in
       echo "Use ./scripts/dcs.sh llm-login for the interactive device-code flow instead." >&2
       exit 1
     fi
-    docker exec --user 0 dcs-atc-bot mkdir -p /data/atc/codex-home
-    docker cp "$host_auth_file" dcs-atc-bot:/data/atc/codex-home/auth.json
-    docker exec --user 0 dcs-atc-bot chown -R "$(id -u):$(id -g)" /data/atc/codex-home
-    docker exec --user 0 dcs-atc-bot chmod 700 /data/atc/codex-home
-    docker exec --user 0 dcs-atc-bot chmod 600 /data/atc/codex-home/auth.json
-    echo "Codex login copied to the persistent bot volume with owner-only permissions. Restart the ATC bot to load it."
+    image_id="$(docker inspect -f '{{.Image}}' dcs-atc-bot)"
+    docker run --rm --volumes-from dcs-atc-bot:rw \
+      --mount "type=bind,source=$host_auth_file,target=/tmp/host-codex-auth.json,readonly" \
+      --entrypoint /bin/sh "$image_id" -c \
+      'set -eu
+       install -d -m 700 -o "$1" -g "$2" /data/atc/codex-home
+       install -m 600 -o "$1" -g "$2" /tmp/host-codex-auth.json /data/atc/codex-home/auth.json' \
+      sh "$(id -u)" "$(id -g)"
+    echo "Codex login copied to the persistent bot volume with owner-only permissions. It will be available when the ATC bot starts."
     ;;
   llm-login)
     require_running_atc_bot

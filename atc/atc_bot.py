@@ -983,7 +983,11 @@ def main() -> None:
     if llm_provider is not None:
         shared.llm_assist = llm_provider.interpret
         if llm_settings.debug_notice:
-            shared.llm_notice = lambda who, note: trainer_info(who, note)
+            # Diagnostic only: never send this to the pilot or radio. The
+            # detailed request/result is recorded in the per-pilot debrief
+            # below; this short notice is for the bot's own log.
+            shared.llm_notice = lambda who, note: log(
+                f"LLM assist [{who}]: {note}")
 
         def llm_trace(who: str, agency: str, trace: str) -> None:
             # Keep full prompt context and structured answer in the same
