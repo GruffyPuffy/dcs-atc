@@ -358,6 +358,17 @@ def test_chatter_coach_note_lands_in_the_pilot_debrief(brain, airfield):
     assert not [e for e in other if e["kind"] == "coach"]
 
 
+def test_llm_trace_is_pinned_to_only_the_consulted_pilot(brain, airfield):
+    service = MapService(airfield, brain, FakeState([]))
+    trace = '{"request":{"transcript":"runway 25"},"answer":{"candidate_id":"readback_matches"}}'
+    service.log_chatter("llm", 0.0, "Colt 1", trace, "ground")
+    event = service.chatter()[-1]
+    assert event["kind"] == "llm"
+    assert event["callsign"] == "Colt 1"
+    assert service._filter_chatter("Caveman", "Colt 1") == [event]
+    assert service._filter_chatter("Oscar", "Ford 2") == []
+
+
 def test_chatter_uses_live_position_when_no_trail(brain, airfield):
     # The very first exchange has no trail point yet; the call must still be
     # pinned to the pilot's live position (asked from the state client).

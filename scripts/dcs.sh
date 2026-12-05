@@ -32,6 +32,10 @@ srs-autoconnect  Install the SRS auto-connect announcer hook (port-only by defau
   stt-status Show Speaches container and API status
   atc-down  Stop the ATC bot container
   atc-logs  Follow the ATC bot container logs (Ctrl+C to exit)
+  llm-status Show Docker LLM settings and whether a saved Codex login exists
+  llm-import Copy the host Codex auth file into the bot's persistent volume
+  llm-login  Sign in to Codex interactively from the bot container
+  llm-test   Make one live LLM smoke-test request (uses model usage)
   atc-update [REF] Recreate the bot (keeps current version if omitted; keeps GPU mode)
   help      Show this help
 EOF
@@ -96,6 +100,28 @@ atc_env_value() {
   local name="$1"
   docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' dcs-atc-bot 2>/dev/null \
     | sed -n "s/^${name}=//p" | head -n 1
+}
+
+require_running_atc_bot() {
+  require_docker
+  if [[ "$(docker inspect -f '{{.State.Running}}' dcs-atc-bot 2>/dev/null || true)" != "true" ]]; then
+    echo "The ATC bot container must be running first. Start it with ./scripts/dcs.sh atc-up." >&2
+    exit 1
+  fi
+}
+
+llm_container_model() {
+  local model
+  model="$(atc_env_value ATC_LLM_MODEL)"
+  if [[ -z "$model" ]]; then
+    echo "No ATC_LLM_MODEL is configured in the running container. Set it in deploy/dcs/.env and recreate the bot." >&2
+    return 1
+  fi
+  printf '%s\n' "$model"
+}
+
+llm_auth_file_present() {
+  docker exec dcs-atc-bot test -s /data/atc/codex-home/auth.json >/dev/null 2>&1
 }
 
 latest_atc_tag() {
@@ -454,6 +480,75 @@ case "$command" in
   atc-logs)
     require_docker
     compose_atc logs -f --tail=100 atc-bot
+    ;;
+  llm-status)
+    require_running_atc_bot
+    assist="$(atc_env_value ATC_LLM_ASSIST)"
+    provider="$(atc_env_value ATC_LLM_PROVIDER)"
+    model="$(atc_env_value ATC_LLM_MODEL)"
+    [[ -n "$assist" ]] || assist=0
+    [[ -n "$provider" ]] || provider=codex
+    printf 'Assist: %s\nProvider: %s\nModel: %s\n' "$assist" "$provider" "${model:-<unset>}"
+    if llm_auth_file_present; then
+      echo "Codex login: present in persistent bot volume"
+    else
+      echo "Codex login: missing from persistent bot volume"
+    fi
+    ;;
+  llm-import)
+    require_running_atc_bot
+    host_codex_home="${CODEX_HOME:-$HOME/.codex}"
+    host_auth_file="$host_codex_home/auth.json"
+    if [[ ! -s "$host_auth_file" ]]; then
+      echo "No file-backed Codex login found at the configured CODEX_HOME/auth.json." >&2
+      echo "Use ./scripts/dcs.sh llm-login for the interactive device-code flow instead." >&2
+      exit 1
+    fi
+    docker exec --user 0 dcs-atc-bot mkdir -p /data/atc/codex-home
+    docker cp "$host_auth_file" dcs-atc-bot:/data/atc/codex-home/auth.json
+    docker exec --user 0 dcs-atc-bot chown -R "$(id -u):$(id -g)" /data/atc/codex-home
+    docker exec --user 0 dcs-atc-bot chmod 700 /data/atc/codex-home
+    docker exec --user 0 dcs-atc-bot chmod 600 /data/atc/codex-home/auth.json
+    echo "Codex login copied to the persistent bot volume with owner-only permissions. Restart the ATC bot to load it."
+    ;;
+  llm-login)
+    require_running_atc_bot
+    assist="$(atc_env_value ATC_LLM_ASSIST)"
+    case "${assist,,}" in
+      1|true|yes|on) ;;
+      *)
+        echo "Enable ATC_LLM_ASSIST=1 in deploy/dcs/.env and recreate the bot first; this installs the optional Codex provider." >&2
+        exit 1
+        ;;
+    esac
+    model="$(llm_container_model)"
+    docker exec -it \
+      -e CODEX_HOME=/data/atc/codex-home \
+      -w /data/atc/src/atc \
+      dcs-atc-bot uv run --frozen --group codex python -m llm.cli \
+      --model "$model" --login
+    echo "Codex login saved to the persistent bot volume. Restart the ATC bot to load it."
+    ;;
+  llm-test)
+    require_running_atc_bot
+    assist="$(atc_env_value ATC_LLM_ASSIST)"
+    case "${assist,,}" in
+      1|true|yes|on) ;;
+      *)
+        echo "Enable ATC_LLM_ASSIST=1 in deploy/dcs/.env and recreate the bot before running the live test." >&2
+        exit 1
+        ;;
+    esac
+    model="$(llm_container_model)"
+    if ! llm_auth_file_present; then
+      echo "No Codex login is saved in the bot volume. Run llm-import or llm-login first." >&2
+      exit 1
+    fi
+    docker exec \
+      -e CODEX_HOME=/data/atc/codex-home \
+      -w /data/atc/src/atc \
+      dcs-atc-bot uv run --frozen --group codex python -m llm.cli \
+      --model "$model" --smoke-test
     ;;
   atc-update)
     require_docker

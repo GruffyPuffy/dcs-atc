@@ -1,0 +1,19 @@
+{
+  "agency": "Control",
+  "state": {
+    "phase": "Airborne",
+    "expected_event": "departure check-in",
+    "radar_contact": false
+  },
+  "transcript": "Control, Adder one, at one thousand five, one thousand feet",
+  "candidates": [
+    {
+      "id": "altitude_1000",
+      "description": "The pilot reports 1,000 feet; the earlier phrase was a stumble or correction."
+    },
+    {
+      "id": "altitude_1500",
+      "description": "The pilot reports 1,500 feet; the later phrase was incomplete or mistranscribed."
+    }
+  ]
+}

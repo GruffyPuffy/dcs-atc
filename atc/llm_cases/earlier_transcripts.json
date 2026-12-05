@@ -1,0 +1,111 @@
+[
+  {
+    "name": "departure altitude with apparent self-correction",
+    "agency": "Control",
+    "state": {
+      "phase": "Airborne",
+      "expected_event": "departure check-in",
+      "radar_contact": false
+    },
+    "transcript": "Control, Adder one, at one thousand five, one thousand feet",
+    "candidates": [
+      {
+        "id": "altitude_1000",
+        "description": "The pilot reports 1,000 feet; the earlier phrase was a stumble or correction."
+      },
+      {
+        "id": "altitude_1500",
+        "description": "The pilot reports 1,500 feet; the later phrase was incomplete or mistranscribed."
+      }
+    ],
+    "expected_candidate_id": "__unclear__"
+  },
+  {
+    "name": "taxi route Sierra Echo mistranscribed as CRA go",
+    "agency": "Ground",
+    "state": {
+      "phase": "Taxi",
+      "expected_readback": "taxi Sierra Echo and hold short runway 25"
+    },
+    "transcript": "cleared taxi, CRA, go and hold short, runway 25",
+    "candidates": [
+      {
+        "id": "taxi_sierra_echo",
+        "description": "The pilot read back taxi via Sierra Echo and hold short runway 25."
+      },
+      {
+        "id": "wrong_or_missing_route",
+        "description": "The pilot did not read back the assigned taxi route."
+      }
+    ],
+    "expected_candidate_id": "taxi_sierra_echo"
+  },
+  {
+    "name": "heading 299 spoken with two transcribed as to",
+    "agency": "Control",
+    "state": {
+      "phase": "RTB",
+      "expected_readback": "turn left heading 299 and join via Entry East"
+    },
+    "transcript": "turn left to Niner Niner, join via Entry East, Adder one",
+    "candidates": [
+      {
+        "id": "heading_299_entry_east",
+        "description": "The pilot read back heading 299 and Entry East; 'to' is STT for the spoken digit two."
+      },
+      {
+        "id": "heading_incorrect",
+        "description": "The pilot did not read back heading 299 correctly."
+      }
+    ],
+    "expected_candidate_id": "heading_299_entry_east"
+  },
+  {
+    "name": "bullseye range spoken as 453 for 53",
+    "agency": "Stingray",
+    "state": {
+      "phase": "TrainingTaskReadback",
+      "expected_readback": "Bulls 046 for range 53, Angels 12"
+    },
+    "transcript": "Bulls 46, 453, Angels 12",
+    "candidates": [
+      {
+        "id": "bulls_046_range_53_angels_12",
+        "description": "The pilot read back Bulls 046, range 53, Angels 12; 453 represents 'for 53'."
+      },
+      {
+        "id": "bulls_046_range_453_angels_12",
+        "description": "The pilot read back Bulls 046, range 453, Angels 12."
+      },
+      {
+        "id": "bulls_readback_unclear",
+        "description": "The bullseye or range readback cannot be safely determined."
+      }
+    ],
+    "expected_candidate_id": "bulls_046_range_53_angels_12"
+  },
+  {
+    "name": "training task readback with Angels and niner",
+    "agency": "Stingray",
+    "state": {
+      "phase": "TrainingTaskReadback",
+      "expected_readback": "Proceed to Bulls 053 for 59, Angels 16"
+    },
+    "transcript": "Proceed both 053 for 59er, Angel 16, Epic four one",
+    "candidates": [
+      {
+        "id": "task_053_range_59_angels_16",
+        "description": "The pilot read back Bulls 053 for range 59, Angels 16; 'both' is STT for Bulls and '59er' means 59."
+      },
+      {
+        "id": "tasking_readback_incorrect",
+        "description": "The pilot did not correctly read back the training task."
+      },
+      {
+        "id": "tasking_readback_unclear",
+        "description": "The readback does not establish a safe interpretation."
+      }
+    ],
+    "expected_candidate_id": "task_053_range_59_angels_16"
+  }
+]

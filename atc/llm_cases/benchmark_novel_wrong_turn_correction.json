@@ -1,0 +1,32 @@
+{
+  "name": "unseen benchmark: explicit correction changes assigned turn",
+  "agency": "Ground",
+  "state": {
+    "speaker_callsign": "Adder 1-1",
+    "phase": "ClearanceReadback",
+    "active_instruction": {
+      "after_departure": true,
+      "turn": "left",
+      "exit": "South",
+      "altitude_limit_ft": 1500
+    },
+    "code_interpretation": "Rejected: corrected turn direction conflicts with clearance",
+    "assist_question": "Does the final corrected readback match the assigned departure instruction?"
+  },
+  "transcript": "after departure, exit south, correction, after departure, turn right, exit south, 1500 feet or",
+  "candidates": [
+    {
+      "id": "readback_correct",
+      "description": "The pilot intended to read back a left turn; STT rendered the final turn direction as right."
+    },
+    {
+      "id": "readback_incorrect",
+      "description": "The pilot explicitly corrected the turn direction to right, which conflicts with the assigned left turn."
+    },
+    {
+      "id": "unclear",
+      "description": "The transcript does not reliably establish the final turn direction."
+    }
+  ],
+  "expected_candidate_id": "readback_incorrect"
+}

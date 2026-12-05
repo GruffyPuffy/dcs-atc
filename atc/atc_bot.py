@@ -44,6 +44,9 @@ from speech import is_probably_non_speech, spell_atc_numbers
 from state_client import StateClient, norm_identity, resolve_player_unit, slot_callsign
 import topgun
 from workers import ControllerWorker, SharedState
+from llm import LLMSettings
+from llm.providers.codex import CodexProvider
+from llm.runtime import TimedProvider
 
 SAMPLE_RATE = 48000
 STT_RATE = 16000
@@ -309,6 +312,25 @@ def main() -> None:
         print(f"[*] Using STT API {stt_url} (model {stt_model})")
     else:
         raise SystemExit("ATC_STT_BACKEND must be 'local' or 'api'")
+    try:
+        llm_settings = LLMSettings.from_env()
+    except ValueError as error:
+        raise SystemExit(f"Invalid LLM settings: {error}") from error
+    llm_provider = None
+    if llm_settings.enabled:
+        if llm_settings.provider != "codex":
+            raise SystemExit(f"Unsupported LLM provider: {llm_settings.provider}")
+        try:
+            llm_provider = TimedProvider(
+                CodexProvider(model=llm_settings.model or ""),
+                timeout_seconds=llm_settings.timeout_seconds,
+            )
+        except (RuntimeError, ValueError) as error:
+            raise SystemExit(f"Could not initialize LLM assist: {error}") from error
+        print(f"[*] LLM assist enabled (provider={llm_settings.provider}, "
+              f"model={llm_settings.model}, debug={llm_settings.debug_notice})")
+    else:
+        print("[*] LLM assist disabled")
     # A distinct voice per controller adds immersion: Tower, Ground, Control and
     # ATIS each sound like a different controller.
     voice_names = {
@@ -958,6 +980,20 @@ def main() -> None:
         trainer_info_to_player(aircraft.player, report)
 
     shared.trainer_info = trainer_info
+    if llm_provider is not None:
+        shared.llm_assist = llm_provider.interpret
+        if llm_settings.debug_notice:
+            shared.llm_notice = lambda who, note: trainer_info(who, note)
+
+        def llm_trace(who: str, agency: str, trace: str) -> None:
+            # Keep full prompt context and structured answer in the same
+            # per-pilot debrief as the radio call. This is debug telemetry,
+            # never transmitted over SRS or shown to other pilots.
+            if map_service is not None:
+                map_service.log_chatter("llm", 0.0, who, trace, agency)
+            log(f"LLM assist [{who} {agency}]: {trace}")
+
+        shared.llm_trace = llm_trace
 
 
     # Position snapshots at key-up: the pilot reads their instruments while

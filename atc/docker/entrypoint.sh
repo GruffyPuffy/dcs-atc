@@ -24,6 +24,14 @@ ATC_MAP_PORT="${ATC_MAP_PORT:-8090}"
 ATC_STT_MODEL="${ATC_STT_MODEL:-}"
 ATC_STT_DEVICE="${ATC_STT_DEVICE:-}"
 ATC_STT_COMPUTE="${ATC_STT_COMPUTE:-}"
+ATC_LLM_ASSIST="${ATC_LLM_ASSIST:-0}"
+ATC_LLM_DEBUG="${ATC_LLM_DEBUG:-0}"
+ATC_LLM_PROVIDER="${ATC_LLM_PROVIDER:-codex}"
+ATC_LLM_MODEL="${ATC_LLM_MODEL:-}"
+ATC_LLM_TIMEOUT="${ATC_LLM_TIMEOUT:-4}"
+CODEX_HOME="${CODEX_HOME:-/data/atc/codex-home}"
+export ATC_LLM_ASSIST ATC_LLM_DEBUG ATC_LLM_PROVIDER ATC_LLM_MODEL
+export ATC_LLM_TIMEOUT CODEX_HOME
 
 log() { echo "[atc-entrypoint] $*"; }
 
@@ -67,15 +75,35 @@ export ATC_REF ATC_VERSION ATC_GIT_SHA
 log "Running version $ATC_VERSION (${ATC_GIT_SHA:0:12})"
 
 cd "$ATC_DIR/atc"
+mkdir -p "$CODEX_HOME"
+chmod 700 "$CODEX_HOME"
 
 # --- 2. Python environment --------------------------------------------------
 # ATC_GPU=1 also installs the CUDA runtime libs (cuBLAS/cuDNN) for GPU STT.
 log "Syncing Python environment (uv)..."
+uv_groups=()
 if [[ "${ATC_GPU:-0}" == "1" ]]; then
-    uv sync --frozen --group gpu
-else
-    uv sync --frozen
+    uv_groups+=(--group gpu)
 fi
+case "${ATC_LLM_ASSIST,,}" in
+    1|true|yes|on)
+        if [[ "$ATC_LLM_PROVIDER" == "codex" ]]; then
+            uv_groups+=(--group codex)
+        fi
+        ;;
+esac
+uv sync --frozen "${uv_groups[@]}"
+
+case "${ATC_LLM_ASSIST,,}" in
+    1|true|yes|on)
+        if [[ -s "$CODEX_HOME/auth.json" ]]; then
+            log "LLM assist enabled (provider=$ATC_LLM_PROVIDER, model=$ATC_LLM_MODEL; Codex credential file present)."
+        else
+            log "LLM assist enabled (provider=$ATC_LLM_PROVIDER, model=$ATC_LLM_MODEL; Codex login missing). Run ./scripts/dcs.sh llm-import or llm-login."
+        fi
+        ;;
+    *) log "LLM assist disabled (default)." ;;
+esac
 
 # --- 3. Whisper model + Piper voices (persist in the volume) ----------------
 # The model downloads into HF_HOME on first use; voices are fetched here.

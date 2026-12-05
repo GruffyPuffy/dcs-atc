@@ -14,12 +14,19 @@ Piper TTS, transmit).
 from __future__ import annotations
 
 import queue
+import json
 import threading
 from dataclasses import dataclass
 from typing import Callable
 
 from brain import AtcBrain, Controller
 from ctr import AircraftTrack
+from llm.core import (
+    Interpretation,
+    InterpretationRequest,
+    build_interpretation_prompt,
+    output_schema,
+)
 
 
 # PilotState fields worth watching for a debug state-change trail, and a short
@@ -41,6 +48,24 @@ _STATE_FIELDS = {
     "awaiting_landing": "awaitland",
     "landing_handoff_announced": "landhandoff",
 }
+
+
+def _llm_request_record(request: InterpretationRequest) -> dict:
+    """Record the exact shared prompt inputs and constrained output schema."""
+    candidate_ids = [str(candidate["id"]) for candidate in request.candidates]
+    return {
+        "transcript": request.transcript,
+        "agency": request.agency,
+        "state": request.state,
+        "candidates": list(request.candidates),
+        "prompt": build_interpretation_prompt(
+            transcript=request.transcript,
+            agency=request.agency,
+            state=request.state,
+            candidates=request.candidates,
+        ),
+        "output_schema": output_schema(candidate_ids),
+    }
 
 
 def _state_snapshot(brain: AtcBrain) -> dict[str, dict[str, object]]:
@@ -92,6 +117,11 @@ class SharedState:
     coach: Callable[[str, str], None] = lambda _who, _note: None
     # Deliver a private trainer state report to that pilot's mission log.
     trainer_info: Callable[[str, str], None] = lambda _who, _report: None
+    # Optional last-resort readback judge. Its result is applied only by a
+    # state-checked brain method; it cannot issue clearances or change phase.
+    llm_assist: Callable[[InterpretationRequest], Interpretation | None] | None = None
+    llm_notice: Callable[[str, str], None] = lambda _who, _note: None
+    llm_trace: Callable[[str, str, str], None] = lambda _who, _agency, _trace: None
 
 
 class ControllerWorker:
@@ -139,8 +169,12 @@ class ControllerWorker:
         track = start_track if start_track is not None \
             else self.shared.track_for(who)
         traffic = self.shared.traffic()
+        assist_call = None
         with self.shared.lock:
             before = _state_snapshot(self.shared.brain)
+            speaker_callsign = self.shared.brain.callsign_for_speaker(who)
+            old_pilot = self.shared.brain.pilots.get(speaker_callsign)
+            prior_readback_fails = old_pilot.readback_fails if old_pilot else 0
             reply = self.shared.brain.handle(
                 text, track, controller=self.controller, traffic=traffic,
                 speaker=who)
@@ -160,6 +194,93 @@ class ControllerWorker:
             if changed_info:
                 trainer_info = (trainer_info + "\n" + changed_info
                                 if trainer_info else changed_info)
+            # Assist identity comes only from the SRS speaker binding. Do not
+            # let a callsign heard in transcript content choose the flight
+            # state or debrief trail for the provider request.
+            assist_callsign = speaker_callsign
+            pilot = self.shared.brain.pilots.get(assist_callsign)
+            if (self.shared.llm_assist is not None and assist_callsign and pilot is not None
+                    and pilot.last_readback and pilot.readback_pending
+                    and pilot.readback_fails == prior_readback_fails + 1):
+                clearance = pilot.last_clearance or pilot.last_reply
+                context = {
+                    "callsign": assist_callsign,
+                    "phase": pilot.phase.value,
+                    "agency": self.controller.value,
+                    "expected_clearance": clearance,
+                    "readback_pending": True,
+                    "prior_readback_failures": prior_readback_fails,
+                    "radar": ({"lat": track.lat, "lon": track.lon,
+                               "altitude_ft": track.alt_ft,
+                               "speed_kt": track.speed_kt}
+                              if track is not None else None),
+                }
+                candidates = [
+                    {"id": "readback_matches",
+                     "description": "The pilot has read back all material items "
+                                    f"in this clearance: {clearance}"},
+                    {"id": "readback_incomplete",
+                     "description": "The pilot's words omit or conflict with a "
+                                    "material item in the expected clearance"},
+                ]
+                assist_call = (
+                    assist_callsign,
+                    prior_readback_fails,
+                    clearance,
+                    InterpretationRequest(text, self.controller.value,
+                                          context, candidates),
+                )
+        if assist_call:
+            assist_callsign, prior_fails, clearance, request = assist_call
+            self.shared.llm_notice(
+                assist_callsign, "Unclear readback: consulting LLM; please wait.")
+            try:
+                result = self.shared.llm_assist(request)
+                trace = {"request": _llm_request_record(request),
+                         "answer": result.__dict__ if result else None}
+                self.shared.llm_trace(
+                    assist_callsign, self.controller.value,
+                    json.dumps(trace, ensure_ascii=False, separators=(",", ":")))
+                with self.shared.lock:
+                    still_current = self.shared.brain.readback_assist_is_current(
+                        assist_callsign, clearance, prior_fails)
+                    if (still_current and result is not None
+                            and result.candidate_id == "readback_matches"
+                            and not result.clarification_needed
+                            and result.confidence >= 0.9):
+                        assisted_reply = self.shared.brain.accept_assisted_readback(
+                            assist_callsign, clearance, prior_fails,
+                            self.controller)
+                    else:
+                        assisted_reply = None
+                    if assisted_reply is not None:
+                        reply = assisted_reply
+                        with self.shared.lock:
+                            changes = _state_changes(
+                                before, _state_snapshot(self.shared.brain))
+                            changed_info = self.shared.brain.take_changed_trainer_info(
+                                assist_callsign)
+                        if changed_info:
+                            trainer_info = (trainer_info + "\n" + changed_info
+                                            if trainer_info else changed_info)
+                    elif not still_current:
+                        # A reminder or another call already moved this
+                        # readback on while the provider was working. Never
+                        # transmit a stale negative after that newer event.
+                        reply = ""
+            except Exception as error:
+                trace = {"request": _llm_request_record(request),
+                         "error": f"{type(error).__name__}: {error}"}
+                self.shared.llm_trace(
+                    assist_callsign, self.controller.value,
+                    json.dumps(trace, ensure_ascii=False, separators=(",", ":")))
+                self.shared.log(
+                    f"[{tag}] LLM assist failed ({type(error).__name__}); "
+                    "using deterministic readback response")
+                with self.shared.lock:
+                    if not self.shared.brain.readback_assist_is_current(
+                            assist_callsign, clearance, prior_fails):
+                        reply = ""
         if changes:
             self.shared.debug(f"[{tag}] state: " + " | ".join(changes))
         if coach_note:

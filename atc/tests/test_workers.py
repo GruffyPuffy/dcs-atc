@@ -4,6 +4,7 @@ import threading
 import time
 
 from brain import Controller, Phase
+from llm.core import Interpretation
 from workers import ControllerWorker, SharedState, _state_changes, _state_snapshot
 
 
@@ -67,6 +68,78 @@ def test_worker_delivers_trainer_info_to_private_log_callback(brain):
     assert "Control [" not in report
     assert "Stingray [" not in report
     assert spoken == []
+
+
+def test_worker_uses_llm_only_as_last_resort_for_failed_readback(brain):
+    spoken, log, notices, traces, requests = [], [], [], [], []
+    shared = _shared(brain, spoken, log)
+    shared.llm_notice = lambda who, note: notices.append((who, note))
+    shared.llm_trace = lambda who, agency, trace: traces.append(
+        (who, agency, trace))
+
+    def assist(request):
+        requests.append(request)
+        return Interpretation(
+            candidate_id="readback_matches", confidence=0.98,
+            clarification_needed=False, evidence=("runway 25",),
+            rationale="The complete runway readback is present.",
+            provider="test", model="fake")
+
+    shared.llm_assist = assist
+    ground = ControllerWorker(Controller.GROUND, 250_000_000, shared)
+    ground.start()
+    ground.submit("PilotA", b"Ground, Colt 1, requesting taxi", 1.0)
+    ground.queue.join()
+    assert "cleared taxi" in spoken[-1][2]
+
+    ground.submit("PilotA", b"Colt 1, cleared taxi Sierra Echo and hold short runway 07", 1.0)
+    ground.queue.join()
+
+    assert len(requests) == 1
+    assert requests[0].transcript.endswith("runway 07")
+    assert requests[0].state["expected_clearance"]
+    assert requests[0].candidates[0]["id"] == "readback_matches"
+    assert notices and "consulting LLM" in notices[0][1]
+    assert traces and '"answer"' in traces[0][2]
+    assert brain.pilots["Colt 1"].readback_pending is False
+    # A first, accepted readback stays silent, per existing ATC behavior.
+    assert len(spoken) == 1
+
+
+def test_worker_does_not_consult_llm_for_successful_deterministic_readback(brain):
+    spoken, log, requests = [], [], []
+    shared = _shared(brain, spoken, log)
+    shared.llm_assist = lambda request: requests.append(request)
+    ground = ControllerWorker(Controller.GROUND, 250_000_000, shared)
+    ground.start()
+    ground.submit("PilotA", b"Ground, Colt 1, requesting taxi", 1.0)
+    ground.queue.join()
+    ground.submit("PilotA", b"Colt 1, cleared taxi Sierra Echo and hold short runway 25", 1.0)
+    ground.queue.join()
+    assert requests == []
+
+
+def test_worker_discards_assist_result_if_readback_advanced_while_waiting(brain):
+    spoken, log = [], []
+    shared = _shared(brain, spoken, log)
+    ground = ControllerWorker(Controller.GROUND, 250_000_000, shared)
+    ground.start()
+    ground.submit("PilotA", b"Ground, Colt 1, requesting taxi", 1.0)
+    ground.queue.join()
+
+    def late_assist(_request):
+        pilot = brain.pilots["Colt 1"]
+        pilot.readback_pending = False  # e.g. timeout/reminder advanced it
+        pilot.readback_fails = 0
+        return Interpretation(
+            "readback_matches", 0.99, False, (), "late result",
+            provider="test", model="fake")
+
+    shared.llm_assist = late_assist
+    ground.submit("PilotA", b"Colt 1, cleared taxi Sierra Echo and hold short runway 07", 1.0)
+    ground.queue.join()
+
+    assert len(spoken) == 1  # only the taxi clearance; no stale second reply
 
 
 def test_workers_share_pilot_state(brain):

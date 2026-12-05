@@ -22,6 +22,39 @@ SRS voice never touches the DCS process: clients read their aircraft radios clie
 
 The API backend can also point at another OpenAI-compatible STT server. Set `ATC_STT_BACKEND=api`, `ATC_STT_BASE_URL` (ending in `/v1`), `ATC_STT_API_MODEL`, and optionally `ATC_STT_API_KEY`. For local `run_server.sh`, those variables are read directly from the shell. For the Docker bot, put them in `deploy/dcs/.env`; the regular bot command then uses the configured API backend.
 
+## Optional LLM readback assist
+
+LLM assist is off by default. To try the Codex provider in Docker, add these
+settings to `deploy/dcs/.env`:
+
+```dotenv
+ATC_LLM_ASSIST=1
+ATC_LLM_DEBUG=1
+ATC_LLM_PROVIDER=codex
+ATC_LLM_MODEL=gpt-6-luna
+ATC_LLM_TIMEOUT=4
+```
+
+Then recreate the ATC bot with `./scripts/dcs.sh atc-up`. When the container
+starts, its log reports the selected provider/model and whether a Codex login
+file is present; this check does not send a model request. The optional Codex
+package is installed only when assist is enabled.
+
+The bot stores Codex authentication under `/data/atc/codex-home` inside the
+persistent `atc-data` Docker volume. It is not a host-shared folder, but Docker
+keeps it when the bot container restarts or is recreated. To import a local,
+file-backed Codex login, run `./scripts/dcs.sh llm-import` while the bot
+container is running. This copies only the auth file and sets owner-only file
+permissions. If there is no file-backed login, use
+`./scripts/dcs.sh llm-login` for the device-code flow instead. Restart the ATC
+bot after importing or logging in so the running process reloads credentials.
+
+Check configuration without an inference request using
+`./scripts/dcs.sh llm-status`. To verify the complete model path, run
+`./scripts/dcs.sh llm-test`; it makes one small request with the configured
+model, so it uses model capacity/usage. Never put the contents of `auth.json`
+in `.env`, a command argument, or a log.
+
 This starts the STT service only; the bot does not yet send audio to it. Speaches loads models on demand. Check its logs and API docs at `http://127.0.0.1:18000/docs` before trying an audio request. The host port can be changed with `SPEACHES_HOST_PORT=...`. Keep the API bound to localhost during this experiment.
 
 Docker's image and writable container layers are separate from the `/config` bind mount. On a fresh Docker Engine installation they use host system storage by default: usually `/var/lib/docker`, or `/var/lib/containerd` for image contents with Docker Engine 29's containerd image store. The [Docker Hub listing](https://hub.docker.com/r/aterfax/dcs-world-dedicated-server) currently reports roughly 1.8 GB for the image; extracted layers, updates and logs need more. The container's [installer script](https://raw.githubusercontent.com/Aterfax/DCS-World-Dedicated-Server-Docker/main/docker/src/wine-dedicated-dcs-automated-installer/dcs-dedicated-server-automatic-installer.sh) explicitly downloads the DCS updater in `/config` and installs DCS in its `/config`-backed Wine tree, so the large DCS installation and maps land on `/data`. Check `docker info --format '{{.DockerRootDir}}'`, `docker system df`, `df -h / /data` and `du -sh /data/dcs-atc/config` after installation. There is no need to relocate Docker's global storage for this first trial.

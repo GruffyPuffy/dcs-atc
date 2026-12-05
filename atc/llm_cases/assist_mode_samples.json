@@ -1,0 +1,90 @@
+[
+  {
+    "name": "heading readback: STT rendered two as to",
+    "agency": "Control",
+    "state": {
+      "speaker_callsign": "Adder 1-1",
+      "phase": "RTB",
+      "active_instruction": {
+        "turn": "left",
+        "heading": 299,
+        "join": "Entry East"
+      },
+      "code_interpretation": "Rejected: heading did not match exactly",
+      "assist_question": "Does the transcript support the assigned heading and join?"
+    },
+    "transcript": "turn left to Niner Niner, join via Entry East, Adder one",
+    "candidates": [
+      {
+        "id": "readback_correct",
+        "description": "The pilot read back left heading 299 and Entry East; 'to' is STT for spoken 'two'."
+      },
+      {
+        "id": "readback_incorrect",
+        "description": "The pilot did not read back the assigned heading or join."
+      },
+      {
+        "id": "unclear",
+        "description": "The transcript does not safely establish whether the readback is correct."
+      }
+    ],
+    "expected_candidate_id": "readback_correct"
+  },
+  {
+    "name": "taxi readback: Sierra Echo rendered as CRA go",
+    "agency": "Ground",
+    "state": {
+      "speaker_callsign": "Adder 1-1",
+      "phase": "Taxi",
+      "active_instruction": {
+        "route": "Sierra Echo",
+        "hold_short_runway": 25
+      },
+      "code_interpretation": "Rejected: route did not match Sierra Echo",
+      "assist_question": "Does the transcript plausibly read back the assigned route and hold-short instruction?"
+    },
+    "transcript": "cleared taxi, CRA, go and hold short, runway 25",
+    "candidates": [
+      {
+        "id": "readback_correct",
+        "description": "The pilot read back taxi via Sierra Echo and hold short runway 25; 'CRA, go' is an STT rendering of Sierra Echo."
+      },
+      {
+        "id": "readback_incorrect",
+        "description": "The pilot did not read back the assigned route."
+      },
+      {
+        "id": "unclear",
+        "description": "The route cannot safely be identified from the transcript."
+      }
+    ],
+    "expected_candidate_id": "readback_correct"
+  },
+  {
+    "name": "departure report: two altitude values without clear correction",
+    "agency": "Control",
+    "state": {
+      "speaker_callsign": "Adder 1-1",
+      "phase": "Airborne",
+      "radar_contact": false,
+      "code_interpretation": "No radar contact; check-in was not accepted because altitude was ambiguous",
+      "assist_question": "Can a single altitude be safely understood, or should the controller ask for clarification?"
+    },
+    "transcript": "Control, Adder one, at one thousand five, one thousand feet",
+    "candidates": [
+      {
+        "id": "altitude_1500",
+        "description": "The pilot reports 1,500 feet; the later phrase is incomplete or mistranscribed."
+      },
+      {
+        "id": "altitude_1000",
+        "description": "The pilot reports 1,000 feet; the later phrase is a clearer restatement correcting the earlier 'one thousand five'."
+      },
+      {
+        "id": "unclear",
+        "description": "Two altitude values remain plausible; ask the pilot to confirm altitude and position."
+      }
+    ],
+    "expected_candidate_id": "altitude_1000"
+  }
+]

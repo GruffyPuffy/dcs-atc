@@ -954,11 +954,9 @@ class MapService:
             # reply to the pilot's position on the path.
             with self.lock:
                 callsign = self.brain.callsigns.extract(text) or ""
-        elif kind == "coach" and who:
-            # A wording-coach note goes to ONE pilot (log-only, not radio).
-            # `who` is that flight's callsign — the note is pinned to the
-            # pilot's position and lands in their per-spawn debrief, so the
-            # post-flight review shows what was taught (and where).
+        elif kind in {"coach", "llm"} and who:
+            # Private coach/LLM diagnostics are pinned to ONE pilot's position
+            # and retained in that pilot's per-spawn debrief.
             callsign = who
         event_ts = time.time()
         stamp = time.strftime("%H:%M:%S", time.localtime(event_ts))

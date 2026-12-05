@@ -2149,6 +2149,39 @@ class AtcBrain:
         return self._say(key, callsign, agency=self._agency(controller),
                          item=item)
 
+    def accept_assisted_readback(self, callsign: str, clearance: str,
+                                 prior_failures: int,
+                                 controller: Controller) -> str | None:
+        """Accept only the current readback, after a constrained LLM check.
+
+        The provider cannot choose an ATC action. This guarded operation only
+        closes the same pending readback that the deterministic checker just
+        marked incomplete; clearance issuance and phase changes stay in the
+        regular state machine.
+        """
+        pilot = self.pilots.get(callsign)
+        if (pilot is None or not pilot.readback_pending or not pilot.last_readback
+                or (pilot.last_clearance or pilot.last_reply) != clearance
+                or pilot.readback_fails != prior_failures + 1):
+            return None
+        pilot.readback_pending = False
+        pilot.readback_fails = 0
+        pilot.readback_replay = clearance
+        if prior_failures:
+            return self._say("readback_correct", callsign,
+                             agency=self._agency(controller))
+        return ""
+
+    def readback_assist_is_current(self, callsign: str, clearance: str,
+                                   prior_failures: int) -> bool:
+        """Whether an async assist result still refers to the pending exchange."""
+        pilot = self.pilots.get(callsign)
+        return bool(
+            pilot is not None and pilot.readback_pending and pilot.last_readback
+            and (pilot.last_clearance or pilot.last_reply) == clearance
+            and pilot.readback_fails == prior_failures + 1
+        )
+
     def _remember_arrival_join(self, pilot: PilotState,
                                heading: float | None,
                                turn: str = "") -> None:

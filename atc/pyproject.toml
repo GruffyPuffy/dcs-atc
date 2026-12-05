@@ -23,6 +23,12 @@ gpu = [
     "nvidia-cublas-cu12>=12.4",
     "nvidia-cudnn-cu12>=9.0",
 ]
+# Optional Codex provider for the LLM interpretation layer. It is not
+# required by the live ATC process; install with `uv sync --group codex` (add
+# `--group gpu` on a GPU host to keep the CUDA runtime dependencies installed).
+codex = [
+    "openai-codex",
+]
 
 [tool.uv]
 package = false

@@ -15,6 +15,9 @@
 #   ./start_bot.sh --stt-server             # start local Speaches + use API STT
 #   ./start_bot.sh --stt-server http://127.0.0.1:18000  # use an existing STT server
 #   ./start_bot.sh --debug                  # + verbose DBG log + in-game comms mirror
+#   ./start_bot.sh --llm-assist --llm-model gpt-6-luna  # enable last-resort readback assist
+#   ./start_bot.sh --llm-assist --llm-model gpt-6-luna --llm-debug  # also announce LLM use in DCS
+#   ./start_bot.sh --llm-provider codex --llm-timeout 4
 #   ./start_bot.sh --no-debrief             # skip the debrief file (saved by default)
 #   ./start_bot.sh --replay debrief/tracks_gudauta_20261010-114445.json  # review a saved sortie
 set -euo pipefail
@@ -26,6 +29,13 @@ atc_dir="$repo_dir/atc"
 # Without a URL, start the local Speaches container; with one, use that server.
 start_stt_server=0
 stt_server_url=""
+# Keep environment configuration available, with command-line options as a
+# convenient per-run override. Assist remains disabled by default.
+llm_assist="${ATC_LLM_ASSIST:-0}"
+llm_debug="${ATC_LLM_DEBUG:-0}"
+llm_provider="${ATC_LLM_PROVIDER:-codex}"
+llm_model="${ATC_LLM_MODEL:-}"
+llm_timeout="${ATC_LLM_TIMEOUT:-4}"
 bot_args=()
 while (($#)); do
   if [[ "$1" == "--stt-server" ]]; then
@@ -35,11 +45,49 @@ while (($#)); do
       stt_server_url="${1%/}"
       shift
     fi
+  elif [[ "$1" == "--llm-assist" ]]; then
+    llm_assist=1
+    shift
+  elif [[ "$1" == "--no-llm-assist" ]]; then
+    llm_assist=0
+    shift
+  elif [[ "$1" == "--llm-debug" ]]; then
+    llm_debug=1
+    shift
+  elif [[ "$1" == "--no-llm-debug" ]]; then
+    llm_debug=0
+    shift
+  elif [[ "$1" == "--llm-provider" || "$1" == "--llm-model" || "$1" == "--llm-timeout" ]]; then
+    option="$1"
+    if (($# < 2)) || [[ "$2" == --* ]]; then
+      echo "$option requires a value" >&2
+      exit 2
+    fi
+    case "$option" in
+      --llm-provider) llm_provider="$2" ;;
+      --llm-model) llm_model="$2" ;;
+      --llm-timeout) llm_timeout="$2" ;;
+    esac
+    shift 2
   else
     bot_args+=("$1")
     shift
   fi
 done
+
+if [[ "${llm_assist,,}" == "1" || "${llm_assist,,}" == "true" || \
+      "${llm_assist,,}" == "yes" || "${llm_assist,,}" == "on" ]]; then
+  if [[ -z "$llm_model" ]]; then
+    echo "LLM assist requires an explicit model; use --llm-model or ATC_LLM_MODEL." >&2
+    exit 2
+  fi
+fi
+export ATC_LLM_ASSIST="$llm_assist"
+export ATC_LLM_DEBUG="$llm_debug"
+export ATC_LLM_PROVIDER="$llm_provider"
+export ATC_LLM_MODEL="$llm_model"
+export ATC_LLM_TIMEOUT="$llm_timeout"
+
 set -- "${bot_args[@]}"
 
 if [[ "$start_stt_server" == "1" ]]; then
