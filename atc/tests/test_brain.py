@@ -8,6 +8,7 @@ from brain import (AtcBrain, Controller, INCURSION_POLLS, Phase, Phraseology,
                    RADIO_ANSWER_KEYS, RADIO_ANSWER_POLICY,
                    RADIO_EMERGENCY_KEYS, RADIO_EMERGENCY_POLICY,
                    RADIO_NORMAL_POLICY, radio_policy_for_key,
+                   check_correction,
                    _fold_bullseye_figures, _fold_spoken_figures,
                    _normalize_picture_transcription,
                    _spoken_figure, parse_bullseye_call, parse_marking_call)
@@ -686,6 +687,78 @@ def test_incomplete_taxi_readback_allows_correction_then_discards_stale_expectat
         controller=Controller.GROUND)
     assert "taxi route" not in (comment or "").lower()
     assert not brain._pilot("Colt 1").readback_pending
+
+
+@pytest.mark.parametrize(("source", "expected"), [
+    ("runway 25, exit north, sorry runway 07",
+     "exit north, runway 07"),
+    ("runway 25, exit west, sorry exit north",
+     "runway 25, exit north"),
+    ("exit west, correction exit north", "exit north"),
+    ("exit west; I mean exit north", "exit north"),
+    ("exit west, I meant exit north", "exit north"),
+    ("exit west, my mistake, exit north", "exit north"),
+    ("exit west, error, exit north", "exit north"),
+    ("runway 25, scratch that runway 07", "runway 07"),
+    ("heading 270, sorry heading 280", "heading 280"),
+    ("QNH 2992, correction QNH 2996", "QNH 2996"),
+    ("altitude 1500 feet, sorry altitude 2000 feet",
+     "altitude 2000 feet"),
+    ("Angels 15, I mean Angels 16", "Angels 16"),
+    ("taxi route Sierra Echo, sorry taxi route Whiskey",
+     "taxi route Whiskey"),
+    ("runway 25, exit north, sorry runway 07, exit south",
+     "runway 07, exit south"),
+    ("exit west, sorry exit west", "exit west"),
+])
+def test_check_correction_replaces_only_explicitly_repeated_fields(
+        source, expected):
+    result = check_correction(source)
+    assert result.corrected
+    assert not result.ambiguous
+    assert result.text.lower() == expected.lower()
+
+
+@pytest.mark.parametrize("source", [
+    "runway 25, exit north",
+    "runway 25, sorry exit north",  # new field, not a correction
+    "runway 25, exit north, sorry 07",  # no field label to bind the value
+    "exit west, sorry north",  # value might be a correction, but is unlabeled
+    "exit west, sorry say again",
+    "I am sorry I was late to the frequency",
+    "sorry, I need a moment",
+    "exit west, sorry, one second",
+    "",
+])
+def test_check_correction_leaves_unmarked_or_unclear_text_unchanged(source):
+    result = check_correction(source)
+    assert result.text == source
+    assert not result.corrected
+    if "sorry 07" in source or "sorry north" in source:
+        assert result.ambiguous
+    else:
+        assert not result.ambiguous
+
+
+def test_taxi_readback_uses_corrected_value_not_retracted_runway(brain):
+    brain.handle("Ground, Colt 1, requesting taxi",
+                 controller=Controller.GROUND)
+    reply = brain.handle(
+        "Cleared taxi Sierra Echo, hold short runway 25, "
+        "sorry runway 07, Colt 1", controller=Controller.GROUND)
+    assert "negative" in reply.lower()
+    assert "runway 25" in reply.lower()
+    assert "readback correct" not in reply.lower()
+
+
+def test_taxi_readback_does_not_accept_ambiguous_bare_correction(brain):
+    brain.handle("Ground, Colt 1, requesting taxi",
+                 controller=Controller.GROUND)
+    reply = brain.handle(
+        "Cleared taxi Sierra Echo, hold short runway 25, sorry 07, Colt 1",
+        controller=Controller.GROUND)
+    assert "say again" in reply.lower()
+    assert "readback correct" not in reply.lower()
 
 
 def test_successful_taxi_readback_does_not_recheck_later_copy(brain):

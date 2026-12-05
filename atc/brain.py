@@ -255,6 +255,91 @@ def _normalize_radio_stt(text: str) -> str:
         r"\1\2\3", text, flags=re.IGNORECASE)
 
 
+@dataclass(frozen=True)
+class CorrectionCheck:
+    """Result of applying an explicit, field-labeled spoken correction."""
+
+    text: str
+    corrected: bool = False
+    ambiguous: bool = False
+
+
+_CORRECTION_MARKER_RE = re.compile(
+    r"\b(?:sorry|correction|i mean|i meant|my mistake|error|scratch that)\b",
+    re.IGNORECASE)
+_CORRECTION_FIELD_RE = re.compile(
+    r"\b(?:taxi\s+route|hold\s+short|runway|exit|entry|heading|"
+    r"q\.?n\.?h\.?|altitude|angels?)\b", re.IGNORECASE)
+
+
+def check_correction(text: str) -> CorrectionCheck:
+    """Apply clear spoken corrections while preserving unrelated readback items.
+
+    This intentionally handles only corrections that repeat a field label:
+    "runway 25, exit north, sorry runway 07" becomes "exit north, runway 07".
+    The latest explicit value for a field wins. Unlabeled or malformed
+    corrections are left untouched and marked ambiguous for callers that want
+    to ask for clarification. This is a textual repair only; agency handlers
+    still validate the resulting values against the active clearance.
+    """
+    source = text or ""
+    match = _CORRECTION_MARKER_RE.search(source)
+    if not match:
+        return CorrectionCheck(source)
+
+    prefix, correction = source[:match.start()], source[match.end():]
+    corrected_fields = [field.group(0).lower()
+                        for field in _CORRECTION_FIELD_RE.finditer(correction)]
+    if not corrected_fields:
+        # A bare replacement value (sorry, 07) has no safe field binding.
+        # An apology, request to repeat, or filler after sorry is not a
+        # correction attempt and should remain ordinary text.
+        bare_value = re.match(
+            rf"\s*(?:(?:\d+|{_FIGURE_WORD})(?:\s+(?:\d+|{_FIGURE_WORD}))*"
+            rf"(?:\s+(?:feet|foot|ft))?|north|south|east|west)"
+            rf"(?=\s*(?:[,;.!]|$))",
+            correction, re.IGNORECASE)
+        return CorrectionCheck(source, ambiguous=bool(bare_value))
+
+    # Only rewrite when the correction explicitly repeats a field that was
+    # already spoken. Work from right to left so source offsets remain valid.
+    prefix_fields = list(_CORRECTION_FIELD_RE.finditer(prefix))
+    replacements: list[tuple[int, int]] = []
+    for field in corrected_fields:
+        prior = [candidate for candidate in prefix_fields
+                 if candidate.group(0).lower() == field]
+        if not prior:
+            # A newly named field is additive, not a replacement. Leave it
+            # for the normal parser rather than deleting an unrelated item.
+            return CorrectionCheck(source)
+        old = prior[-1]
+        following = next((candidate for candidate in prefix_fields
+                          if candidate.start() > old.start()), None)
+        # A field value ends at the next labeled item or the end of the
+        # pre-correction clause. Preserve the separator and every other item.
+        end = following.start() if following else len(prefix)
+        while end > old.end() and prefix[end - 1].isspace():
+            end -= 1
+        start = old.start()
+        # Include a separator immediately before the superseded field when
+        # present, avoiding empty/doubled punctuation after removal.
+        while start > 0 and prefix[start - 1].isspace():
+            start -= 1
+        if start > 0 and prefix[start - 1] in ",;":
+            start -= 1
+        replacements.append((start, end))
+
+    cleaned = prefix
+    for start, end in sorted(set(replacements), reverse=True):
+        cleaned = cleaned[:start] + cleaned[end:]
+    # Normalize only punctuation made redundant by removing the old item.
+    cleaned = re.sub(r"\s*[,;]\s*([,;])\s*", r", ", cleaned)
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip(" ,;-")
+    corrected = correction.strip(" ,;-")
+    result = ", ".join(part for part in (cleaned, corrected) if part)
+    return CorrectionCheck(result, corrected=True)
+
+
 def _spoken_position_report(text: str) -> bool:
     """Recognize concise non-BRA position reports without global `at` rules."""
     if re.search(r"\b(marking|bull'?s?eye|bulls?)\b", text):
@@ -2317,6 +2402,18 @@ class AtcBrain:
         low = _fold_spoken_figures(low)
         low = _fold_bullseye_figures(low)
         low = _normalize_gate_transcription(low)
+        # A clearly labeled correction replaces the earlier value for that
+        # same readback field. Keep this limited to active readbacks; normal
+        # conversation and first-time requests continue through untouched.
+        if pilot.readback_pending:
+            correction = check_correction(low)
+            if correction.ambiguous:
+                # Do not let a superseded value elsewhere in the same
+                # transmission accidentally satisfy the readback.
+                return self._say("say_again", callsign,
+                                 agency=self._agency(controller))
+            if correction.corrected:
+                low = correction.text
         # The position-reference prompt applies to the next transmission only.
         # A clear position/BRA report or an unrelated call starts a fresh turn.
         if (pilot.position_reference_prompt_pending
