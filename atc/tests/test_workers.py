@@ -74,8 +74,8 @@ def test_worker_uses_llm_only_as_last_resort_for_failed_readback(brain):
     spoken, log, notices, traces, requests = [], [], [], [], []
     shared = _shared(brain, spoken, log)
     shared.llm_notice = lambda who, note: notices.append((who, note))
-    shared.llm_trace = lambda who, agency, trace: traces.append(
-        (who, agency, trace))
+    shared.llm_trace = lambda who, agency, stage, trace: traces.append(
+        (who, agency, stage, trace))
 
     def assist(request):
         requests.append(request)
@@ -100,10 +100,12 @@ def test_worker_uses_llm_only_as_last_resort_for_failed_readback(brain):
     assert requests[0].state["expected_clearance"]
     assert requests[0].candidates[0]["id"] == "readback_matches"
     assert notices and "consulting LLM" in notices[0][1]
-    assert traces and '"answer"' in traces[0][2]
+    assert [entry[2] for entry in traces] == ["request", "response"]
+    assert '"answer"' in traces[1][3]
     assert brain.pilots["Colt 1"].readback_pending is False
-    # A first, accepted readback stays silent, per existing ATC behavior.
-    assert len(spoken) == 1
+    # The accepted readback itself stays silent; the LLM wait cue is spoken.
+    assert len(spoken) == 2
+    assert spoken[-1][2] == "Colt 1, stand by"
 
 
 def test_worker_does_not_consult_llm_for_successful_deterministic_readback(brain):
@@ -122,8 +124,8 @@ def test_worker_does_not_consult_llm_for_successful_deterministic_readback(brain
 def test_worker_uses_llm_for_unparsed_call_before_generic_say_again(brain):
     spoken, log, traces, requests = [], [], [], []
     shared = _shared(brain, spoken, log)
-    shared.llm_trace = lambda who, agency, trace: traces.append(
-        (who, agency, trace))
+    shared.llm_trace = lambda who, agency, stage, trace: traces.append(
+        (who, agency, stage, trace))
 
     def assist(request):
         requests.append(request)
@@ -150,7 +152,8 @@ def test_worker_uses_llm_for_unparsed_call_before_generic_say_again(brain):
     assert "request_clearance" in [c["id"] for c in requests[0].candidates]
     assert "after departure" in spoken[-1][2].lower()
     assert pilot.phase == Phase.CLEARANCE
-    assert traces and '"execution":"selected request_clearance' in traces[0][2]
+    assert traces and traces[0][2] == "request"
+    assert '"execution":"selected request_clearance' in traces[1][3]
 
 
 def test_worker_keeps_say_again_when_generic_call_remains_unclear(brain):
@@ -229,7 +232,10 @@ def test_worker_discards_assist_result_if_readback_advanced_while_waiting(brain)
     ground.submit("PilotA", b"Colt 1, cleared taxi Sierra Echo and hold short runway 07", 1.0)
     ground.queue.join()
 
-    assert len(spoken) == 1  # only the taxi clearance; no stale second reply
+    # The LLM result is discarded, but the pilot was told to stand by while it
+    # was being evaluated.
+    assert len(spoken) == 2
+    assert spoken[-1][2] == "Colt 1, stand by"
 
 
 def test_workers_share_pilot_state(brain):

@@ -73,6 +73,7 @@ class SrsClient:
         # GUIDs through one decoder/resampler.
         self._decoders: dict[str, tuple[object, object]] = {}
         self._tx_queue: list[tuple[float, list[bytes], float, bool]] = []
+        self._tx_metadata: dict[int, tuple[str, float]] = {}
         self._tx_lock = threading.Lock()
         self._tx_not_before: dict[float, float] = {}
         self._tx_thread = None
@@ -89,6 +90,7 @@ class SrsClient:
         self.clients: dict[str, dict] = {}
         self.on_transmission_start = None  # callable(freq, client_name)
         self.on_transmission_end = None  # callable(freq, client_name, pcm, duration)
+        self.on_tx_event = None  # callable(event, freq, label, elapsed_seconds)
 
         self._stream_start: dict[float, float] = {}
         self._source_stream_start: dict[tuple[float, str], float] = {}
@@ -325,7 +327,7 @@ class SrsClient:
 
     def transmit(self, pcm_48k: bytes, freq_hz: float,
                  wait_after: float = NORMAL_TX_GAP_SECONDS,
-                 emergency: bool = False) -> None:
+                 emergency: bool = False, label: str = "") -> None:
         """Queue 48 kHz s16 mono PCM for transmission on freq_hz (AM).
         Encodes to 40 ms opus frames (3840 bytes PCM each, like the SRS
         ExternalAudioClient); the TX thread paces them at 40 ms.
@@ -354,9 +356,21 @@ class SrsClient:
             frame.sample_rate = 48000
             packets += [bytes(p) for p in encoder.encode(frame)]
         packets += [bytes(p) for p in encoder.encode(None)]
+        queued_at = time.monotonic()
         with self._tx_lock:
             self._tx_queue.append((freq_hz, packets, max(0.0, wait_after),
                                    emergency))
+            self._tx_metadata[id(packets)] = (label, queued_at)
+        self._notify_tx_event("queued", freq_hz, label, 0.0)
+
+    def _notify_tx_event(self, event: str, freq_hz: float, label: str,
+                         elapsed: float) -> None:
+        callback = self.on_tx_event
+        if callback:
+            try:
+                callback(event, freq_hz, label, elapsed)
+            except Exception:
+                pass  # diagnostics must never interrupt radio transmission
 
     def _next_tx_item(self, now: float):
         """Take a transmission only when its channel is free and its wait ends.
@@ -402,8 +416,14 @@ class SrsClient:
                 time.sleep(0.05)
                 continue
             freq_hz, packets, wait_after, _emergency = item
+            with self._tx_lock:
+                label, queued_at = self._tx_metadata.pop(
+                    id(packets), ("", time.monotonic()))
+            tx_started = time.monotonic()
+            self._notify_tx_event("start", freq_hz, label,
+                                  max(0.0, tx_started - queued_at))
             freq_part = struct.pack("<dBB", float(freq_hz), 0, 0)  # AM, no encryption
-            started = time.monotonic()
+            started = tx_started
             for n, opus in enumerate(packets):
                 if not self._running:
                     return
@@ -419,6 +439,8 @@ class SrsClient:
                 except OSError:
                     return
                 packet_id += 1
+            self._notify_tx_event("end", freq_hz, label,
+                                  max(0.0, time.monotonic() - tx_started))
             self._record_tx_complete(freq_hz, wait_after, time.monotonic())
 
     # ---------- lifecycle ----------

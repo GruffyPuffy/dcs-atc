@@ -2071,6 +2071,30 @@ class AtcBrain:
         labels = [label for _, label in sorted(labeled, key=lambda item: item[0])]
         return self._join_readback_items(labels)
 
+    def readback_has_explicit_gate_conflict(self, transcript: str,
+                                            clearance: str) -> bool:
+        """Whether the pilot named a known but different exit/entry gate.
+
+        This lets deterministic ATC correct an explicit wrong value directly;
+        LLM assist is reserved for readbacks whose intended words are unclear.
+        """
+        if not self.gates:
+            return False
+        gate_words = "|".join(re.escape(gate) for gate in self.gates)
+        pattern = re.compile(rf"\b(exit|entry)\s+({gate_words})\b",
+                             re.IGNORECASE)
+        expected = {(verb.lower(), gate.lower())
+                    for verb, gate in pattern.findall(
+                        self.callsigns.strip(clearance or ""))}
+        heard = {(verb.lower(), gate.lower())
+                 for verb, gate in pattern.findall(
+                     self.callsigns.strip(transcript or ""))}
+        if not expected or not heard:
+            return False
+        expected_verbs = {verb for verb, _gate in expected}
+        return any(verb in expected_verbs and (verb, gate) not in expected
+                   for verb, gate in heard)
+
     @staticmethod
     def _join_readback_items(items: list[str]) -> str:
         """Join coaching details naturally for one or several missed items."""

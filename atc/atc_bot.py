@@ -501,7 +501,7 @@ def main() -> None:
         # Transmit outside the synthesis lock; the per-agency client queues audio.
         client_for(controller, freq).transmit(
             pcm48k, freq, wait_after=radio_wait,
-            emergency=(radio_policy == "emergency"))
+            emergency=(radio_policy == "emergency"), label=text)
         audio_duration = len(pcm48k) / (SAMPLE_RATE * 2)
         if callsign:
             with lock:
@@ -983,19 +983,19 @@ def main() -> None:
     if llm_provider is not None:
         shared.llm_assist = llm_provider.interpret
         if llm_settings.debug_notice:
-            # Diagnostic only: never send this to the pilot or radio. The
-            # detailed request/result is recorded in the per-pilot debrief
-            # below; this short notice is for the bot's own log.
-            shared.llm_notice = lambda who, note: log(
-                f"LLM assist [{who}]: {note}")
+            # Private DCS mission-log notice plus local bot log. This is debug
+            # text only and is never transmitted over SRS.
+            def llm_notice(who: str, note: str) -> None:
+                log(f"LLM assist [{who}]: {note}")
+                trainer_info(who, f"LLM assist: {note}")
+            shared.llm_notice = llm_notice
 
-        def llm_trace(who: str, agency: str, trace: str) -> None:
-            # Keep full prompt context and structured answer in the same
-            # per-pilot debrief as the radio call. This is debug telemetry,
-            # never transmitted over SRS or shown to other pilots.
+        def llm_trace(who: str, agency: str, stage: str, trace: str) -> None:
+            # Request and response are separate timestamped events so the
+            # waiting interval is visible in the debrief/map timeline.
             if map_service is not None:
-                map_service.log_chatter("llm", 0.0, who, trace, agency)
-            log(f"LLM assist [{who} {agency}]: {trace}")
+                map_service.log_chatter(f"llm_{stage}", 0.0, who, trace, agency)
+            log(f"LLM {stage} [{who} {agency}]: {trace}")
 
         shared.llm_trace = llm_trace
 
@@ -1008,7 +1008,9 @@ def main() -> None:
     start_tracks_lock = threading.Lock()
 
     def on_start(freq: float, who: str) -> None:
-        debug(f"SRS RX start: {who} on {freq / 1_000_000:.3f} MHz")
+        started_at = datetime.datetime.now().strftime("%H:%M:%S.%f")[:-3]
+        log(f"SRS RX start at={started_at}: {who} on "
+            f"{freq / 1_000_000:.3f} MHz")
         try:
             track = track_for(who)
         except Exception:
@@ -1019,6 +1021,9 @@ def main() -> None:
 
     def on_end(freq: float, who: str, pcm: bytes, duration: float) -> None:
         """SRS rx callback: enqueue to the right controller worker (never blocks)."""
+        ended_at = datetime.datetime.now().strftime("%H:%M:%S.%f")[:-3]
+        log(f"SRS RX end at={ended_at}: {who} on {freq / 1_000_000:.3f} MHz; "
+            f"duration={duration:.2f}s, {len(pcm)} bytes")
         with start_tracks_lock:
             start_track = _start_tracks.pop((round(freq), who), None)
         worker = workers.get(round(freq))
@@ -1528,6 +1533,24 @@ def main() -> None:
                                 [freq_hz] + ([atis_hz] if atis_hz else []),
                                 eam_password=args.eam, coalition=2)
     all_clients = list(clients.values()) + ([atis_client] if atis_client else [])
+    for controller, tx_client in clients.items():
+        def log_tx_event(event: str, frequency: float, label: str,
+                         elapsed: float, agency=controller.value) -> None:
+            event_at = datetime.datetime.now().strftime("%H:%M:%S.%f")[:-3]
+            log(f"SRS TX {event} at={event_at} [{agency}@{frequency / 1e6:.3f}] "
+                f"{label!r}" +
+                (f" queue_wait={elapsed:.2f}s" if event == "start" else
+                 f" duration={elapsed:.2f}s" if event == "end" else ""))
+        tx_client.on_tx_event = log_tx_event
+    if atis_client is not None:
+        def log_atis_tx_event(event: str, frequency: float, label: str,
+                              elapsed: float) -> None:
+            event_at = datetime.datetime.now().strftime("%H:%M:%S.%f")[:-3]
+            log(f"SRS TX {event} at={event_at} [atis@{frequency / 1e6:.3f}] "
+                f"{label!r}" +
+                (f" queue_wait={elapsed:.2f}s" if event == "start" else
+                 f" duration={elapsed:.2f}s" if event == "end" else ""))
+        atis_client.on_tx_event = log_atis_tx_event
     # Each client must ignore the audio of every OTHER bot client, or it hears
     # the bot's own radio (e.g. the "ATC online" / ATIS broadcasts) and answers
     # it — a runaway echo loop. Only a real pilot's voice should reach the brain.

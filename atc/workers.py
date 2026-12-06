@@ -17,6 +17,7 @@ import queue
 import json
 import threading
 import copy
+import time
 from dataclasses import dataclass
 from typing import Callable
 
@@ -126,7 +127,8 @@ class SharedState:
     # state-checked brain method; it cannot issue clearances or change phase.
     llm_assist: Callable[[InterpretationRequest], Interpretation | None] | None = None
     llm_notice: Callable[[str, str], None] = lambda _who, _note: None
-    llm_trace: Callable[[str, str, str], None] = lambda _who, _agency, _trace: None
+    llm_trace: Callable[[str, str, str, str], None] = (
+        lambda _who, _agency, _stage, _trace: None)
 
 
 class ControllerWorker:
@@ -210,6 +212,13 @@ class ControllerWorker:
                     and pilot.last_readback and pilot.readback_pending
                     and pilot.readback_fails == prior_readback_fails + 1):
                 clearance = pilot.last_clearance or pilot.last_reply
+                # If deterministic parsing found an explicit, different gate
+                # (e.g. "Exit West" for "Exit North"), give direct correction
+                # from code. Reserve LLM for transcripts whose intended
+                # readback is unclear, not a clearly understood wrong value.
+                explicit_gate_conflict = (
+                    self.shared.brain.readback_has_explicit_gate_conflict(
+                        text, clearance))
                 context = {
                     "callsign": assist_callsign,
                     "phase": pilot.phase.value,
@@ -230,13 +239,14 @@ class ControllerWorker:
                      "description": "The pilot's words omit or conflict with a "
                                     "material item in the expected clearance"},
                 ]
-                assist_call = (
-                    assist_callsign,
-                    prior_readback_fails,
-                    clearance,
-                    InterpretationRequest(text, self.controller.value,
-                                          context, candidates),
-                )
+                if not explicit_gate_conflict:
+                    assist_call = (
+                        assist_callsign,
+                        prior_readback_fails,
+                        clearance,
+                        InterpretationRequest(text, self.controller.value,
+                                              context, candidates),
+                    )
             elif (self.shared.llm_assist is not None and unparsed_say_again
                   and assist_callsign and pilot is not None
                   and (not callsign or callsign == assist_callsign)
@@ -285,7 +295,15 @@ class ControllerWorker:
             self.shared.llm_notice(
                 assist_callsign,
                 "Unparsed call: consulting LLM before say again.")
+            self.shared.speak(
+                f"{assist_callsign}, stand by", self.freq_hz, self.voice,
+                self.controller)
             try:
+                self.shared.llm_trace(
+                    assist_callsign, self.controller.value, "request",
+                    json.dumps(_llm_request_record(request), ensure_ascii=False,
+                               separators=(",", ":")))
+                llm_started = time.monotonic()
                 result = self.shared.llm_assist(request)
                 execution = "not selected"
                 if (result is not None and not result.clarification_needed
@@ -331,19 +349,22 @@ class ControllerWorker:
                                         "state machine did not accept candidate")
                             else:
                                 execution = "discarded: pilot state changed while waiting"
-                trace = {"request": _llm_request_record(request),
-                         "answer": result.__dict__ if result else None,
-                         "execution": execution}
                 self.shared.llm_trace(
-                    assist_callsign, self.controller.value,
-                    json.dumps(trace, ensure_ascii=False, separators=(",", ":")))
+                    assist_callsign, self.controller.value, "response",
+                    json.dumps({"answer": result.__dict__ if result else None,
+                                "execution": execution,
+                                "elapsed_ms": round(
+                                    (time.monotonic() - llm_started) * 1000, 1)},
+                               ensure_ascii=False,
+                               separators=(",", ":")))
             except Exception as error:
-                trace = {"request": _llm_request_record(request),
-                         "error": f"{type(error).__name__}: {error}",
-                         "execution": "using original say-again response"}
                 self.shared.llm_trace(
-                    assist_callsign, self.controller.value,
-                    json.dumps(trace, ensure_ascii=False, separators=(",", ":")))
+                    assist_callsign, self.controller.value, "response",
+                    json.dumps({"error": f"{type(error).__name__}: {error}",
+                                "execution": "using original say-again response",
+                                "elapsed_ms": round(
+                                    (time.monotonic() - llm_started) * 1000, 1)},
+                               ensure_ascii=False, separators=(",", ":")))
                 self.shared.log(
                     f"[{tag}] LLM command assist failed ({type(error).__name__}); "
                     "using original say-again response")
@@ -351,13 +372,22 @@ class ControllerWorker:
             assist_callsign, prior_fails, clearance, request = assist_call
             self.shared.llm_notice(
                 assist_callsign, "Unclear readback: consulting LLM; please wait.")
+            self.shared.speak(
+                f"{assist_callsign}, stand by", self.freq_hz, self.voice,
+                self.controller)
             try:
-                result = self.shared.llm_assist(request)
-                trace = {"request": _llm_request_record(request),
-                         "answer": result.__dict__ if result else None}
                 self.shared.llm_trace(
-                    assist_callsign, self.controller.value,
-                    json.dumps(trace, ensure_ascii=False, separators=(",", ":")))
+                    assist_callsign, self.controller.value, "request",
+                    json.dumps(_llm_request_record(request), ensure_ascii=False,
+                               separators=(",", ":")))
+                llm_started = time.monotonic()
+                result = self.shared.llm_assist(request)
+                self.shared.llm_trace(
+                    assist_callsign, self.controller.value, "response",
+                    json.dumps({"answer": result.__dict__ if result else None,
+                                "elapsed_ms": round(
+                                    (time.monotonic() - llm_started) * 1000, 1)},
+                               ensure_ascii=False, separators=(",", ":")))
                 with self.shared.lock:
                     still_current = self.shared.brain.readback_assist_is_current(
                         assist_callsign, clearance, prior_fails)
@@ -386,11 +416,12 @@ class ControllerWorker:
                         # transmit a stale negative after that newer event.
                         reply = ""
             except Exception as error:
-                trace = {"request": _llm_request_record(request),
-                         "error": f"{type(error).__name__}: {error}"}
                 self.shared.llm_trace(
-                    assist_callsign, self.controller.value,
-                    json.dumps(trace, ensure_ascii=False, separators=(",", ":")))
+                    assist_callsign, self.controller.value, "response",
+                    json.dumps({"error": f"{type(error).__name__}: {error}",
+                                "elapsed_ms": round(
+                                    (time.monotonic() - llm_started) * 1000, 1)},
+                               ensure_ascii=False, separators=(",", ":")))
                 self.shared.log(
                     f"[{tag}] LLM assist failed ({type(error).__name__}); "
                     "using deterministic readback response")

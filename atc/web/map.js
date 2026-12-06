@@ -1154,7 +1154,7 @@ function commColor(kind) {
   if (kind === 'tx') return '#3fb950';       // ATC
   if (kind === 'state') return '#d29922';    // phase change
   if (kind === 'coach') return '#a371f7';    // wording-coach note (log-only)
-  if (kind === 'llm') return '#db61a2';      // LLM assist request/result
+  if (kind === 'llm' || kind === 'llm_request' || kind === 'llm_response') return '#db61a2';
   return '#58a6ff';                          // pilot
 }
 
@@ -1170,6 +1170,8 @@ function commLine(c) {
   else if (c.kind === 'checkin') sender = 'CHECK-IN';
   else if (c.kind === 'state') sender = 'STATE';
   else if (c.kind === 'coach') sender = 'COACH';
+  else if (c.kind === 'llm_request') sender = 'LLM REQUEST';
+  else if (c.kind === 'llm_response') sender = 'LLM RESULT';
   else if (c.kind === 'llm') sender = 'LLM';
   else sender = 'PILOT' + (c.controller ? '-' + c.controller : '');
   sender = sender.toUpperCase();

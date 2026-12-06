@@ -954,7 +954,7 @@ class MapService:
             # reply to the pilot's position on the path.
             with self.lock:
                 callsign = self.brain.callsigns.extract(text) or ""
-        elif kind in {"coach", "llm"} and who:
+        elif kind in {"coach", "llm", "llm_request", "llm_response"} and who:
             # Private coach/LLM diagnostics are pinned to ONE pilot's position
             # and retained in that pilot's per-spawn debrief.
             callsign = who
