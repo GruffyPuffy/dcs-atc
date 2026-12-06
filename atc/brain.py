@@ -2197,10 +2197,12 @@ class AtcBrain:
         pilot.readback_pending = False
         pilot.readback_fails = 0
         pilot.readback_replay = clearance
-        if prior_failures:
-            return self._say("readback_correct", callsign,
-                             agency=self._agency(controller))
-        return ""
+        # This method is used only after the worker has already transmitted
+        # "stand by" while consulting the LLM. Even a first-try readback that
+        # would normally be silently accepted needs an explicit completion
+        # response, so the pilot is never left waiting after that cue.
+        return self._say("readback_correct", callsign,
+                         agency=self._agency(controller))
 
     def readback_assist_is_current(self, callsign: str, clearance: str,
                                    prior_failures: int) -> bool:

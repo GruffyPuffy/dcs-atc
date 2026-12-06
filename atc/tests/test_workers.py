@@ -103,9 +103,36 @@ def test_worker_uses_llm_only_as_last_resort_for_failed_readback(brain):
     assert [entry[2] for entry in traces] == ["request", "response"]
     assert '"answer"' in traces[1][3]
     assert brain.pilots["Colt 1"].readback_pending is False
-    # The accepted readback itself stays silent; the LLM wait cue is spoken.
-    assert len(spoken) == 2
-    assert spoken[-1][2] == "Colt 1, stand by"
+    # Since ATC said "stand by", the LLM-assisted success gets an explicit
+    # completion even though a deterministic first-try success is normally
+    # silent.
+    assert [entry[2] for entry in spoken[-2:]] == [
+        "Colt 1, stand by",
+        "Colt 1-1, Ground, readback correct.",
+    ]
+
+
+def test_worker_follows_llm_standby_with_deterministic_readback_correction(brain):
+    spoken, log = [], []
+    shared = _shared(brain, spoken, log)
+    shared.llm_assist = lambda _request: Interpretation(
+        candidate_id="readback_incomplete", confidence=0.98,
+        clarification_needed=False, evidence=("runway 07",),
+        rationale="The runway does not match the clearance.",
+        provider="test", model="fake")
+    ground = ControllerWorker(Controller.GROUND, 250_000_000, shared)
+    ground.start()
+    ground.submit("PilotA", b"Ground, Colt 1, requesting taxi", 1.0)
+    ground.queue.join()
+
+    ground.submit("PilotA", b"Colt 1, cleared taxi Sierra Echo and hold short runway 07", 1.0)
+    ground.queue.join()
+
+    assert [entry[2] for entry in spoken[-2:]] == [
+        "Colt 1, stand by",
+        "Colt 1-1, Ground, negative, hold short runway 25.",
+    ]
+    assert brain.pilots["Colt 1"].readback_pending is True
 
 
 def test_worker_does_not_consult_llm_for_successful_deterministic_readback(brain):
