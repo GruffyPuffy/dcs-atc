@@ -134,6 +134,16 @@ def test_no_takeoff_clearance_is_confirmed_onto_an_occupied_runway(
     assert "hold position" in colt("say again, Colt 1", other, at=lined_up)
 
 
+def test_line_up_is_not_repeated_onto_an_occupied_runway(colt, airfield):
+    """Lined up, and then somebody else taxied onto the runway."""
+    colt.pilot.phase = Phase.LINEUP
+    lined_up = unit(airfield, "Colt11", 0.02)
+    ask = "am I cleared for takeoff, Colt 1"
+    assert "line up and wait" in colt(ask, at=lined_up)
+    reply = colt(ask, [unit(airfield, "Ford21", 0.5)], at=lined_up)
+    assert "hold position" in reply and "line up" not in reply
+
+
 # ---- one misheard word does not turn a departure into an arrival ----
 
 @pytest.mark.parametrize("phase", [Phase.HOLDING, Phase.LINEUP, Phase.TAKEOFF])

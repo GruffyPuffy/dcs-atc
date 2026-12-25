@@ -102,6 +102,14 @@ same flight. A failure names the time and the broken rule:
   than 8 seconds late and no older clearance follows it;
 - a flight by the MA SOP hears no correction at all.
 
+Speech recognition mishears correct calls. `misheard.py` lists how: words,
+runways, headings and many forms of "bullseye 040 for 40". The tests in
+`test_misheard.py` try every one of them, the `bad_radio` scenario has one in
+every call of the SOP flight and must get the same answers, and the random bad
+radios use them too. Found a new one in a debrief? Add it to `misheard.py`; if a
+test then fails, teach it to `hearing.py`. The bot may only ever understand
+more: never make it stricter to pass a test.
+
 The rules judge by words and positions, never by what the bot believes. `pytest`
 flies all scenarios and 40 random mixes too.
 
@@ -155,7 +163,7 @@ working tree without committing, bind-mount it and skip the git update:
   `questions.py` (questions any agency answers without changing the flight),
   `smalltalk.py` (thanks, goodbyes, noise and unfinished calls),
   `terrain.py` + `terrain_caucasus.json` (ground heights for altitudes),
-  `callsigns.py` + `phonetics.py` (STT tolerance), `airspace.py` + `ctr.py`
+  `callsigns.py` + `phonetics.py` (STT tolerance), `hearing.py` (misheard words), `airspace.py` + `ctr.py`
   (geometry), `atis.py`, `phraseology.json`, `map_server.py` + `web/` (map),
   `simulator.py` (test flights without DCS) on `flying.py` (moving aircraft and
   a simulated clock), `flights.py` (what the pilots fly and say) and

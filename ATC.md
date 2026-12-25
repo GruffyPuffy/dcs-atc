@@ -825,7 +825,14 @@ the controller says so once, not on top of another call:
 another value, or claims a clearance nobody gave, is corrected: "negative, hold
 short runway 25". Something left out or garbled is never treated as wrong.
 
-**Misheard words.** One word such as "inbound", "entry" or "base" does not turn a
+**Misheard words.** The bot listens generously: it hears what the pilot most
+likely said. `hearing.py` repairs a word when the words around it leave no doubt
+("run way in fight", "string ray on three", "ready to coffee clearance").
+Figures of a position that ran together are settled by radar: "bullseye 04440"
+is 040 for 40 when that is where the aircraft is. If no reading fits, nothing is
+guessed.
+
+One word such as "inbound", "entry" or "base" does not turn a
 departing aircraft into an arrival. A first call to Control from more than 20 NM
 out, flying towards the field, is an arrival also without the word "inbound".
 

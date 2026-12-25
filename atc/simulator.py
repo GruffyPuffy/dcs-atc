@@ -620,6 +620,13 @@ def sop(sim):
     return [(colt, flights.whole_flight(colt))]
 
 
+def bad_radio(sim):
+    """The MA SOP flight, with something misheard in every single call."""
+    colt = _parked(sim, "Colt 1-1")
+    flights.every_call_misheard(colt)
+    return [(colt, flights.whole_flight(colt))]
+
+
 def sop_north(sim):
     """The MA SOP flight, out and home over the north."""
     return _over(sim, "North", 0)
@@ -941,7 +948,8 @@ SCENARIOS = {scenario.__name__: scenario for scenario in
               too_low_over_mountains, silent_arrival, lands_after_go_around,
               stingray_tasking, forgetful, slow_to_answer,
               rush_hour, two_ship, touch_and_go, mayday, wind_shift, radar_lost,
-              quits_on_final, dogfight, strike, wrong_radio, random_traffic,
+              quits_on_final, dogfight, strike, wrong_radio, bad_radio,
+              random_traffic,
               random_mumbled, random_combat)}
 SCENARIOS |= {path.stem: recorded.scenario(path)
               for path in sorted(recorded.FLIGHTS.glob("*.json"))}

@@ -30,6 +30,7 @@ from pathlib import Path
 import coach
 import combat
 import deviations
+import hearing
 import questions
 import smalltalk
 import tactical
@@ -280,7 +281,7 @@ _READBACK_NUMBER_ALIASES = {
 # Used only to look for the value the clearance expects.
 _COMPASS_SOUNDS = {
     "north": "nor|norse|norf|forth", "south": "sow|mouth|sout|souf",
-    "east": "beast|yeast|least|eased|feast", "west": "rest|vest|wes|best",
+    "east": "beast|yeast|least|eased|feast|is|ist|est|eat", "west": "rest|vest|wes|best|wet|weft|est|wist",
 }
 # Stingray-only STT renderings of the radio abbreviation RTB (including the
 # observed R2D-style transcripts). These are intentionally not global aliases.
@@ -399,6 +400,12 @@ _SPOKEN_ALTITUDE_REPORT_RE = re.compile(
     re.IGNORECASE)
 
 
+# "Passing 1400 feet", a departure's first call to Control.
+_PASSING_ALTITUDE_RE = re.compile(
+    r"\b(?:passing|through|leaving)\s+(?:altitude\s+)?[\d,]+\s*(?:feet|ft)\b",
+    re.IGNORECASE)
+
+
 def _fold_spoken_hundreds(text: str) -> str:
     """ "one thousand five hundred" and "fifteen hundred" -> "1500".
 
@@ -408,7 +415,7 @@ def _fold_spoken_hundreds(text: str) -> str:
     small = rf"(?:{'|'.join([*_TEENS, *_ONES])}|\d{{1,2}})"
 
     def fold(match: re.Match) -> str:
-        if re.search(rf"\b{_FIGURE_WORD}\s+$", text[:match.start()],
+        if re.search(rf"\b(?:{_FIGURE_WORD})\s+$", text[:match.start()],
                      re.IGNORECASE):
             return match.group(0)
         thousands, hundreds = (
@@ -427,6 +434,8 @@ def _normalize_radio_stt(text: str) -> str:
     uses of "angel" and words ending in "er" must remain untouched.
     """
     figure = rf"(?:\d+|{_FIGURE_WORD})"
+    text = re.sub(r"\bthousand\s*,\s*(?=\w+\s+hundred\b)", "thousand ", text,
+                  flags=re.IGNORECASE)
     text = _fold_spoken_hundreds(text)
     # "Button seven" is common military usage for the preset channel.
     text = re.sub(rf"\b(?:button|preset)(?=\s+{figure}\b)", "channel", text,
@@ -1058,6 +1067,52 @@ def parse_marking_call(text: str) -> tuple[str, float, float] | None:
     if point in _BULLSEYE_WORDS:
         point = "bullseye"
     return point, float(match.group(2)), float(match.group(3))
+
+
+# A position as speech recognition may write it: the reference, then anything
+# that is only figures and the small words between them.
+_HEARD_POSITION_RE = re.compile(
+    r"\b(?P<point>marking[\s,]+(?:both\s+sides|(?!(?:" + _FIGURE_WORD
+    + r")\b)[a-z']+)|bull'?s?eye|bulls?|booth)\b[\s,.:]*(?:at\s+)?"
+    r"(?P<figures>(?:(?:" + _FIGURE_WORD + r"|niner|oh|for|to|and|range|at|f"
+    r"|\d+(?:er)?)\b[\s,.-]*)+)(?<![\s,.-])", re.IGNORECASE)
+# Somebody else's position, or a place to go to.
+_NOT_OWN_POSITION_RE = re.compile(
+    r"\b(?:bog(?:e?y|ie)s?|bandits?|hostiles?|contacts?|groups?|targets?|"
+    r"declare|proceed\w*)\b", re.IGNORECASE)
+
+
+def _position_readings(figures: str) -> list[tuple[int, int]]:
+    """Every (bearing, range) the figures of a misheard position can mean."""
+    digits, split = "", None
+    tens = False
+    for word in re.findall(r"[a-z]+|\d+", figures.lower()):
+        if word in ("for", "f", "range", "to", "at"):
+            split = split if split is not None or not digits else len(digits)
+        elif word.isdigit():
+            digits += word
+        elif tens and word in _ONES and word != "zero":
+            digits = digits[:-1] + _ONES[word]
+        elif word in ("niner", "oh"):
+            digits += "9" if word == "niner" else "0"
+        elif word in _NUMBER_WORDS:
+            digits += _NUMBER_WORDS[word]
+        tens = word in _TENS
+    groups = re.findall(r"\d+", figures)
+    if (split is None and len(groups) == 2 and len(groups[0]) == 3
+            and "".join(groups) == digits):
+        split = 3
+    readings = []
+    for cut in ([split] if split else range(min(3, len(digits) - 1), 0, -1)):
+        said, rest = digits[:cut], digits[cut:]
+        # "For" is heard as "four", in front of the range.
+        ranges = [rest] + ([rest[1:]] if rest.startswith("4") else [])
+        # A bearing has three digits, so in "04" one is lost: 004 or 040.
+        bearings = [said] + ([said + "0"] if len(said) == 2
+                             and said.startswith("0") else [])
+        readings += [(int(b), int(r)) for b in bearings for r in ranges
+                     if len(b) <= 3 and int(b) <= 360 and 1 <= len(r) <= 3]
+    return readings
 
 
 def parse_angels(text: str) -> float | None:
@@ -2457,6 +2512,7 @@ class AtcBrain:
             "see era": "sierra",
             "sea era": "sierra",
             "siera": "sierra",
+            "cr echo": "sierra echo",
             "cra go": "sierra echo",  # observed for "Sierra Echo"
             "number": "november",
             "no member": "november",
@@ -2515,7 +2571,9 @@ class AtcBrain:
         spoken = self._number_candidates(low, spoken=True)
         # "Down to five thousand" may be 5000 as well as 25000: also accept
         # the words exactly as they were transcribed.
-        spoken |= {n for n in self._number_candidates(low) if len(n) > 3}
+        # The same for "turn left to 260", which is not 2260.
+        spoken |= {n for n in self._number_candidates(low.replace("-", " "))
+                   if len(n) > 2}
         taxi_runway = re.search(
             r"\bhold short runway\s+(\d+)\b", clearance, re.IGNORECASE)
         missing_num = [
@@ -2831,10 +2889,13 @@ class AtcBrain:
             # Use the readback decoder here too: it contextually treats STT's
             # "to" as the spoken digit "two" before another number word (for
             # example, "turn left to niner niner" -> heading 299).
+            # In "turn left to 260" it is only a "to".
             expected_heading = (pilot.arrival_join_heading.lstrip("0") or "0")
+            said = self.callsigns.strip(low)
             if not self._number_matches(
-                    expected_heading, self._number_candidates(
-                        self.callsigns.strip(low), spoken=True)):
+                    expected_heading,
+                    self._number_candidates(said, spoken=True)
+                    | self._number_candidates(said.replace("-", " "))):
                 item = f"heading {pilot.arrival_join_heading}"
         said_turn = re.search(r"\b(?:turn\s+)?(left|right)\b", low)
         if (item is None and said_turn
@@ -3120,6 +3181,7 @@ class AtcBrain:
         """
         self._radio_policy = RADIO_NORMAL_POLICY
         self._unparsed_say_again = False
+        text = hearing.expected(text, controller.value, self.callsigns)
         # Noise, thanks and goodbyes leave everything as it was, including a
         # readback that is still owed and its reminder.
         small_talk = self._small_talk_kind(text, controller)
@@ -3262,6 +3324,8 @@ class AtcBrain:
         low = _normalize_gate_transcription(low)
         if low != given and "bull" in low and "bull" not in given:
             low = self._measured_from_home(low, track)
+        if controller in (Controller.STINGRAY, Controller.CONTROL):
+            low = self._position_by_radar(low, track)
         # "Taxi Sierra Echo, holding short 25", said on the ramp, is the
         # readback of the clearance and not a report from the holding point.
         if (controller == Controller.GROUND and pilot.phase == Phase.TAXI
@@ -3448,6 +3512,37 @@ class AtcBrain:
                 abs(miles - call[2]) <= BULLSEYE_TOLERANCE_NM:
             return re.sub(r"\bmarking bulls\b",
                           f"marking {self.airfield.name.lower()}", low)
+        return low
+
+    def _position_by_radar(self, low: str,
+                           track: AircraftTrack | None) -> str:
+        """Clear up a position whose figures speech recognition ran together.
+
+        "Bullseye 040 for 40" is heard as "bullseye 04440". Radar decides: one
+        of the possible readings must be where the aircraft is. If none is, the
+        text is left as it was, so a wrong position is never made right.
+        """
+        heard = _HEARD_POSITION_RE.search(low)
+        if (heard is None or track is None
+                or _NOT_OWN_POSITION_RE.search(low)):
+            return low
+        name = "bullseye"
+        if self.airfield is not None and re.search(
+                rf"\b(?:{self.airfield.name}|kutasi)\b", heard.group("point"),
+                re.IGNORECASE):
+            name = self.airfield.name.lower()
+        point = self._resolve_point(name)
+        if point is None:
+            return low
+        bearing, miles = bearing_distance(*point[1], track.lat, track.lon)
+        bearing = self._cockpit_bearing(bearing)
+        for said, distance in _position_readings(heard.group("figures")):
+            if (abs((said - bearing + 180) % 360 - 180)
+                    <= BULLSEYE_TOLERANCE_DEG
+                    and abs(distance - miles) <= BULLSEYE_TOLERANCE_NM):
+                label = "bulls" if name == "bullseye" else f"marking {name}"
+                return (f"{low[:heard.start()]}{label} {said:03d} for "
+                        f"{distance}{low[heard.end():]}")
         return low
 
     def _arrive_on(self, pilot: PilotState, controller: Controller,
@@ -3652,11 +3747,13 @@ class AtcBrain:
                     return f"affirm, runway {self.runway}, cleared to land"
                 return "negative, continue approach"
             return "negative"
-        if pilot.phase == Phase.TAKEOFF and (
+        if pilot.phase in (Phase.LINEUP, Phase.TAKEOFF) and (
                 track is None or self._on_the_ground(track)):
             if self._runway_busy(traffic, exclude=speaker,
                                  departing=pilot.callsign):
                 return f"negative, hold position, runway {self.runway} is occupied"
+        if pilot.phase == Phase.TAKEOFF and (
+                track is None or self._on_the_ground(track)):
             return f"affirm, cleared for takeoff runway {self.runway}"
         if pilot.phase == Phase.LINEUP:
             return f"negative, line up and wait runway {self.runway}"
@@ -6013,6 +6110,8 @@ class AtcBrain:
                       r"angels|on the way|at \d+|checking in|with you|"
                       r"ready to climb)\b", low)
                 or _SPOKEN_ALTITUDE_REPORT_RE.search(low)
+                or (pilot.phase == Phase.AIRBORNE
+                    and _PASSING_ALTITUDE_RE.search(low))
                 or (pilot.phase == Phase.AIRBORNE
                     and (_spoken_position_report(low)
                          or departure_exit_report))):

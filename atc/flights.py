@@ -11,6 +11,7 @@ import math
 import random
 import re
 
+import misheard
 from airspace import bearing_distance
 from brain import Controller, Phase
 from monitor import TICK_S
@@ -853,34 +854,38 @@ def quits(p, flight, when):
             return
 
 
-# What speech recognition makes of words on a bad day.
-_MISHEARD = {"tower": "power", "colt": "cold", "ford": "for", "uzi": "easy",
-             "dodge": "dodged", "runway": "run away", "cleared": "clear",
-             "ground": "round", "ready": "red", "land": "lend", "two": "to",
-             "exit": "exist", "entry": "and three", "climbing": "climbin",
-             "descending": "ascending", "departure": "the parter"}
-
-
 def mumbled(p, how_much=0.08):
-    """Makes the radio of a pilot bad: words are lost or misheard. Told to say
-    again, or not answered, the pilot repeats it, clearly the third time."""
+    """Makes the radio of a pilot bad: words are lost or misheard, and the
+    figures of a position run together. Told to say again, or not answered,
+    the pilot repeats it, clearly the third time."""
     clear = p.say
 
     def garble(word):
         if random.random() > how_much:
             return word
-        return random.choice(("", _MISHEARD.get(word.lower().strip(","), "")))
+        return random.choice(("", misheard.one_word(word)))
 
     def say(text, controller):
         # The pilot who reads something back does not expect an answer.
         asks = re.match(r"(?:Kutaisi )?(?:Ground|Tower|Control|Stingray),", text)
         for attempt in range(3):
-            said = text if attempt == 2 else " ".join(
-                filter(None, map(garble, text.split())))
+            said = text if attempt == 2 else " ".join(filter(
+                None, map(garble, misheard.any_position(text).split())))
             reply = clear(said or "uh", controller)
             if "say again" not in reply and (reply or not asks):
                 break
         return reply
+    p.say = say
+
+
+def every_call_misheard(p):
+    """The pilot says all of it right; one thing in every call is misheard."""
+    clear = p.say
+
+    def say(text, controller):
+        heard = misheard.any_position(text)
+        ways = [said for _, _, said in misheard.variants(heard)]
+        return clear(random.choice(ways) if ways else heard, controller)
     p.say = say
 
 

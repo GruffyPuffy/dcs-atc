@@ -66,6 +66,8 @@ from `atc/`. Follow `AGENTS.md`: no git commands unless Stefan asks.
    - After a fix, remove `known_issue`.
 9. **Protect the main flow.** If a fix accepts a new wording of a normal SOP
    call, also add it to that call's `also` list in `tests/test_main_flow.py`.
+   For a correct call that speech recognition misheard, add the word or style to
+   `misheard.py`; it is then tested everywhere.
    For wording that is not an SOP call, use `tests/test_real_wordings.py`.
    Never change the SOP calls or replies there as a side effect of a fix. Test
    that a wrong value in the new wording is still caught.
