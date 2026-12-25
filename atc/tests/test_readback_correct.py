@@ -7,6 +7,7 @@ answer, so the crew read it all back once more, and again got none.
 import pytest
 
 import brain as brain_module
+from brain import Phase
 from test_main_flow import C, FLIGHT, G, T, fly_to
 
 
@@ -57,3 +58,36 @@ def test_other_calls_and_a_late_repeat_are_not_a_second_readback(
     now = brain_module.time.monotonic()
     monkeypatch.setattr(brain_module.time, "monotonic", lambda: now + 90)
     assert not sc.say(call, T)
+
+
+def test_the_same_clearance_given_again_is_read_back_anew(airfield):
+    """After a go-around the words are the same, but it is a new clearance."""
+    call = _say("Cleared to land")
+    sc = fly_to(airfield, call)
+    clearance = sc.brain._pilot("Colt 1-1").last_reply
+    assert sc.say(call, T) == ""
+    sc.say("Tower, Colt 1, going around", T)
+    pilot = sc.brain._pilot("Colt 1-1")
+    pilot.cleared_landing, pilot.phase = True, Phase.LANDING
+    sc.brain.remember_transmission("Colt 1-1", clearance)
+    assert sc.say(call, T) == ""
+    assert sc.say(call, T) == "Colt 1-1, Tower, readback correct."
+
+
+def test_a_clearance_repeated_by_radar_is_read_back_anew(airfield):
+    sc = fly_to(airfield, TAXI)
+    clearance = sc.brain._pilot("Colt 1-1").last_reply
+    assert sc.say(TAXI, G) == ""
+    sc.brain.remember_transmission("Colt 1-1", clearance)
+    assert sc.say(TAXI, G) == ""
+
+
+def test_a_reset_forgets_the_readback(airfield):
+    sc = fly_to(airfield, TAXI)
+    assert sc.say(TAXI, G) == ""
+    sc.say("Trainer, Colt 1, reset", G)
+    for step in FLIGHT:
+        if step.say == TAXI:
+            break
+        sc.say(step.say, G)
+    assert sc.say(TAXI, G) == ""
