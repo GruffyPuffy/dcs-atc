@@ -103,6 +103,10 @@ class Pilot(Scenario):
                          speaker=player, traffic=sky.traffic)
         self.sky, self.unit_name, self.online = sky, unit_name, True
         self.wing = None  # the wingman, for the lead of a flight
+        self.wings = []  # all of them, in a flight of `simulator._formation`
+        self.breaks = 0  # overhead breaks flown
+        self.queued = True  # a wingman: at the runway behind the lead
+        self.from_side = 0  # which side of the runway to wait; 0: the usual
         self.landing_read_back = False
         self.cleared, self.when_clear = 0.0, False
         self.closest = 99999.0  # least height above the ground, while obeying

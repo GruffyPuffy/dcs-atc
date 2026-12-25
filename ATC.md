@@ -846,8 +846,31 @@ One word such as "inbound", "entry" or "base" does not turn a
 departing aircraft into an arrival. A first call to Control from more than 20 NM
 out, flying towards the field, is an arrival also without the word "inbound".
 
-**Formations.** The lead's calls count for the flight: a wingman is not warned
-for the runway or the control zone while the lead is cleared for it.
+**Formations.** A flight is one unit, and the lead talks for it. Radar tells who
+is flying with the lead (`formation.py`); a wingman who is parked, or 40 miles
+off, is not covered.
+
+| | The flight can | ATC |
+| --- | --- | --- |
+| Takeoff | roll together, or line up together and roll one by one | The clearance of the lead is for everybody at the runway, for 5 minutes |
+| On the way | join up, also faster than 300 knots | No speed, altitude or zone warnings for a wingman beside the lead |
+| Overhead break | land in formation, or break with any gap | The break and landing clearances ("3-ship Colt 1-1 ...") are for all |
+| After landing | roll out behind each other | Only the lead is told to vacate and contact Ground |
+
+Nobody goes around because of their own wingman or lead: the flight keeps its
+own separation. Somebody else on the runway still sends them around. Wingmen
+within half a mile go around with the lead, on one call; those further behind are
+then on their own, with their own clearances.
+
+In a four-ship only two line up (MA Takeoff Procedures); #3 and #4 queue on the
+taxiway and roll about 10 seconds apart. The runway stays theirs until the last
+one has rolled, for 2 minutes at most: another flight hears "hold short runway
+25, number 2 for departure", and an arrival "continue approach, traffic
+departing".
+
+A wingman who asks something gets an answer. A silent wingman without a known
+callsign (a dynamic slot) is taken for one when the lead said "two-ship" or more
+and they line up with the lead, or fly beside them for 10 seconds.
 
 The altitude-bust check uses a **horizontal-only** containment test
 (`ControlZone.contains_horizontal`) so an aircraft inside the CTR footprint but

@@ -801,6 +801,68 @@ def two_ship(sim):
             (ford, flights.arrival(ford))]
 
 
+def _formation(sim, name, ships, rolls, gap, talks=False, flight=None,
+               start=None):
+    """A flight of `ships`: see `flights.in_formation` for the gaps, in ticks
+    of two seconds. `start(callsign)` puts each of them somewhere."""
+    start = start or (lambda callsign: _parked(sim, callsign))
+    lead, *wings = [start(f"{name}-{i + 1}") for i in range(ships)]
+    lead.wing, lead.wings = wings[0], wings
+    return [(lead, (flight or flights.lead_flight)(lead))] + [
+        (wing, flights.in_formation(wing, lead, place, rolls, gap, talks))
+        for place, wing in enumerate(wings, 1)]
+
+
+def formation(sim):
+    """Two take off, fly and land in close formation, all at the same time."""
+    return _formation(sim, "Colt 1", 2, rolls=0, gap=0)
+
+
+def three_ship(sim):
+    """Three line up together, take off 10 seconds apart, and break 5 seconds
+    apart; another flight wants to leave when they land."""
+    ford = _parked(sim, "Ford 2-1")
+    traffic = _formation(sim, "Colt 1", 3, rolls=5, gap=3)
+    lead = traffic[0][0]
+    return [*traffic, (ford, flights.departure_when(
+        ford, lambda: lead.breaks > 0))]
+
+
+def _ripple(sim, name, ships, ramp, sleeps=0):
+    lead, *wings = [_parked(sim, f"{name}-{i + 1}", ramp)
+                    for i in range(ships)]
+    if ramp == "Ramp North":
+        for pilot in (lead, *wings):
+            pilot.from_side = -flights.south(pilot)
+    for wing in wings:
+        wing.queued = False
+    if wings:
+        lead.wing, lead.wings = wings[0], wings
+    return [(lead, flights.leaves_with(lead, ramp, lambda: all(
+        wing.queued for wing in wings)))] + [
+        (wing, flights.ripple_takeoff(wing, lead, place,
+                                      sleeps=place + 1 == sleeps))
+        for place, wing in enumerate(wings, 1)]
+
+
+def both_sides(sim):
+    """Four from the north and two from the south at the same time. Two line up
+    and the others wait on the taxiway, so nobody may go in between."""
+    return (_ripple(sim, "Colt 1", 4, "Ramp North")
+            + _ripple(sim, "Ford 2", 2, "Ramp South"))
+
+
+def three_ship_talks(sim):
+    """Three break 10 seconds apart and each reports the break and final;
+    another flight comes home behind them."""
+    colts = _formation(sim, "Colt 1", 3, 5, 5, talks=True,
+                       flight=flights.arrival,
+                       start=lambda name: _inbound(sim, name, _side(sim), 32))
+    ford = _inbound(sim, "Ford 2-1", _side(sim), 40)
+    colts[0][0].reports_turns = True
+    return [*colts, (ford, flights.arrival(ford))]
+
+
 def touch_and_go(sim):
     """A touch-and-go and then a full stop, with another one behind."""
     colt = _inbound(sim, "Colt 1-1", _side(sim), 30)
@@ -907,6 +969,30 @@ def random_mumbled(sim):
     return traffic
 
 
+def random_formations(sim):
+    """Random traffic with one or two flights of two to four ships, with any
+    gap between their takeoffs and breaks."""
+    pick = random.choice
+    traffic = []
+    for name in random.sample(("Hawg 8", "Viper 9"), random.randint(1, 2)):
+        ships, rolls = random.randint(2, 4), random.randint(0, 6)
+        gap, talks = pick((0, 2, 3, 4, 5, 8)), random.random() < 0.3
+        if random.random() < 0.5:
+            bearing, miles = random.uniform(60, 120), random.uniform(30, 45)
+            flight = _formation(
+                sim, name, ships, rolls, gap, talks, flights.arrival,
+                lambda callsign: _inbound(sim, callsign, bearing, miles))
+        else:
+            wait = random.uniform(0, 300)
+            flight = _formation(
+                sim, name, ships, rolls, gap, talks,
+                lambda lead: flights.later(lead, wait,
+                                           flights.lead_flight(lead)))
+        flight[0][0].reports_turns = talks
+        traffic += flight
+    return traffic + random_traffic(sim)
+
+
 def random_traffic(sim):
     """Three to six flights of any kind at any time, some of them careless."""
     pick, chance = random.choice, random.random
@@ -948,10 +1034,10 @@ SCENARIOS = {scenario.__name__: scenario for scenario in
               no_takeoff_clearance, wrong_entry, too_high, too_fast,
               too_low_over_mountains, silent_arrival, lands_after_go_around,
               stingray_tasking, forgetful, slow_to_answer,
-              rush_hour, two_ship, touch_and_go, mayday, wind_shift, radar_lost,
+              rush_hour, two_ship, formation, three_ship, three_ship_talks, both_sides, touch_and_go, mayday, wind_shift, radar_lost,
               quits_on_final, dogfight, strike, wrong_radio, bad_radio,
               random_traffic,
-              random_mumbled, random_combat)}
+              random_mumbled, random_combat, random_formations)}
 SCENARIOS |= {path.stem: recorded.scenario(path)
               for path in sorted(recorded.FLIGHTS.glob("*.json"))}
 

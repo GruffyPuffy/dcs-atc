@@ -50,6 +50,9 @@ _NOT_CLEAN = re.compile(
     r"|warning|without clearance|did not|state your|further readback", re.I)
 SHORT_FINAL_NM = 1.5
 URGENT_LATE_S = 8.0  # the longest a warning may wait for a free channel
+# Three or four of a split flight can be sent around in the same moment, each
+# with a call of their own. It is still before the runway, a mile out.
+URGENT_LATE_FORMATIONS_S = 14.0
 SAFE_FT = 300  # the least height above the ground on a cleared altitude
 
 
@@ -121,6 +124,12 @@ class Rules:
             self.warned[who] = now
         if "go around" in text:
             self.sent_around[who] = now
+            if "-ship " in text:  # and those on the wing go with the lead
+                for p in self.sim.pilots:
+                    if (self.sim.brain._same_flight(p.callsign, who)
+                            and bearing_distance(p.lat, p.lon, pilot.lat,
+                                                 pilot.lon)[1] < 0.5):
+                        self.sent_around[p.callsign] = now
         clearance = _CLEARANCE.search(text)
         if clearance:
             self._runway_is_theirs(pilot, clearance[0])
@@ -181,11 +190,14 @@ class Rules:
         """With everyone taking turns on the radio: is a warning in time, and
         does no older clearance follow it?"""
         atc = [call for call in on_the_air(self.calls) if not call.pilot]
+        latest = (URGENT_LATE_FORMATIONS_S
+                  if getattr(self.sim, "scenario", "") == "random_formations"
+                  else URGENT_LATE_S)
         for urgent in (call for call in atc if call.emergency):
             minutes, seconds = divmod(
                 int(urgent.at - self.sim._started), 60)
             when = f"{minutes:02}:{seconds:02}"
-            if urgent.late > URGENT_LATE_S:
+            if urgent.late > latest:
                 self.broken.append(f"{when} {urgent.late:.0f} s late on the "
                                    f"air: {urgent.text!r}")
             self.broken += [
@@ -254,10 +266,13 @@ def jobs_for(names, runways=RUNWAYS):
 
 
 def random_jobs(seeds, runway=None):
-    """Random traffic; every third with bad radios, every third in a fight."""
+    """Random traffic; every third with bad radios, every third in a fight.
+    And for every fourth seed one more flight, with formations in it."""
     kinds = ("random_mumbled", "random_traffic", "random_combat")
     return [(kinds[seed % 3],
-             runway or RUNWAYS[seed % 2], seed) for seed in seeds]
+             runway or RUNWAYS[seed % 2], seed) for seed in seeds] + [
+        ("random_formations", runway or RUNWAYS[seed // 4 % 2], seed)
+        for seed in seeds if seed % 4 == 0]
 
 
 def main(argv=None) -> int:

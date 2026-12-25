@@ -30,6 +30,7 @@ from pathlib import Path
 import coach
 import combat
 import deviations
+import formation
 import hearing
 import questions
 import smalltalk
@@ -234,6 +235,8 @@ RADAR_CLEAR_NM = 3.0
 # How close an arrival may come before it is sent around: to a runway with
 # someone on it, and to one that was promised to someone else.
 GO_AROUND_NM = 1.0
+# So long the takeoff clearance of the lead is good for the wingmen behind.
+TAKEOFF_COVERED_S = 300.0
 GO_AROUND_WAITING_NM = 0.5
 # A line-up clearance that is not used for this long no longer stops others.
 # A jet just taking off that wants to land again says one of these.
@@ -1455,6 +1458,14 @@ class PilotState:
     rtb_control_handoff_announced: bool = False
     rtb_control_handoff_not_before: float = 0.0
     tower_handoff_announced: bool = False
+    # A wingman flying on the clearances of their lead: the lead gets the calls
+    # and answers them.
+    led: bool = False
+    # The flight split up in a go-around: this one gets their own calls and
+    # clearances, and theirs are for nobody else.
+    alone: bool = False
+    # Off the ground on the takeoff clearance of the lead, until airborne.
+    takeoff_covered_at: float = -1e9
     formation: int = 0  # flight size (2+ = multi-ship), learned from calls
     # Internal DCS mission-log destination for radio echo; toggled by the
     # existing per-pilot echo on/off command.
@@ -1596,6 +1607,7 @@ class AtcBrain:
         # enemy aircraft they have been warned about.
         self._fighting: dict[str, float] = {}
         self._told_threat: dict[str, set[str]] = {}
+        self._formations = formation.Formations()
         self._mission_time: tuple[float, float] | None = None
         self.wind = "calm"  # spoken phrase, updated from live weather
         self.wind_dir = 0.0  # meteorological FROM, degrees
@@ -2076,7 +2088,7 @@ class AtcBrain:
     def _formation_prefix(self, pilot: PilotState) -> str:
         """A callsign prefix naming the flight size, or '' for a single ship."""
         n = pilot.formation
-        return f"{n}-ship " if n >= 2 else ""
+        return f"{n}-ship " if n >= 2 and not pilot.alone else ""
 
     def _flight_members(self, callsign: str) -> list[str]:
         """Every known pilot whose callsign belongs to the same flight.
@@ -2087,22 +2099,159 @@ class AtcBrain:
         Only *known* pilots count (someone who has actually transmitted), so a
         quiet wingman is not cleared by proxy before they ever call.
         """
-        if not flight_name(callsign):
+        lead_of = self._formations.lead_of
+        if not flight_name(lead_of.get(callsign, callsign)):
             return [callsign]
         return [cs for cs in self.pilots
                 if cs != callsign and self._same_flight(cs, callsign)]
 
-    @staticmethod
-    def _same_flight(one: str, other: str) -> bool:
+    def _same_flight(self, one: str, other: str) -> bool:
         """True for "Adder 1-1" and "Adder 1-2", not for "Adder 2-1".
 
         A callsign without an element number ("Adder 2") does not say which
-        flight it is in, so there the name decides.
+        flight it is in, so there the name decides. A silent wingman without a
+        known callsign belongs to the lead they fly with (formation.py).
         """
+        lead_of = self._formations.lead_of
+        one, other = lead_of.get(one, one), lead_of.get(other, other)
         if flight_name(one) != flight_name(other) or not flight_name(one):
             return False
         numbers = [re.search(r"(\d+)-\d+$", cs) for cs in (one, other)]
         return None in numbers or numbers[0][1] == numbers[1][1]
+
+    # ---------- flying as one flight (formation.py) ----------
+
+    def note_formations(self, players: list) -> None:
+        """Radar update: who flies with whom. Before the other checks."""
+        if self.airfield is None:
+            return
+        seen = []
+        for unit in players:
+            name = self._unit_callsign(unit) or unit.player
+            named = bool(flight_name(name)) and name != unit.player
+            seen.append(formation.Seen(
+                name, unit, named,
+                unit.alt_ft - self.airfield.elevation_ft > 50
+                and getattr(unit, "speed_kt", 0.0) > formation.FLYING_KT))
+        self._formations.update(
+            seen, {name: pilot.formation for name, pilot in self.pilots.items()},
+            {name for name, pilot in self.pilots.items()
+             if pilot.phase in (Phase.LINEUP, Phase.TAKEOFF)},
+            self._same_flight)
+        for one in seen:
+            pilot = self.pilots.get(one.name)
+            if (pilot and one.flying and pilot.takeoff_covered_at > 0
+                    and pilot.phase in (Phase.CLEARANCE, Phase.TAXI,
+                                        Phase.HOLDING)):
+                pilot.takeoff_covered_at = -1e9
+                self._clear_arrival_state(pilot)
+                pilot.phase = Phase.IDLE  # with the lead, nothing of their own
+
+    def _unit_callsign(self, unit) -> str:
+        """The callsign of a live unit, as well as we know it, or ""."""
+        player = getattr(unit, "player", "")
+        known = self.callsign_for_speaker(player) if player else ""
+        if known and known != player:
+            return known
+        return slot_callsign(unit.callsign) or (
+            player if player in self._formations.lead_of else "")
+
+    def _flies_as_wingman(self, callsign: str) -> str:
+        """The lead that this wingman is flying with now, or ""."""
+        lead = self._formations.lead_of.get(callsign, "")
+        if lead:
+            return lead if self._formations.together(callsign, lead) else ""
+        mine = formation.element(callsign)
+        return min((name for name in self._flight_members(callsign)
+                    if 0 < formation.element(name) < mine
+                    and self._formations.together(callsign, name)),
+                   key=formation.element, default="")
+
+    def on_the_radio_for(self, callsign: str) -> PilotState | None:
+        """The pilot who talks for this one, for the map: a wingman near the
+        lead is on the frequency of the lead, also when they say nothing."""
+        pilot = self.pilots.get(callsign)
+        if pilot and pilot.alone:
+            return pilot
+        alias = self._formations.lead_of.get(callsign, "")
+        mine = formation.element(callsign)
+        leads = [alias] if alias else sorted(
+            (name for name in (self._flight_members(callsign) if mine else ())
+             if 0 < formation.element(name) < mine), key=formation.element)
+        return next((self.pilots[name] for name in leads
+                     if name in self.pilots
+                     and self.pilots[name].checked_in_at
+                     and self._formations.near(callsign, name)), pilot)
+
+    def _cover_takeoff(self, callsign: str) -> None:
+        """The wingmen at the runway may go, together with the lead or a bit
+        later. One who is still at the ramp needs a clearance."""
+        for name in self._flight_members(callsign):
+            unit = self._formations.on_the_ground(name)
+            wing = self.pilots.get(name)
+            if unit is None or wing is None or self.airfield is None:
+                continue
+            # MA: two line up, #3 and #4 queue on the taxiway behind them.
+            lead = self._formations.on_the_ground(callsign)
+            queued = lead is not None and bearing_distance(
+                lead.lat, lead.lon, unit.lat, unit.lon
+                )[1] < formation.QUEUE_NM
+            if (queued or self.airfield.runway_occupied([unit])
+                    or self.airfield.is_holding_short(unit.lat, unit.lon)):
+                wing.takeoff_covered_at = time.monotonic()
+
+    @staticmethod
+    def takeoff_covered(pilot: PilotState) -> bool:
+        """May this wingman take off on the clearance of the lead?"""
+        return time.monotonic() - pilot.takeoff_covered_at < TAKEOFF_COVERED_S
+
+    def _cover_arrival(self, callsign: str, landing: bool) -> None:
+        """Master Arms: the break and landing clearances are for the flight.
+
+        For every member in the arrival flow, and every one flying with the
+        lead who never spoke to Tower. Not for a wingman who is parked or on a
+        trip of their own.
+        """
+        pilot = self._pilot(callsign)
+        if not landing:
+            pilot.alone = False  # a new approach, as a flight
+        if pilot.alone:
+            return
+        for name in self._flight_members(callsign):
+            wing = self.pilots.get(name)
+            if wing is None or name == callsign:
+                continue
+            together = self._formations.together(name, callsign)
+            if wing.phase not in (Phase.INBOUND, Phase.LANDING):
+                if not together:
+                    continue
+                self._clear_arrival_state(wing)
+                wing.phase = Phase.LANDING
+            if landing and wing.alone:
+                continue
+            wing.alone = False
+            if self._flies_as_wingman(name):
+                wing.led = True
+                # Nobody checks in for them; they are where the lead is.
+                wing.last_controller = Controller.TOWER.value
+            if not wing.break_cleared:
+                wing.radar_pattern_seen = False
+            wing.break_cleared = wing.break_cleared or not landing or together
+            if landing:
+                wing.cleared_landing = True
+                wing.landing_runway = self.runway
+                wing.awaiting_landing = False
+                wing.landing_clearance_readback_received = False
+                wing.already_cleared_landing_reminder_sent = False
+
+    def _lead_gets_the_call(self, pilot: PilotState) -> bool:
+        """Is the lead of this wingman still waiting for the clearance that
+        will cover them both?"""
+        return pilot.led and any(
+            not lead.led and not lead.cleared_landing
+            and lead.phase in (Phase.INBOUND, Phase.LANDING)
+            for lead in map(self._pilot,
+                            self._flight_members(pilot.callsign)))
 
     def _pilot(self, callsign: str) -> PilotState:
         state = self.pilots.get(callsign)
@@ -3207,7 +3356,7 @@ class AtcBrain:
         return "readback"
 
     def _runway_busy(self, traffic: list | None, exclude: str = "",
-                     departing: str = "") -> bool:
+                     flight: str = "") -> bool:
         """True if the active runway is occupied by other traffic (players + AI).
 
         Used to sequence clearances: don't line up / clear to land onto an
@@ -3221,10 +3370,11 @@ class AtcBrain:
         """
         if not traffic or self.airfield is None:
             return False
-        if departing:
-            # A formation lines up and takes off together.
+        if flight:
+            # A flight lines up, takes off and lands together, and keeps its
+            # own separation: no wingman blocks the lead, or the other way.
             traffic = [unit for unit in traffic if not self._same_flight(
-                slot_callsign(unit.callsign), departing)]
+                self._unit_callsign(unit), flight)]
         if exclude and not any(exclude in (unit.player, unit.callsign)
                                for unit in traffic):
             # A back-seater: the aircraft carries the pilot's name.
@@ -3248,8 +3398,7 @@ class AtcBrain:
         (someone may enter it, or asked before) or "final" (someone is landing).
         A flight shares its clearances, so its own members never count.
         """
-        departing = "" if clearance == "land" else callsign
-        if self._runway_busy(traffic, exclude=speaker, departing=departing):
+        if self._runway_busy(traffic, exclude=speaker, flight=callsign):
             return "occupied", 2
         if not traffic or self.airfield is None:
             return "", 1
@@ -3258,7 +3407,7 @@ class AtcBrain:
         leaving = landing = 0
         for unit in traffic:
             pilot = self._pilot_of(unit)
-            name = pilot.callsign if pilot else slot_callsign(unit.callsign)
+            name = pilot.callsign if pilot else self._unit_callsign(unit)
             if (speaker and speaker in (unit.player, unit.callsign)
                     or name == callsign or self._same_flight(name, callsign)):
                 continue
@@ -3324,8 +3473,12 @@ class AtcBrain:
     def _departs_next(self, unit, pilot: PilotState | None,
                       me: PilotState | None) -> bool:
         """May this aircraft enter the runway, or did it ask before `me`?"""
-        if (pilot is None or unit.alt_ft - self.airfield.elevation_ft > 100
-                or not self.airfield.is_holding_short(unit.lat, unit.lon)):
+        if pilot is None or unit.alt_ft - self.airfield.elevation_ft > 100:
+            return False
+        if (time.monotonic() - pilot.takeoff_covered_at < LINE_UP_VALID_S
+                and pilot.phase not in (Phase.INBOUND, Phase.LANDING)):
+            return True  # the lead has gone, and this one is next to roll
+        if not self.airfield.is_holding_short(unit.lat, unit.lon):
             return False
         if pilot.phase == Phase.LINEUP:
             # Someone who fell asleep at the holding point blocks nobody.
@@ -3389,7 +3542,7 @@ class AtcBrain:
         """For the radar: must this pilot, held before, wait longer?"""
         pilot = self._pilot(callsign)
         if not (pilot.awaiting_takeoff or pilot.awaiting_landing):
-            return self._runway_busy(traffic, exclude=speaker)
+            return self._runway_busy(traffic, exclude=speaker, flight=callsign)
         return bool(self._runway_traffic(
             traffic, callsign, speaker,
             "line up" if pilot.awaiting_takeoff else "land", track)[0])
@@ -3401,7 +3554,7 @@ class AtcBrain:
         On the runway: a mile out. Somebody else has it: over the threshold.
         """
         miles = self._miles_to_threshold(track)
-        if self._runway_busy(traffic, exclude=speaker):
+        if self._runway_busy(traffic, exclude=speaker, flight=callsign):
             return miles <= GO_AROUND_NM
         pilot = self._pilot(callsign)
         return (miles <= GO_AROUND_WAITING_NM and pilot.awaiting_landing
@@ -4011,7 +4164,7 @@ class AtcBrain:
                 return "negative, you have landed"
             if pilot.phase in (Phase.INBOUND, Phase.LANDING):
                 if pilot.cleared_landing and self._runway_busy(
-                        traffic, exclude=speaker):
+                        traffic, exclude=speaker, flight=pilot.callsign):
                     return (f"negative, continue approach, runway "
                             f"{self.runway} is occupied")
                 if pilot.cleared_landing:
@@ -4021,7 +4174,7 @@ class AtcBrain:
         if pilot.phase in (Phase.LINEUP, Phase.TAKEOFF) and (
                 track is None or self._on_the_ground(track)):
             if self._runway_busy(traffic, exclude=speaker,
-                                 departing=pilot.callsign):
+                                 flight=pilot.callsign):
                 return f"negative, hold position, runway {self.runway} is occupied"
         if pilot.phase == Phase.TAKEOFF and (
                 track is None or self._on_the_ground(track)):
@@ -4404,12 +4557,13 @@ class AtcBrain:
             # Nor while somebody else is on the runway.
             if (landing and controller == Controller.TOWER
                     and "cleared to land" in clearance
-                    and self._runway_busy(traffic, exclude=speaker)):
+                    and self._runway_busy(traffic, exclude=speaker,
+                                          flight=callsign)):
                 return self._say("continue_approach", callsign)
             if (taking_off and controller == Controller.TOWER
                     and "cleared for takeoff" in clearance
                     and self._runway_busy(traffic, exclude=speaker,
-                                          departing=callsign)):
+                                          flight=callsign)):
                 return self._say("answer", callsign,
                                  agency=self._agency(controller),
                                  answer="hold position, runway "
@@ -4526,7 +4680,7 @@ class AtcBrain:
             # Nor while someone else is on the runway: the monitor waits for both.
             if (not self._lined_up(track)
                     or self._runway_busy(traffic, exclude=speaker,
-                                         departing=callsign)):
+                                         flight=callsign)):
                 pilot.lineup_readback = True
                 return ""
             coach = self._readback_coaching(callsign, pilot, low,
@@ -5618,7 +5772,7 @@ class AtcBrain:
                 # the takeoff clearance. Still sequence against traffic, and
                 # still wait until the aircraft is actually lined up.
                 if self._runway_busy(traffic, exclude=speaker,
-                                     departing=callsign):
+                                     flight=callsign):
                     pilot.awaiting_takeoff = True
                     pilot.takeoff_ready_announced = False
                     return self._say("hold_short_traffic", callsign)
@@ -5639,7 +5793,7 @@ class AtcBrain:
             if pilot.phase == Phase.LINEUP:
                 # already lined up: a bare "ready" also clears takeoff
                 if self._runway_busy(traffic, exclude=speaker,
-                                     departing=callsign):
+                                     flight=callsign):
                     pilot.awaiting_takeoff = True
                     pilot.takeoff_ready_announced = False
                     return self._say("hold_short_traffic", callsign)
@@ -5677,6 +5831,8 @@ class AtcBrain:
                           r"off the ground|on the go)\b", low))
         if explicit_go_around or arrival_liftoff:
             repeated = pilot.go_around_issued
+            if explicit_go_around and not repeated:
+                self._split_flight(callsign)
             pilot.awaiting_landing = False
             pilot.phase = Phase.INBOUND
             pilot.cleared_landing = False
@@ -5709,7 +5865,7 @@ class AtcBrain:
                               low):
             if pilot.phase not in (Phase.INBOUND, Phase.LANDING):
                 return None
-            if self._runway_busy(traffic, exclude=speaker):
+            if self._runway_busy(traffic, exclude=speaker, flight=callsign):
                 pilot.phase = Phase.INBOUND
                 pilot.cleared_landing = False
                 pilot.landing_clearance_readback_received = False
@@ -5832,13 +5988,7 @@ class AtcBrain:
             pilot.break_cleared = True
             # Master Arms: the break clearance is valid for the whole flight
             # (same as the landing clearance — see the OHB branch below).
-            for wing in self._flight_members(callsign):
-                wing_state = self.pilots.get(wing)
-                if wing_state is not None and wing_state.phase in (
-                        Phase.INBOUND, Phase.LANDING):
-                    if not wing_state.break_cleared:
-                        wing_state.radar_pattern_seen = False
-                    wing_state.break_cleared = True
+            self._cover_arrival(callsign, landing=False)
             return self._say("cleared_overhead", callsign,
                              flight=self._formation_prefix(pilot))
         # Consume the OHB clearance readback before the general position
@@ -5950,12 +6100,7 @@ class AtcBrain:
             # Mark same-flight wingmen already in the arrival flow as covered,
             # so their own pattern calls/radar flow work without an
             # individual break clearance (mirrors _issue_landing_clearance).
-            for wing in self._flight_members(callsign):
-                wing_state = self.pilots.get(wing)
-                if wing_state is not None and wing_state.phase in (
-                        Phase.INBOUND, Phase.LANDING):
-                    wing_state.break_cleared = True
-                    wing_state.radar_pattern_seen = False
+            self._cover_arrival(callsign, landing=False)
             return self._say("cleared_overhead", callsign,
                              flight=self._formation_prefix(pilot))
         if re.search(r"\b(?:in the br(eak|ake)|on the br(eak|ake)|"
@@ -7786,6 +7931,7 @@ class AtcBrain:
         Done at takeoff rather than at the Ground handoff: `cleared_landing`
         still protects a rolling-out aircraft from an incursion warning.
         """
+        pilot.led = pilot.alone = False
         pilot.cleared_landing = False
         pilot.landing_clearance_readback_received = False
         pilot.already_cleared_landing_reminder_sent = False
@@ -7817,6 +7963,7 @@ class AtcBrain:
         told "fly runway heading".
         """
         self.begin_departure(pilot)
+        self._cover_takeoff(callsign)
         turnout = self._takeoff_turnout(pilot)
         if turnout == "right":
             return self._say("lineup_readback", callsign, turnout=turnout)
@@ -8871,6 +9018,8 @@ class AtcBrain:
         # to make the call and get the clearance from the voice path.
         if track.distance_nm > RADAR_CLEAR_NM or self._too_high_to_land(track):
             return None
+        if self._lead_gets_the_call(pilot):
+            return None
         reason, number = self._runway_traffic(traffic, callsign, speaker,
                                               "land", track)
         if reason:
@@ -8903,13 +9052,7 @@ class AtcBrain:
         pilot.landing_handoff_announced = False
         pilot.awaiting_landing = False
         pilot.landing_ready_announced = False
-        for wing in self._flight_members(callsign):
-            wing_state = self.pilots.get(wing)
-            if wing_state is not None and wing_state.phase in (
-                    Phase.INBOUND, Phase.LANDING):
-                wing_state.cleared_landing = True
-                wing_state.landing_clearance_readback_received = False
-                wing_state.already_cleared_landing_reminder_sent = False
+        self._cover_arrival(callsign, landing=True)
         return self._say("cleared_land", callsign,
                          flight=self._formation_prefix(pilot))
 
@@ -8918,7 +9061,7 @@ class AtcBrain:
                                           traffic: list | None,
                                           speaker: str) -> str:
         """Remind once when a cleared pilot reports final again."""
-        if self._runway_busy(traffic, exclude=speaker):
+        if self._runway_busy(traffic, exclude=speaker, flight=callsign):
             return self._say("continue_approach", callsign)
         if pilot.already_cleared_landing_reminder_sent:
             return ""
@@ -8975,25 +9118,59 @@ class AtcBrain:
                 or not pilot.break_cleared or not pilot.pattern_flown):
             return None
         if runway_occupied and not pilot.go_around_issued:
-            pilot.go_around_issued = True
-            pilot.awaiting_landing = False
-            pilot.phase = Phase.INBOUND
-            pilot.cleared_landing = False
-            pilot.landing_clearance_readback_received = False
-            pilot.pattern_flown = False
-            pilot.radar_pattern_seen = False
-            pilot.go_around_circuit = True
-            pilot.touch_and_go_pending = False
-            pilot.landing_handoff_announced = False
-            pilot.landing_exit_instruction_announced = False
-            pilot.landing_exit_readback_feedback_sent = False
-            pilot.landing_rollout_seen = False
-            pilot.landing_runway = ""
-            pilot.landing_exit_side = ""
+            if pilot.led and self._on_the_wing(callsign):
+                return None  # the lead gets the call, for both
+            wings = self._split_flight(callsign)
+            self._send_around(pilot)
             key = ("go_around_traffic" if self._traffic_on_runway(traffic)
                    else "go_around")
-            return self._say(key, callsign)
+            return self._say(key, callsign, flight=(
+                self._formation_prefix(pilot) if wings else ""))
         return None
+
+    def _on_the_wing(self, callsign: str) -> str:
+        """The lead whose wing this pilot is on, close enough to land with
+        them, or ""."""
+        lead = self._flies_as_wingman(callsign)
+        return lead if lead and self._formations.together(
+            callsign, lead, formation.ON_WING_NM) else ""
+
+    def _split_flight(self, callsign: str) -> list[str]:
+        """This pilot goes around. The wingmen beside them go with them, and
+        are returned; the others of the flight are on their own from here."""
+        pilot, wings = self._pilot(callsign), []
+        split = pilot.led
+        if not pilot.led:
+            for name in self._flight_members(callsign):
+                wing = self.pilots.get(name)
+                if wing is None or name == callsign or wing.phase not in (
+                        Phase.INBOUND, Phase.LANDING):
+                    continue
+                if wing.led and self._on_the_wing(name):
+                    wings.append(name)
+                    self._send_around(wing)
+                else:
+                    wing.led, wing.alone, split = False, True, True
+        pilot.led, pilot.alone = False, split and not wings
+        return wings
+
+    @staticmethod
+    def _send_around(pilot: PilotState) -> None:
+        pilot.go_around_issued = True
+        pilot.awaiting_landing = False
+        pilot.phase = Phase.INBOUND
+        pilot.cleared_landing = False
+        pilot.landing_clearance_readback_received = False
+        pilot.pattern_flown = False
+        pilot.radar_pattern_seen = False
+        pilot.go_around_circuit = True
+        pilot.touch_and_go_pending = False
+        pilot.landing_handoff_announced = False
+        pilot.landing_exit_instruction_announced = False
+        pilot.landing_exit_readback_feedback_sent = False
+        pilot.landing_rollout_seen = False
+        pilot.landing_runway = ""
+        pilot.landing_exit_side = ""
 
     def _traffic_on_runway(self, traffic: list | None = None) -> bool:
         """True if any tracked unit is actually on the runway corridor.
@@ -9029,6 +9206,8 @@ class AtcBrain:
                 or pilot.phase in (Phase.STINGRAY, Phase.INBOUND,
                                    Phase.LANDING)):
             return None
+        if self._flies_as_wingman(callsign):
+            return None  # the lead was cleared up there
         if pilot.altitude_warned:
             return None
         pilot.altitude_warned = True
@@ -9076,6 +9255,9 @@ class AtcBrain:
                or member.cleared_landing
                for member in map(self._pilot, self._flight_members(callsign))):
             return None
+        # The lead can be with Control before the last wingman rolls.
+        if self.takeoff_covered(pilot):
+            return None
         if pilot.incursion_warned:
             return None
         pilot.incursion_streak += 1
@@ -9105,21 +9287,11 @@ class AtcBrain:
             pilot.takeoff_ready_announced = True
             return self._line_up(callsign, pilot)
         if (pilot.awaiting_landing and not pilot.landing_ready_announced
-                and pilot.phase == Phase.INBOUND):
+                and pilot.phase == Phase.INBOUND
+                and not self._lead_gets_the_call(pilot)):
+            reply = self._issue_landing_clearance(callsign, pilot)
             pilot.landing_ready_announced = True
-            pilot.awaiting_landing = False
-            pilot.phase = Phase.LANDING
-            pilot.cleared_landing = True
-            pilot.landing_clearance_readback_received = False
-            pilot.landing_runway = self.runway
-            pilot.already_cleared_landing_reminder_sent = False
-            pilot.landing_rollout_seen = False
-            pilot.landing_exit_instruction_announced = False
-            pilot.landing_exit_readback_feedback_sent = False
-            pilot.landing_exit_side = ""
-            pilot.landing_handoff_announced = False
-            return self._say("cleared_land", callsign,
-                             flight=self._formation_prefix(pilot))
+            return reply
         return None
 
     def check_lineup(self, callsign: str, track: AircraftTrack | None,
@@ -9163,6 +9335,8 @@ class AtcBrain:
         if rollout and on_runway and pilot.phase == Phase.LANDING \
                 and pilot.cleared_landing:
             pilot.landing_rollout_seen = True
+            if pilot.led:
+                return None  # the lead gets the exit, the flight follows
             if not pilot.landing_exit_instruction_announced:
                 pilot.landing_exit_instruction_announced = True
                 side = (self.airfield.landing_exit_side(
@@ -9181,6 +9355,9 @@ class AtcBrain:
                 and not pilot.landing_handoff_announced:
             pilot.landing_handoff_announced = True
             pilot.phase = Phase.TAXI
+            if pilot.led:
+                pilot.led = False
+                return None
             pilot.pending_handoff_to = Controller.GROUND.value
             return self._say("contact_ground", callsign)
 

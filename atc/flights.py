@@ -66,7 +66,8 @@ def check_in(p, agency):
     """A flight checks in on a new channel before the lead calls ATC."""
     if p.wing is not None:
         call(p, "Colt 1", agency)
-        p.wing.say("2", agency)
+        for number, wing in enumerate(p.wings or [p.wing], 2):
+            wing.say(str(number), agency)
 
 
 def go_and_push(p, point, kt, alt, agency, on):
@@ -80,7 +81,8 @@ def go_and_push(p, point, kt, alt, agency, on):
 
 
 def ships(p):
-    return "two-ship Hornets" if p.wing else "single Hornet"
+    size = {1: "two", 2: "three", 3: "four"}.get(len(p.wings), "two")
+    return f"{size}-ship Hornets" if p.wing else "single Hornet"
 
 
 def south(p):
@@ -135,7 +137,8 @@ def taxi_out(p, ramp="Ramp South"):
                  "Cleared taxi Sierra Echo and hold short Runway 25, Colt 1-1"):
         call(p, text, G)
         yield from p.wait(2)
-    yield from p.go(p.runway(-0.05, south(p) * 0.06), 20, field)
+    yield from p.go(p.runway(-0.05, (p.from_side or south(p)) * 0.06), 20,
+                    field)
     p.speed = 0
     call(p, "Colt 1-1 holding short, Runway 25", G)
     yield
@@ -168,7 +171,7 @@ def get_airborne(p):
     call(p, "Tower, Colt 1-1, at runway 25, ready for departure", T)
     yield
     yield from p.until(lambda: p.told("line up") or p.told("cleared for "
-                                                           "takeoff"), 400)
+                                                           "takeoff"), 1000)
     yield from line_up(p)
     yield from take_off(p)
 
@@ -214,7 +217,8 @@ def mission(p, out=None):
     yield from p.go(p.from_field(out, 60), 480, p.alt)
     call(p, "Colt 1-1, one away", S)
     if p.wing is not None:
-        p.wing.say(f"{p.wing.callsign}, one away", S)
+        for wing in p.wings or [p.wing]:
+            wing.say(f"{wing.callsign}, one away", S)
     yield from p.wait(2)
     call(p, "Colt 1 Miller Time, requesting RTB", S)
     yield from go_and_push(p, p.from_field(out, 35), 400, p.alt, "Control", S)
@@ -280,6 +284,7 @@ def circuit(p, kt=250, reports=False):
     side = south(p)
     width = side * 2 * TURN_NM
     yield from p.go(p.runway(0.4), kt, 1500)
+    p.breaks += 1
     if reports:
         call(p, "Colt 1-1, in the break", T)
     yield from half_turn(p, 0.4, side, kt, 190, 1400)
@@ -376,6 +381,17 @@ def whole_flight(p, out=None):
     yield from pattern(p)
     yield from land(p)
     yield from vacate(p)
+
+
+def lead_flight(p):
+    """The same, going around when there is no landing clearance."""
+    yield from taxi_out(p)
+    yield from get_airborne(p)
+    yield from leave(p)
+    yield from mission(p)
+    yield from come_home(p)
+    yield from pattern(p)
+    yield from down(p)
 
 
 def silent_flight(p):
@@ -818,6 +834,140 @@ def wingman(p, lead, ticks=2):
         if len(trail) > ticks or lead.flight is None:
             p.lat, p.lon, p.alt, p.heading, p.speed = trail.pop(0)
         yield
+
+
+def _seeing(lead, trail, flight):
+    """Fly, and remember where the lead flew."""
+    for _ in flight:
+        trail.append((lead.lat, lead.lon, lead.alt, lead.heading, lead.speed))
+        yield
+
+
+def in_formation(p, lead, place=1, rolls=0, gap=0, talks=False, trail=None):
+    """A wingman as they really fly: number `place` + 1 of the flight.
+
+    Lines up with the lead and rolls `rolls` ticks after the one ahead (0: a
+    formation takeoff), joins up, and flies on the wing. Over the runway each
+    flies straight on for `gap` ticks more before their own break and landing;
+    with 0 the flight lands in formation. Says nothing, or reports the break
+    and final when it `talks`. With the `trail` of the lead until now, joins up
+    from where they are.
+    """
+    field, behind, trail = p.airfield.elevation_ft, 0.0, trail or []
+    if trail:
+        nearest = min(range(len(trail)), key=lambda i: bearing_distance(
+            p.lat, p.lon, *trail[i][:2])[1])
+        behind = float(len(trail) - 1 - nearest)
+    rolling = False
+    while lead.flight is not None and not (gap and lead.breaks):
+        trail.append((lead.lat, lead.lon, lead.alt, lead.heading, lead.speed))
+        on_runway = lead.alt < field + 30 and lead.speed > 60
+        rolling = rolling or on_runway
+        flying = p.alt > field + 30
+        # Taxis behind the one ahead; in the air 25% faster, until joined up.
+        wanted = (0 if flying else place * rolls if rolling else
+                  2 * place if lead.speed else 0)
+        behind = (max(wanted, behind - 0.25) if flying else
+                  min(wanted, behind + 1) if wanted > behind else
+                  max(wanted, behind - 1))
+        del trail[:-200]
+        p.lat, p.lon, p.alt, p.heading, p.speed = trail[
+            -1 - min(int(behind), len(trail) - 1)]
+        if flying and not on_runway and behind:
+            p.speed *= 1.25
+        if lead.speed or flying:
+            p.lat, p.lon = bearing_range_point(
+                p.lat, p.lon, p.heading + 120, 0.02 * place)
+        yield
+    if lead.flight is None:
+        return
+    # The lead has broken.
+    p.breaks += 1
+    yield from p.go(p.runway(0.4 + place * gap * 300 * TICK_S / 3600), 300, 1500)
+    yield from _wing_lands(p, lead, talks)
+
+
+def ripple_takeoff(p, lead, place, rolls=5, sleeps=False):
+    """The MA "rocket ripple": #1 and #2 line up; #3 and #4 wait on the taxiway
+    and take off without a stop, `rolls` ticks after the one ahead. Then in
+    formation. One who `sleeps` stays there."""
+    field, side = p.airfield.elevation_ft, p.from_side or south(p)
+    p.queued = False
+    yield from p.wait(25 + 4 * place)
+    yield from p.go(p.runway(-0.05, side * (0.06 + 0.03 * place)), 20, field)
+    p.speed, p.queued = 0, True
+    if place == 1:
+        yield from p.until(lambda: (
+            p.airfield.runway_occupied([lead.unit()]) or lead.speed > 60), 1000)
+        yield from p.go(p.runway(0.01, side * 0.008), 20, field)
+        p.speed = 0
+    yield from p.until(lambda: lead.speed > 60, 1000)
+    # The way from the taxiway to the runway takes some of the time.
+    trail = []
+    yield from _seeing(lead, trail, p.wait(
+        place * rolls - (rolls if place > 1 else 0)))
+    if sleeps:
+        yield from p.wait(300)
+        return
+    yield from _seeing(lead, trail, _rolls(p, place))
+    yield from in_formation(p, lead, place, gap=3, trail=trail)
+
+
+def _rolls(p, place):
+    field = p.airfield.elevation_ft
+    if place > 1:
+        yield from p.go(p.runway(0.0), 30, field)
+    yield from p.go(p.runway(0.3), 80, field)
+    yield from p.go(p.runway(0.9), 150, field)
+    yield from p.go(p.runway(3), 250, 1400)
+
+
+def leaves_with(p, ramp, ready):
+    """Taxi out from a ramp, and off when the wingmen are `ready` too."""
+    yield from taxi_out(p, ramp)
+    yield from p.until(ready, 1000)
+    yield from get_airborne(p)
+    yield from leave(p)
+
+
+def _may_land(p, lead):
+    """What the lead hears as "3-ship" is for all of them."""
+    calls = [h.text for h in p.sky.heard
+             if (h.callsign == p.callsign or h.callsign == lead.callsign
+                 and "-ship " in h.text)
+             and re.search("cleared to land|go around", h.text)]
+    return bool(calls) and "go around" not in calls[-1]
+
+
+def _wing_lands(p, lead, talks):
+    field, side = p.airfield.elevation_ft, south(p)
+    width = side * 2 * TURN_NM
+    while True:
+        if talks:
+            p.say(f"{p.callsign}, in the break", T)
+        yield from half_turn(p, _along(p), side, 300, 190, 1400)
+        yield from p.go(p.runway(-1.1, width), 170, 1250)
+        if talks:
+            p.say(f"{p.callsign}, turning final", T)
+        yield from half_turn(p, -1.1, side, 185, 150, 800, to_final=True)
+        yield from p.go(p.runway(-0.5), 140, 500)
+        if _may_land(p, lead):
+            yield from p.go(p.runway(0.1), 140, field,
+                            until=lambda: not _may_land(p, lead))
+            if _may_land(p, lead):
+                break
+        yield from p.go(p.runway(0.4), 250, 1500)
+    yield from p.go(p.runway(0.8), 100, field)
+    yield from p.go(p.runway(1.1), 40, field)
+    yield from p.go(p.runway(1.1, side * 0.08), 15, field)
+    yield from p.go(p.airfield.parking_areas["Ramp South"], 20, field)
+
+
+def _along(p):
+    """How far past the threshold the aircraft is, along the runway."""
+    bearing, miles = bearing_distance(*p.runway(0), p.lat, p.lon)
+    return miles * math.cos(math.radians(
+        bearing - p.airfield.runway_heading(p.brain.runway)))
 
 
 def touch_and_go(p):

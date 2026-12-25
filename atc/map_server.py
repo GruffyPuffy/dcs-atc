@@ -1108,10 +1108,11 @@ class MapService:
             for ac in players:
                 callsign = self.brain.callsign_for_speaker(ac.player)
                 pilot = self.brain.pilots.get(callsign)
+                radio = self.brain.on_the_radio_for(callsign)
                 distance = self.airfield.ctr.distance_nm(ac.lat, ac.lon)
                 self.tracks.update(callsign, ac.lat, ac.lon, distance,
                                    ac.alt_ft,
-                                   pilot.checked_in_at if pilot else "",
+                                   radio.checked_in_at if radio else "",
                                    speed_kt=ac.speed_kt,
                                    heading_deg=ac.heading)
                 phase = pilot.phase.value if pilot else "Unknown"
@@ -1381,10 +1382,11 @@ class MapService:
                 for ac in players:
                     callsign = self.brain.callsign_for_speaker(ac.player)
                     pilot = self.brain.pilots.get(callsign)
+                    radio = self.brain.on_the_radio_for(callsign)
                     distance = self.airfield.ctr.distance_nm(ac.lat, ac.lon)
                     self.tracks.update(callsign, ac.lat, ac.lon, distance,
                                        ac.alt_ft,
-                                   pilot.checked_in_at if pilot else "",
+                                   radio.checked_in_at if radio else "",
                                    speed_kt=ac.speed_kt,
                                    heading_deg=ac.heading)
                     phase = pilot.phase.value if pilot else "Unknown"
@@ -1407,8 +1409,8 @@ class MapService:
                             "heading": round(ac.heading),
                             "coalition": ac.coalition,
                             "phase": phase,
-                            "controller": pilot.last_controller if pilot else "",
-                            "checked_in_at": pilot.checked_in_at if pilot else "",
+                            "controller": radio.last_controller if radio else "",
+                            "checked_in_at": radio.checked_in_at if radio else "",
                             "pending_handoff_to": (pilot.pending_handoff_to
                                                    if pilot else ""),
                             "requested_handoff_to": (pilot.requested_handoff_to

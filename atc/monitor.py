@@ -158,6 +158,7 @@ class Monitor:
                 # name ("Kutaisi_F/A-18C Lot 20_2-") could only mislead it.
                 self.brain.set_active_pilots(
                     self.brain.known_callsigns([ac.player for ac in players]))
+                self.brain.note_formations([ac for ac in players if ac.player])
             for name in list(self.seen_players - online):
                 self.log(f"PLAYER LEFT: {name}")
                 self.seen_players.discard(name)

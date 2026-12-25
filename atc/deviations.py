@@ -72,11 +72,13 @@ def find(brain, pilot, track, watch: Watch, now: float):
         if found:
             return found
     return (_level(brain, pilot, track, watch, now)
-            or _speed(brain, phase, track, watch, in_zone))
+            or _speed(brain, pilot.callsign, phase, track, watch, in_zone))
 
 
 def _took_off(brain, pilot, watch):
     # The takeoff clearance of a flight is given to its lead.
+    if brain.takeoff_covered(pilot):
+        return None
     if any(brain.pilots[name].phase.value in ("Takeoff", "Airborne")
            for name in brain._flight_members(pilot.callsign)
            if name in brain.pilots) or not watch.once("takeoff"):
@@ -153,11 +155,13 @@ def _level(brain, pilot, track, watch, now):
                           {"actual": actual, "altitude": f"{target} feet"})
 
 
-def _speed(brain, phase, track, watch, in_zone):
+def _speed(brain, callsign, phase, track, watch, in_zone):
     limit = brain.airfield.ctr_speed_limit_kt
     fast = (in_zone and track.alt_ft < 5000 and limit
             and track.speed_kt > limit + TOO_FAST_KT
-            and phase in ("Takeoff", "Airborne", "Inbound", "Landing"))
+            and phase in ("Takeoff", "Airborne", "Inbound", "Landing")
+            # MA: a wingman may be faster, to rejoin the lead.
+            and not brain._flies_as_wingman(callsign))
     watch.fast_ticks = watch.fast_ticks + 1 if fast else 0
     if watch.fast_ticks < TOO_FAST_TICKS or not watch.once("speed"):
         return None
