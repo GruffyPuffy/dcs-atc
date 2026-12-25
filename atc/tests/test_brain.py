@@ -1580,6 +1580,7 @@ def test_control_join_readback_decodes_to_as_two_in_heading(brain, airfield):
     assert pilot.arrival_join_readback_complete
 
 
+@pytest.mark.usefixtures("flat_ground")
 def test_arrival_descent_backstop_waits_for_join_readback(brain, airfield):
     _, heading = _start_control_join_for_readback(brain, airfield)
     pilot = brain.pilots["Colt 1"]
@@ -1609,6 +1610,7 @@ def test_arrival_descent_backstop_waits_for_join_readback(brain, airfield):
     assert brain.check_arrival_descent("Colt 1", near) is None
 
 
+@pytest.mark.usefixtures("flat_ground")
 def test_join_readback_timeout_releases_descent_backstop(brain, airfield):
     south = _track(airfield, airfield.ctr.center_lat - 0.3,
                    airfield.ctr.center_lon, alt_ft=15000)
@@ -1638,6 +1640,7 @@ def test_join_readback_timeout_releases_descent_backstop(brain, airfield):
     assert descent and "descend to 1500 feet" in descent.lower()
 
 
+@pytest.mark.usefixtures("flat_ground")
 def test_join_readback_timeout_issues_intermediate_descent_when_far(
         brain, airfield):
     south = _track(airfield, airfield.ctr.center_lat - 0.58,

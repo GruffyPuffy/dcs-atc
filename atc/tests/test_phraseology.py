@@ -15,7 +15,7 @@ REQUIRED_TEMPLATES = {
     "trainer_echo_off",
     "trainer_unknown",
     "authentication_not_implemented",
-    "capability_on_stingray", "stingray_picture", "stingray_picture_clean",
+    "runway_check", "wrong_agency", "capability_on_stingray", "stingray_picture", "stingray_picture_clean",
     "stingray_no_picture", "stingray_bogey_dope", "stingray_declare",
     "stingray_declare_position", "stingray_steer", "stingray_steer_angels",
     "stingray_not_found", "stingray_mission_unavailable",

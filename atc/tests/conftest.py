@@ -19,6 +19,7 @@ from airspace import Airspace  # noqa: E402
 import brain as brain_module  # noqa: E402
 from brain import AtcBrain, Phraseology  # noqa: E402
 from callsigns import CallsignRegistry  # noqa: E402
+from terrain import Terrain  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -57,3 +58,9 @@ def brain(airfield, callsigns):
     # clear it explicitly.
     b.set_bullseye(42.05, 42.40)
     return b
+
+
+@pytest.fixture
+def flat_ground(brain):
+    """No terrain, for tests of the distance rules of the descent alone."""
+    brain.terrain = Terrain(0, 0, 1, [])

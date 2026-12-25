@@ -9,7 +9,7 @@
 -- restarting DCS. The hook returns an explicit error if this file is missing
 -- or invalid. Deploy with: ./scripts/dcs.sh bridge
 
-local BRIDGE_BODY_VERSION = '2026-11-11.2'
+local BRIDGE_BODY_VERSION = '2026-12-25.1'
 
 local function unit_json(u)
     local p = u:getPosition()
@@ -232,6 +232,30 @@ elseif op == 'bullseye' then
     if p.x == 0 and p.z == 0 then return envelope(false, 'NO_BULLSEYE') end
     local lat, lon, alt = coord.LOtoLL(p)
     return envelope(true, { coalition = coa, lat = lat, lon = lon, alt = alt })
+elseif op == 'terrain' then
+    -- Highest ground (metres) in each of `count` map cells, going east from the
+    -- south-west corner. `size` is the cell side in degrees. Every cell is
+    -- sampled 8 x 8, about 300 m apart; the limits keep one call short.
+    local south, west = tonumber(req.south), tonumber(req.west)
+    local size, count = tonumber(req.size), tonumber(req.count)
+    if not (south and west and size and count) or size <= 0 or size > 0.05
+        or count < 1 or count > 25 then
+        return envelope(false, 'INVALID_TERRAIN_REQUEST')
+    end
+    local heights = {}
+    for cell = 0, count - 1 do
+        local highest = 0
+        for i = 0, 7 do
+            for j = 0, 7 do
+                local p = coord.LLtoLO(south + size * i / 7,
+                                       west + size * (cell + j / 7), 0)
+                local h = land.getHeight({ x = p.x, y = p.z })
+                if h and h > highest then highest = h end
+            end
+        end
+        heights[#heights + 1] = math.ceil(highest)
+    end
+    return envelope(true, { heights = heights })
 elseif op == 'weather' then
     local w = env.mission.weather or {}
     local wind = w.wind or {}

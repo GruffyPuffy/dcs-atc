@@ -269,6 +269,15 @@ class StateClient:
             raise RuntimeError(f"state bridge error: {reply.get('error')}")
         return reply["result"]
 
+    def terrain(self, south: float, west: float, size: float,
+                count: int) -> list[float]:
+        """Highest DCS ground (metres) in `count` cells of `size` degrees."""
+        reply = self.exchange("terrain", south=south, west=west, size=size,
+                              count=count)
+        if not reply.get("ok"):
+            raise RuntimeError(f"state bridge error: {reply.get('error')}")
+        return reply["result"]["heights"]
+
     def message(self, text: str, player: str = "",
                 duration: float = 8.0, mission: bool = False) -> bool:
         """Post text to chat, or to a named unit's mission message log.

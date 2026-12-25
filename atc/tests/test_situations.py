@@ -34,7 +34,7 @@ def _replay(name, say):
 @pytest.mark.parametrize("name,say,contains", [
     # The wider wording must not accept a wrong value.
     ("control-terse-join-readback", "zero, eight, three, entry east, "
-     "Savage one one", "confirm your position"),
+     "Savage one one", "negative, heading 073"),
     ("control-terse-join-readback", "073, entry west, Savage one one",
      "negative"),
     ("stingray-spoken-marking-bearing", "Savage one one, marking Kutaisi, "
@@ -255,3 +255,28 @@ def test_live_track_carries_speed_to_the_brain(airfield):
     track = live_track(CtrTracker(airfield), ac)
     assert track.speed_kt == 35.0
     assert track.heading == 250.0
+
+
+def test_debriefs_without_timestamps_can_be_read(tmp_path):
+    """Before 29 November events had only a clock time and tracks no time."""
+    def event(t, kind, text, lat):
+        return {"t": t, "kind": kind, "text": text, "controller": "tower",
+                "lat": lat, "lon": 42.5}
+
+    path = tmp_path / "tracks_kutaisi_x_colt-1-1_20261107-235900.json"
+    path.write_text(json.dumps({
+        "callsign": "Colt 1-1", "player": "x",
+        "tracks": {"Colt 1-1": [[42.0 + n / 1000, 42.5, 1500.0, "tower"]
+                                for n in range(61)]},
+        "comms": {"Colt 1-1": [
+            event("23:59:40", "rx", "Tower, Colt 1", 42.0),
+            event("23:59:41", "tx", "Colt 1-1, Tower.", 42.001),
+            event("00:00:40", "rx", "Colt 1, runway in sight", 42.06)]},
+    }))
+    first, last = cases.load_calls(path)
+    assert first.logged == ["Colt 1-1, Tower."]
+    assert last.ts - first.ts == 60  # across midnight
+    track = last.situation["track"]
+    assert track["lat"] == pytest.approx(42.06)
+    assert track["heading"] == pytest.approx(0, abs=1)
+    assert 180 < track["speed_kt"] < 260  # 3.6 NM in a minute

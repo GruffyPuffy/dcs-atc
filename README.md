@@ -265,3 +265,6 @@ License
 -------
 
 MIT — see [LICENSE](LICENSE). Copyright (c) 2026 Stefan Grufman ("Caveman").
+
+Terrain heights in `atc/terrain_caucasus.json` are derived from SRTM data
+(courtesy of NASA/USGS).

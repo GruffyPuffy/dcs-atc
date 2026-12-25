@@ -20,10 +20,12 @@ import dataclasses
 import json
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
 import brain as brain_module
+from airspace import bearing_distance
 from brain import AtcBrain, Controller, Phraseology, PilotState
 from situation import (apply_pilot, check_fields, make_track, make_traffic,
                        pilot_to_dict, restore)
@@ -348,6 +350,64 @@ def _track_at(samples: list, ts: float) -> dict | None:
             "heading": best[6] or 0.0, "speed_kt": best[5] or 0.0}
 
 
+def _date_events(events: list[dict], path: Path) -> list[dict]:
+    """Events with a `ts`, for debriefs from before it was recorded.
+
+    Those only have the clock time `t`. The date is in the file name.
+    """
+    if all(e.get("ts") is not None for e in events):
+        return events
+    match = re.search(r"_(\d{8})-\d{6}", path.name)
+    day = datetime.strptime(match.group(1) if match else "20000101", "%Y%m%d")
+    day = day.replace(tzinfo=timezone.utc).timestamp()
+    dated, last = [], 0.0
+    for event in events:
+        if event.get("ts") is None and event.get("t"):
+            h, m, s = (int(part) for part in event["t"].split(":"))
+            ts = day + h * 3600 + m * 60 + s
+            if ts < last - 12 * 3600:  # past midnight
+                day += 86400
+                ts += 86400
+            event = {**event, "ts": ts}
+        if event.get("ts") is not None:
+            last = event["ts"]
+            dated.append(event)
+    return dated
+
+
+def _date_samples(samples: list, events: list[dict]) -> list:
+    """Track samples with time, speed and heading, for the same debriefs.
+
+    They only have positions, but each event stores where the aircraft was, so
+    the events tell when it passed a sample. The rest is interpolated.
+    """
+    anchors, start = [], 0
+    for event in events:
+        if event.get("lat") is None or start >= len(samples):
+            continue
+        index = min(range(start, len(samples)), key=lambda i: (
+            abs(samples[i][0] - event["lat"]) + abs(samples[i][1] - event["lon"])))
+        if bearing_distance(*samples[index][:2], event["lat"],
+                            event["lon"])[1] < 0.3:
+            anchors.append((index, event["ts"]))
+            start = index
+    dated, heading = [], 0.0
+    for (first, begin), (last, end) in zip(anchors, anchors[1:]):
+        if last <= first:
+            continue
+        step = (end - begin) / (last - first)
+        for index in range(first, last + 1):
+            lat, lon, alt = samples[index][:3]
+            before = samples[max(0, index - 2)]
+            bearing, moved = bearing_distance(before[0], before[1], lat, lon)
+            speed = moved / (min(index, 2) * step) * 3600 if index and step else 0
+            if moved > 0.005:
+                heading = bearing
+            dated.append([lat, lon, alt, "", begin + (index - first) * step,
+                          min(speed, 700.0), heading])
+    return dated
+
+
 def load_calls(path: Path) -> list[Call]:
     """Every pilot call in a debrief, each with the situation it was made in."""
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -363,13 +423,16 @@ def load_calls(path: Path) -> list[Call]:
     player = data.get("player") or ""
     comms = data.get("comms") or {}
     # Calls made before the bot knew the callsign are stored under the player.
-    events = sorted(
-        (e for key in {callsign, player} for e in comms.get(key, [])
-         if e.get("ts") is not None), key=lambda e: e["ts"])
-    samples = sorted(
-        (p for key in {callsign, player}
-         for p in (data.get("tracks") or {}).get(key, [])
-         if len(p) > 4 and p[4] is not None), key=lambda p: p[4])
+    keys = list(dict.fromkeys((player, callsign)))
+    events = sorted((e for key in keys
+                     for e in _date_events(comms.get(key, []), path)),
+                    key=lambda e: e["ts"])
+    points = [p for key in keys for p in (data.get("tracks") or {}).get(key, [])]
+    if any(len(p) > 4 for p in points):
+        samples = sorted((p for p in points if len(p) > 4 and p[4] is not None),
+                         key=lambda p: p[4])
+    else:
+        samples = _date_samples(points, events)
     recorded = list(data.get("situations") or [])
     meta = AtcBrain(phraseology=Phraseology.load())._is_meta_reply
     inferred, phase, calls = _Inferred(), "Idle", []
@@ -501,6 +564,8 @@ def cmd_scan(args) -> int:
     exact = sum(c.exact for c in calls)
     print(f"{args.debrief.name}: {len(calls)} pilot calls, "
           f"{exact} with recorded state, {len(calls) - exact} inferred")
+    if not calls:
+        print("nothing to replay: this debrief has no pilot calls")
     shown, previous = 0, None
     for call in calls:
         outcome = play(call.situation, [{"say": call.text}])[0]

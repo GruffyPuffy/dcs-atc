@@ -595,7 +595,7 @@ def test_no_handoff_without_landing_clearance(airfield, brain):
 def test_landing_rollout_gate_holds_off_a_touch_and_go():
     # The handoff only fires once the aircraft is on the ground AND slow enough
     # to be a rollout; a touch-and-go (still fast) stays with Tower.
-    from atc_bot import is_landing_rollout
+    from monitor import is_landing_rollout
     assert is_landing_rollout(on_runway=True, speed_kt=30.0) is True
     assert is_landing_rollout(on_runway=True, speed_kt=58.0) is True   # gauge floor
     assert is_landing_rollout(on_runway=True, speed_kt=140.0) is False  # touch-and-go
@@ -605,7 +605,7 @@ def test_landing_rollout_gate_holds_off_a_touch_and_go():
 def test_landing_rollout_gate_requires_being_on_the_ground():
     # `runway_occupied` accepts anything below 500 ft AGL, so a low, slow
     # aircraft crossing the threshold was pushed to Ground while still airborne.
-    from atc_bot import is_landing_rollout
+    from monitor import is_landing_rollout
     assert is_landing_rollout(on_runway=True, speed_kt=60.0, agl_ft=6.0) is True
     assert is_landing_rollout(on_runway=True, speed_kt=60.0, agl_ft=300.0) is False
     assert is_landing_rollout(on_runway=True, speed_kt=60.0, agl_ft=18.0) is True
@@ -691,6 +691,7 @@ def test_tower_accepts_assigned_entry_report_in_handoff_zone(airfield, brain):
 
 # ---------- Stepped arrival descent (distance-based) ----------
 
+@pytest.mark.usefixtures("flat_ground")
 @pytest.mark.parametrize(
     ("distance_nm", "expected_altitude"),
     [(24.0, "1500"), (26.0, "5000")],
@@ -716,6 +717,7 @@ def test_arrival_descent_split_avoids_back_to_back_calls(
         expected_altitude == "5000")
 
 
+@pytest.mark.usefixtures("flat_ground")
 def test_far_inbound_gets_intermediate_descent(airfield, brain):
     # 35 miles out: Control steps the flight down (5000 ft), not straight to
     # 1500 ft (a real controller does not drop an arrival to the final altitude
@@ -1702,6 +1704,7 @@ def test_runway_incursion_silent_after_airborne_call(airfield, brain):
 # Every test here maps to a transmission that botched a real training flight
 # (see the debrief comms log at 12:50-12:56). Do not fold in new behaviour.
 
+@pytest.mark.usefixtures("flat_ground")
 def test_debrief_descending_and_maintaining_5000_is_accepted(airfield, brain):
     # "Colt 1, descending and maintaining 5,000 feet" (STT: inflected verb,
     # comma in the figure) was rejected -> two "say again" loops.

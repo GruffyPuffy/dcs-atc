@@ -154,6 +154,8 @@ class Airfield:
     elevation_ft: float
     active_runway: str
     ctr: ControlZone
+    # Terrain file of the DCS map this airfield is on (terrain.py).
+    terrain_file: str = ""
     ctr_speed_limit_kt: float | None = None
     # Arrival handoff lead-in sector, centered on each assigned entry. The
     # configured angle is the full sector width (200° extends 10° beyond a
@@ -1279,6 +1281,7 @@ def _build_airfield(name: str, spec: dict, defaults: dict,
         tower=spec.get("tower", f"{name} Tower"),
         frequency_mhz=float(spec.get("frequency_mhz", 0.0)),
         elevation_ft=elevation,
+        terrain_file=str(spec.get("terrain", defaults.get("terrain", ""))),
         active_runway=str(spec.get("active_runway", "")),
         default_runway=str(spec.get("default_runway", spec.get("active_runway", ""))),
         ctr=ctr,

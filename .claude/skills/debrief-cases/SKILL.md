@@ -30,6 +30,12 @@ from `atc/`. Follow `AGENTS.md`: no git commands unless Stefan asks.
    and `--say` as needed. If the state is INFERRED, check the printed fields
    against the conversation: failure counters and radar latches are never
    inferred.
+   **Old logs** (before 29 November 2026, and any INFERRED state that looks
+   doubtful): do not trust a strange reply yet. Put the pilot's words into the
+   scripted flight with `fly_to(airfield, "<SOP call>")` from
+   `tests/test_main_flow.py`, where the state is exact. If the reply is right
+   there, the log was incomplete and the bot is fine. If it is wrong, write the
+   test there instead of extracting a case.
 5. **Extract:** `uv run cases.py extract <file> <time> --name <what-should-hold>
    --why "<what went wrong>"`.
 6. **Write `expect`** from `ATC.md` and real procedure, never by copying what
@@ -46,6 +52,7 @@ from `atc/`. Follow `AGENTS.md`: no git commands unless Stefan asks.
    - After a fix, remove `known_issue`.
 9. **Protect the main flow.** If a fix accepts a new wording of a normal SOP
    call, also add it to that call's `also` list in `tests/test_main_flow.py`.
+   For wording that is not an SOP call, use `tests/test_real_wordings.py`.
    Never change the SOP calls or replies there as a side effect of a fix. Test
    that a wrong value in the new wording is still caught.
 

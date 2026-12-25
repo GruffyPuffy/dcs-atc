@@ -84,8 +84,8 @@ def test_snapshot_includes_wind_arrow_at_tower(brain, airfield):
     assert af["topgun"]["radius_m"] == 200
 
 
-def test_snapshot_uses_live_dcs_tower_when_unconfigured(brain, airfield):
-    airfield.tower_pos = None
+def test_snapshot_uses_live_dcs_tower_when_unconfigured(brain, airfield, monkeypatch):
+    monkeypatch.setattr(airfield, "tower_pos", None)
 
     class WithTower(FakeState):
         def tower(self, name):
@@ -98,9 +98,9 @@ def test_snapshot_uses_live_dcs_tower_when_unconfigured(brain, airfield):
     assert af["topgun"]["radius_m"] == 200
 
 
-def test_snapshot_rejects_tower_off_the_field(brain, airfield):
+def test_snapshot_rejects_tower_off_the_field(brain, airfield, monkeypatch):
     """Caucasus origin (Crimea) must not become the wind-arrow base."""
-    airfield.tower_pos = None
+    monkeypatch.setattr(airfield, "tower_pos", None)
 
     class OriginTower(FakeState):
         def tower(self, name):

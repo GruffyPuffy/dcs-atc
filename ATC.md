@@ -239,7 +239,15 @@ understood. They answer the pilot without changing the flow:
 | "marking Kutaisi, two, eight, six, four, forty five" / "marking Kutaisi to the west, 30 miles" | Understood as a position and answered from radar |
 | "Control, Colt 1, departing Kutaisi Exit West, inbound Romeo 82" / "we do not wish to return to Kutaisi" | Treated as a departure (climb), not as an arrival |
 | "073, entry east, Colt 1" | Accepted as the readback of the join |
-| "Colt 1, approaching entry east" | "roger" within 10 NM of the entry. Farther out, the position is challenged. |
+| "Kutaisi Tower, Colt 1" on Ground's frequency | "Colt 1, this is Ground. Tower is on channel 7." |
+| "Colt 1, say runway in use" | "Colt 1, Tower, runway 25 in use." |
+| "Control, Colt 1, what's my assigned altitude?" | The current climb or descent, repeated |
+| "Ground, Colt 1, at Bravo, requesting taxi" right after landing | Taxi to parking. Name the runway to go out again. |
+| "Ground, Colt 1, single Hornet on Ramp South, information Juliet" after parking | A new flight. No "reset" is needed. |
+| "Colt 1, I want to report an F-16 on the ramp" | "roger" |
+| "Tower, Colt 1, returning to land" right after takeoff | "report runway in sight" (once handed over: contact Control, who brings you home) |
+| "Ground, Colt 1, request taxi back to parking" before departure | Taxi to parking, also from the hold point |
+| "Colt 1, approaching entry east" / "almost at entry east" | "roger" within 10 NM of the entry. Farther out, the position is challenged. |
 
 A wrong value is still corrected, however the call is worded.
 
@@ -380,7 +388,7 @@ transmission with no callsign, so always say who you are:
 | --- | --- | --- |
 | **"Colt 1, reset"** (also "restart", "start over", "new flight") | Full reset to the default `Idle` state — clears phase, gates, and flags | "Colt 1, Tower, state reset. Contact Ground on channel 6 when ready." |
 | **"Colt 1, cancel"** (also "disregard", "scratch that"; "abort" accepted) | Cancels the current clearance and **steps back one phase** | "Colt 1, Tower, clearance cancelled." |
-| **"Colt 1, say again"** (also "repeat") | Replays the **last clearance** the bot issued | the previous reply, verbatim |
+| **"Colt 1, say again"** (also "repeat", "come again") | Replays the **last clearance** from the agency you are talking to. Never another agency's, and never an old takeoff clearance. | the previous reply, verbatim |
 
 `cancel` is the standard ATC word for withdrawing a clearance ("cancel"), so it
 reads like real phraseology; `abort` is accepted as a pilot synonym. It steps
@@ -733,8 +741,8 @@ cycle round-robin through Angels 12–18. The target is stored per flight, and
 Control's Stingray handoff uses that same target (with a 500 ft radar tolerance).
 The examples below use Angels 15 as one possible assignment.
 
-A background thread (`atc_bot.monitor_ctr`) polls live positions every 2 seconds
-and issues **unprompted** calls — the things a controller would notice without
+A background thread polls live positions every 2 seconds (`Monitor.tick` in
+`atc/monitor.py`) and issues **unprompted** calls — the things a controller would notice without
 being asked. Each fires **once per event** and re-arms when the condition clears.
 
 | Check | Condition | Call |
@@ -756,6 +764,12 @@ CTR. The incursion check exempts pilots in the `Lineup`/`Departure`/`Airborne`/
 climbing out over the runway corridor is not an incursion).
 
 ### Traffic sequencing (players + AI)
+
+Nobody is lined up or cleared for takeoff while another flight is on the runway,
+whether the pilot says "ready", reads back "line up and wait", or radar sees the
+aircraft lined up. Members of the same flight do not block each other, so a
+formation can take off together. `Colt 1-1` and `Colt 1-2` are one flight;
+`Colt 2-1` is another, and is not covered by Colt 1's landing clearance.
 
 The bot sequences clearances against **all live traffic** — players *and* AI
 aircraft (`state.all_units()`), not just the pilot it is talking to:
@@ -818,7 +832,10 @@ back "cleared to land" — no "roger".
 
 ## 9. Configuration
 
-`atc/airspace.json` holds per-airfield data:
+`atc/airspace.json` holds per-airfield data. `defaults.terrain` names the
+terrain file of the DCS map (`terrain_caucasus.json`). An airfield on another
+map sets its own `"terrain"`, made with `scripts/make_terrain.py`; with `""` it
+starts with flat ground and learns the terrain from DCS.
 
 ```json
 {
@@ -1086,6 +1103,8 @@ never broadcast their arrival; pilots call them). Disable it with
   → *"descend and maintain 5000 feet"*; within 15 NM of the entry → *"descend to
   1500 feet"*. After the far-out step-down, Control issues the final descent
   unprompted once the aircraft reaches the entry area (`check_arrival_descent`).
+  High ground on the straight line to the entry changes the altitudes: see
+  **Terrain** below.
   An **inbound** call wins over the departure keywords, so *"inbound 35 miles
   north at Angels 12"* is routed as an arrival (not answered with a departure
   climb clearance).
@@ -1125,6 +1144,34 @@ never broadcast their arrival; pilots call them). Disable it with
   Stingray") is answered with the appropriate channel — Stingray for an airborne
   departure, Tower for an arrival. A frequency request is never answered with
   silence or "say again".
+
+#### Terrain
+
+Assigned altitudes follow the ground (`atc/terrain.py`). Over low ground, such
+as the usual arrival from the east to runway 25, nothing changes from the SOP.
+
+| Situation | Call |
+| --- | --- |
+| Step-down with high ground ahead: 1000 ft above the highest point on the way, rounded up, never below 5000 | "descend and maintain 9000 feet due to terrain." |
+| Behind the peaks, when at least 3000 ft lower is safe | "descend and maintain 5000 feet." |
+| The ground ahead is below 1000 ft | "descend to 1500 feet." |
+| Still high ground 7 NM from the entry | "descend to 1500 feet when clear of high terrain." |
+| Clearance through an exit with ground above 3000 ft within 10 NM (Kutaisi South and North) | "…Exit South, 1500 ft or below. High terrain beyond the exit, expect immediate climb." |
+| Tower's handoff at such an exit | "high terrain ahead, climb when clear of the zone, contact Control on channel 8." |
+
+All altitudes are whole thousands. Over terrain each flight gets its own level:
+a step or climb that another flight already has moves up 1000 ft. The SOP
+altitudes 5000 and 1500 are the same for everyone, as before.
+
+The climb level and the altitude of a training task are raised when the ground
+needs it. Control assumes a straight line to the entry; a pilot who flies
+another way must look out for terrain.
+
+The heights come from the terrain file of the DCS map (§9). When the bot starts
+it also reads the game's own ground within 50 NM through the state bridge, and
+keeps the higher value. The log says `Terrain: read from DCS`. An older bridge
+cannot do this; the file is then used alone. Deploy the new one with
+`./scripts/dcs.sh bridge`.
 
 ### Stingray (AWACS)
 

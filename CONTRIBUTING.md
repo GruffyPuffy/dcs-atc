@@ -84,18 +84,25 @@ working tree without committing, bind-mount it and skip the git update:
 ## Layout
 
 - `atc/` — the bot: `atc_bot.py` (wiring), `brain.py` (rules/state machine),
+  `monitor.py` (one radar tick: every call ATC makes unprompted),
   `coach.py` (wording-coach notes, coach mode only, delivered as direct
   in-game messages),
   `tactical.py` (Stingray services: picture, bogey dope, declare, vectors),
+  `terrain.py` + `terrain_caucasus.json` (ground heights for altitudes),
   `callsigns.py` + `phonetics.py` (STT tolerance), `airspace.py` + `ctr.py`
   (geometry), `atis.py`, `phraseology.json`, `map_server.py` + `web/` (map),
   `workers.py` (per-controller threads), `srs_client.py`, `speech.py`.
-- `atc/tests/` — offline pytest suite (`scenario.py` flies full dialogs).
+- `atc/tests/` — offline pytest suite (`scenario.py` flies full dialogs,
+  `sky.py` flies moving aircraft through the radar monitor tick by tick).
 - `atc/test_cases/` — situations from real flights, replayed by the suite.
   `atc/cases.py` finds and extracts them from a debrief (see its README).
 - `atc/tests/test_main_flow.py` — the SOP flight, word for word, plus natural
   ways to say each call. New wordings go in `also`. Do not change the SOP calls
   or replies to make a new wording pass.
+- `atc/tests/test_real_wordings.py` — other things real pilots said, put into
+  that flight at the matching point (`fly_to`).
+- `atc/tests/test_breaking_off.py`, `test_several_pilots.py`, `test_terrain.py` —
+  leaving the plan at every step, several flights at once, safe altitudes.
 - `bridge/` — Saved Games hooks (state API, SRS announce).
 - `scripts/` — `dcs.sh` (containers/hooks), `state_client.py`, `airfield.py`,
   `kneeboard.py`, `georef_tool.py`.
