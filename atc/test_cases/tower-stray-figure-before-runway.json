@@ -1,0 +1,291 @@
+{
+  "name": "tower-stray-figure-before-runway",
+  "why": "'Runway 825' was corrected to runway 25",
+  "source": {
+    "sortie": "Savage 1-1 20261225-180356",
+    "at": "18:19:24",
+    "state": "recorded"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "weather": "CAVOK",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "next_climb_angels": 12,
+    "mode": "coach",
+    "solo": false,
+    "active_pilots": [
+      "Savage 1-1",
+      "Beaver 2-1"
+    ],
+    "flights": [
+      "Springfield",
+      "Enfield4 F",
+      "Palehorse",
+      "Pontiac",
+      "Rattler",
+      "Enfield",
+      "Python",
+      "Apache",
+      "Beaver",
+      "Savage",
+      "Heavy",
+      "Dodge",
+      "Devil",
+      "Chevy",
+      "Venom",
+      "Hawk",
+      "Ford",
+      "Hawg",
+      "Crow",
+      "Colt",
+      "Uzi",
+      "Pig"
+    ],
+    "speaker": "Pilot",
+    "speaker_known": true,
+    "callsign": "Savage 1-1",
+    "agency": "tower",
+    "pilots": {
+      "Beaver 2-1": {
+        "checked_in_at": "tower",
+        "last_controller": "tower",
+        "last_reply": "Beaver 2-1, Tower, roger.",
+        "origin_ramp": "Ramp South"
+      },
+      "Savage 1-1": {
+        "checked_in_at": "tower",
+        "exit_gate": "North",
+        "formation": 1,
+        "ground_checkin_seen": true,
+        "ground_information_complete": true,
+        "last_clearance": "Savage 1-1, Tower, line up and wait runway 25.",
+        "last_controller": "tower",
+        "last_reply": "Savage 1-1, Tower, line up and wait runway 25.",
+        "line_up_at": 8949.27044417,
+        "origin_ramp": "Ramp East",
+        "phase": "Lineup",
+        "readback_pending": true,
+        "readback_replay": "Savage 1-1, Tower, line up and wait runway 25."
+      }
+    },
+    "track": null,
+    "traffic": [
+      {
+        "callsign": "Kutaisi RSBN",
+        "player": "",
+        "lat": 42.178408347313,
+        "lon": 42.479379674744,
+        "alt_ft": 148.55909222320497,
+        "type": "rsbn_beacon",
+        "heading": 359.99999999999,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi 44X",
+        "player": "",
+        "lat": 42.178540601536,
+        "lon": 42.479199318772,
+        "alt_ft": 148.53528791152857,
+        "type": "Soldier M4",
+        "heading": 0.0,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi IRIS-T-1",
+        "player": "",
+        "lat": 42.180566099452,
+        "lon": 42.480554513983,
+        "alt_ft": 147.67403990518687,
+        "type": "CHAP_IRISTSLM_CP",
+        "heading": 343.99999085007,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi IRIS-T-2",
+        "player": "",
+        "lat": 42.180595351839,
+        "lon": 42.482724413262,
+        "alt_ft": 148.55275942525225,
+        "type": "CHAP_IRISTSLM_STR",
+        "heading": 137.97377496088,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi PRMG G 07",
+        "player": "",
+        "lat": 42.176644563674,
+        "lon": 42.468509250639,
+        "alt_ft": 147.67403990518687,
+        "type": "prmg_gp_beacon",
+        "heading": 73.999998115742,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi IRIS-T-7",
+        "player": "",
+        "lat": 42.1776662166,
+        "lon": 42.468429521679,
+        "alt_ft": 147.67403990518687,
+        "type": "Ural-375",
+        "heading": 77.70000044274,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi IRIS-T-5",
+        "player": "",
+        "lat": 42.177300424122,
+        "lon": 42.468275439442,
+        "alt_ft": 147.67403990518687,
+        "type": "CHAP_IRISTSLM_LN",
+        "heading": 47.600002593969,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi IRIS-T-4",
+        "player": "",
+        "lat": 42.177966049677,
+        "lon": 42.468207861839,
+        "alt_ft": 147.67403990518687,
+        "type": "CHAP_IRISTSLM_LN",
+        "heading": 107.70000100208,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Beaver21",
+        "player": "Other 1",
+        "lat": 42.172098975078,
+        "lon": 42.468567875819,
+        "alt_ft": 153.6355807080469,
+        "type": "FA-18C_hornet",
+        "heading": 343.96520619337,
+        "speed_kt": 0.0004601555681029991,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "Kutaisi IRIS-T-8",
+        "player": "",
+        "lat": 42.18056909199,
+        "lon": 42.49284192101,
+        "alt_ft": 147.67403990518687,
+        "type": "Ural-375",
+        "heading": 46.700002032756,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi IRIS-T-3",
+        "player": "",
+        "lat": 42.180870484997,
+        "lon": 42.492857943875,
+        "alt_ft": 147.67403990518687,
+        "type": "CHAP_IRISTSLM_LN",
+        "heading": 204.00000528089,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi PRMG G 25",
+        "player": "",
+        "lat": 42.178587132476,
+        "lon": 42.494023368572,
+        "alt_ft": 147.67403990518687,
+        "type": "prmg_gp_beacon",
+        "heading": 254.00000890547,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi IRIS-T-6",
+        "player": "",
+        "lat": 42.180418934816,
+        "lon": 42.493653697671,
+        "alt_ft": 147.67403990518687,
+        "type": "CHAP_IRISTSLM_LN",
+        "heading": 278.59999999269,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Savage11",
+        "player": "Other 2",
+        "lat": 42.180102708102,
+        "lon": 42.495706417125,
+        "alt_ft": 154.5053767400841,
+        "type": "F-4E-45MC",
+        "heading": 164.31761661252,
+        "speed_kt": 2.806725743608973,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "Kutaisi PRMG L 25",
+        "player": "",
+        "lat": 42.174602036399,
+        "lon": 42.457293693604,
+        "alt_ft": 143.46898697122404,
+        "type": "prmg_loc_beacon",
+        "heading": 254.00000840362,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi PRMG L 07",
+        "player": "",
+        "lat": 42.180647504028,
+        "lon": 42.505404479757,
+        "alt_ft": 147.80073341050132,
+        "type": "prmg_loc_beacon",
+        "heading": 73.999997874487,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      }
+    ]
+  },
+  "steps": [
+    {
+      "say": "run, line up and wait, runway 825, savage one one",
+      "logged_reply": [
+        "Savage 1-1, Tower, negative, runway 25. No further readback needed. Savage 1-1, Tower, right turnout, cleared for takeoff runway 25."
+      ],
+      "expect": {
+        "not_contains": [
+          "negative"
+        ],
+        "understood": true
+      },
+      "also": [
+        "line up and wait, runway 2 25, Savage 1-1",
+        "line up and wait runway 25, Savage 1-1"
+      ]
+    }
+  ]
+}

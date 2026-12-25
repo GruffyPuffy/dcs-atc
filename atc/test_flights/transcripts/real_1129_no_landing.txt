@@ -8,10 +8,12 @@
 00:56 Adder 1-1 > ground: Adder one, ready to copy clearance
 00:56   GROUND: Adder 1-1, Ground, after departure turn left Exit South, 1500 ft or below. High terrain beyond the exit, expect immediate climb.
 01:10 Adder 1-1 > ground: after departure, turn left, exit south, 1,500 feet or below, Adder one
+01:10   GROUND: Adder 1-1, Ground, readback correct, advise when ready for taxi.
 01:16 Adder 1-1 > ground: Adder one, requesting taxi
 01:16   GROUND: Adder 1-1, Ground, cleared taxi Sierra Echo and hold short runway 25.
 01:26 Adder 1-1 > ground: cleared taxi, CRA, go and hold short, runway 25
 01:38 Adder 1-1 > ground: cleared taxi, Sierra Echo, and hold short, runway 25, Adder one one
+01:38   GROUND: Adder 1-1, Ground, readback correct.
 04:30 Adder 1-1 > ground: Adder one, holding short, runway to five.
 04:30   GROUND: Adder 1-1, Ground, contact Tower on channel 7.
 04:38 Adder 1-1 > ground: Adder one, channel seven, push

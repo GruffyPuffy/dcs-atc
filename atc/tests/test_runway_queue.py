@@ -290,3 +290,33 @@ def test_a_used_landing_clearance_is_not_said_again(colt, airfield):
     assert "cleared to land" in colt("say again, Colt 1", at=final)
     colt.pilot.landing_rollout_seen = True
     assert "cleared to land" not in (colt("say again, Colt 1") or "")
+
+
+def test_a_back_seater_is_not_in_the_way_of_their_own_jet(brain, airfield,
+                                                          clock):
+    """Debrief 2026-12-25: DCS names only the pilot, and the other one talks."""
+    brain.remember_speaker("Front", "Colt 1-1")
+    brain.remember_speaker("Back", "Colt 1-1")
+    lined_up = unit(airfield, "Colt11", 0.1)
+    lined_up.player = "Front"
+    other = unit(airfield, "Ford21", 0.3)
+    assert not brain._runway_busy([lined_up], exclude="Back")
+    assert brain._runway_busy([lined_up, other], exclude="Back")
+    assert brain._runway_busy([lined_up], exclude="Stranger")
+
+
+def test_no_takeoff_clearance_from_the_back_seat_before_lining_up(
+        brain, airfield, clock):
+    brain.remember_speaker("Back", "Colt 1-1")
+    pilot = brain._pilot("Colt 1-1")
+    pilot.phase, pilot.checked_in_at = Phase.HOLDING, "tower"
+    pilot.last_controller = "tower"
+    holding = unit(airfield, "Colt11", -0.05, -0.06)
+    holding.player = "Front"
+
+    def say(text):
+        return brain.handle(text, track(airfield, holding), T, [holding],
+                            "Back")
+    assert "line up and wait" in say("Tower, Colt 1, holding short runway 25")
+    assert say("Line up and wait 25, Colt 1") == ""
+    assert pilot.phase == Phase.LINEUP

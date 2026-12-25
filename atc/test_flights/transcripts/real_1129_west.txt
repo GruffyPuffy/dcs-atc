@@ -8,6 +8,7 @@
 01:06 Adder 1-1 > ground: Adder one, ready to copy clearance
 01:06   GROUND: Adder 1-1, Ground, after departure Exit West, 1500 ft or below.
 01:16 Adder 1-1 > ground: after departure, exit west, 1,500 feet or below, Adder one
+01:16   GROUND: Adder 1-1, Ground, readback correct, advise when ready for taxi.
 01:24 Adder 1-1 > ground: trainer, Adder one info
 01:42 Adder 1-1 > ground: Adder one requesting taxi
 01:42   GROUND: Adder 1-1, Ground, cleared taxi Sierra Echo and hold short runway 25.

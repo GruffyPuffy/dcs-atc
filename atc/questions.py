@@ -101,7 +101,7 @@ _PATTERNS: tuple[tuple[str, str], ...] = (
     ("pattern",
      rf"(?:how many)(?: {_TRAFFIC}| others?)?(?: (?:are|is))?(?: there)?"
      rf" {_PATTERN}"
-     rf"|(?:is there |are there |is |do you have |any |confirm )?"
+     rf"|(?:is there |are there |there |is |do you have |any |confirm )?"
      rf"(?:any )?(?:anyone|others?|any {_TRAFFIC}|{_TRAFFIC}|other {_TRAFFIC})(?: else)?"
      rf"(?: (?:is|are))? (?:{_PATTERN}|landing|inbound|departing)"
      r"|(?:is|confirm) (?:the )?(?:pattern|circuit) (?:is )?"

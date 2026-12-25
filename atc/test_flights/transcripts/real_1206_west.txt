@@ -8,6 +8,7 @@
 00:56   GROUND: Adder 1-1, stand by
 00:56   GROUND: Adder 1-1, Ground, after departure Exit West, 1500 ft or below.
 01:12 Adder 1-1 > ground: after departure, exit west, 1500 feet or below
+01:12   GROUND: Adder 1-1, Ground, readback correct, advise when ready for taxi.
 01:26 Adder 1-1 > ground: Adder one, I'd like to move along the taxiway here now for going for departure.
 01:26   GROUND: Adder 1-1, Ground, cleared taxi Sierra Echo and hold short runway 25.
 01:42 Adder 1-1 > ground: cleared taxi, Sierra Echo, and hold short, runway 25
@@ -41,6 +42,7 @@
 10:58   STINGRAY: Adder 1-1, Stingray, copy, RTB.
 11:04 * STINGRAY: Adder 1-1, Stingray, contact Kutaisi Control on channel 8.
 11:14 Adder 1-1 > stingray: I think it's time for me to go home to the base, I want to return.
+11:14   STINGRAY: Adder 1-1, Stingray, contact Kutaisi Control on channel 8.
 11:32 Adder 1-1 > stingray: Adder one, channel 8, push
 11:44 Adder 1-1 > control: Control, Adder one
 11:44   CONTROL: Adder 1-1, Control.

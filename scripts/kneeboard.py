@@ -99,6 +99,8 @@ PAGES = [
                 ("P", "Adder11, ready to copy clearance"),
                 ("GND", "Adder11, after departure turn right Exit North. 1500 ft or below"),
                 ("P", "After departure turn right, Exit North, 1500 ft or below, Adder11"),
+                # Not in the wiki; a deliberate deviation (kneeboard/README.md).
+                ("GND", "Adder11, readback correct, advise when ready for taxi"),
             ]),
             ("Taxi", [
                 ("P", "Adder11, requesting taxi."),

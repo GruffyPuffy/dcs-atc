@@ -115,7 +115,10 @@ FLIGHT = [
              "Colt 1, request departure clearance, intention to leave exit "
              "west",
          ]),
-    Call(G, "After departure Exit West, 1500 ft or below, Colt 1", "",
+    # The one deliberate deviation from the MA SOP: the wiki is silent here
+    # (see "readback correct" in brain.py `_handle_ground`).
+    Call(G, "After departure Exit West, 1500 ft or below, Colt 1",
+         "Colt 1-1, Ground, readback correct, advise when ready for taxi.",
          Phase.CLEARANCE, also=[
              "After departure, exit west, one thousand five hundred feet or below, Colt 1",
              "Exit west, fifteen hundred or below, Colt 1",

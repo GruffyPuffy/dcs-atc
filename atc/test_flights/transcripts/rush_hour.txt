@@ -28,6 +28,7 @@
 00:54 Dodge 4-1 > ground: Dodge 4-1, ready to copy clearance
 00:54   GROUND: Dodge 4-1, Ground, after departure Exit West, 1500 ft or below.
 00:58 Dodge 4-1 > ground: After departure Exit West, 1500 ft or below, Dodge 4-1
+00:58   GROUND: Dodge 4-1, Ground, readback correct, advise when ready for taxi.
 01:02 Dodge 4-1 > ground: Dodge 4-1, requesting taxi
 01:02   GROUND: Dodge 4-1, Ground, cleared taxi Sierra Echo and hold short runway 25.
 01:02 Enfield 5-1 > ground: Ground, Enfield 5-1
@@ -40,6 +41,7 @@
 01:14 Enfield 5-1 > ground: Enfield 5-1, ready to copy clearance
 01:14   GROUND: Enfield 5-1, Ground, after departure turn right Exit North, 1500 ft or below. High terrain beyond the exit, expect immediate climb.
 01:18 Enfield 5-1 > ground: After departure turn right, Exit North, 1500 ft or below, Enfield 5-1
+01:18   GROUND: Enfield 5-1, Ground, readback correct, advise when ready for taxi.
 01:22 Enfield 5-1 > ground: Enfield 5-1, requesting taxi
 01:22   GROUND: Enfield 5-1, Ground, cleared taxi Sierra Echo and hold short runway 25.
 01:22 Pontiac 6-1 > ground: Ground, Pontiac 6-1
@@ -52,6 +54,7 @@
 01:34 Pontiac 6-1 > ground: Pontiac 6-1, ready to copy clearance
 01:34   GROUND: Pontiac 6-1, Ground, after departure turn left Exit South, 1500 ft or below. High terrain beyond the exit, expect immediate climb.
 01:38 Pontiac 6-1 > ground: After departure turn left, Exit South, 1500 ft or below, Pontiac 6-1
+01:38   GROUND: Pontiac 6-1, Ground, readback correct, advise when ready for taxi.
 01:42 Pontiac 6-1 > ground: Pontiac 6-1, requesting taxi
 01:42   GROUND: Pontiac 6-1, Ground, cleared taxi Sierra Echo and hold short runway 25.
 01:42 Springfield 7-1 > ground: Ground, Springfield 7-1
@@ -64,6 +67,7 @@
 01:54 Springfield 7-1 > ground: Springfield 7-1, ready to copy clearance
 01:54   GROUND: Springfield 7-1, Ground, after departure Exit West, 1500 ft or below.
 01:58 Springfield 7-1 > ground: After departure Exit West, 1500 ft or below, Springfield 7-1
+01:58   GROUND: Springfield 7-1, Ground, readback correct, advise when ready for taxi.
 02:02 Springfield 7-1 > ground: Springfield 7-1, requesting taxi
 02:02   GROUND: Springfield 7-1, Ground, cleared taxi Sierra Echo and hold short runway 25.
 02:06 Springfield 7-1 > ground: Cleared taxi Sierra Echo and hold short Runway 25, Springfield 7-1
@@ -76,134 +80,129 @@
 04:10 * CONTROL: Colt 1-1, Control, contact Tower on channel 7.
 04:10 Colt 1-1 > control: Tower on 7, Colt 1-1
 04:40 * CONTROL: Ford 2-1, Control, contact Tower on channel 7.
-04:40 Dodge 4-1 > ground: Dodge 4-1 holding short, Runway 25
-04:40   GROUND: Dodge 4-1, Ground, contact Tower on channel 7.
 04:40 Ford 2-1 > control: Tower on 7, Ford 2-1
-04:42 Dodge 4-1 > ground: Tower on 7, Dodge 4-1
-04:44 Dodge 4-1 > tower: Tower, Dodge 4-1, at runway 25, ready for departure
-04:44   TOWER: Dodge 4-1, Tower, line up and wait runway 25.
-04:46 Dodge 4-1 > tower: Line up and wait 25, Dodge 4-1
-05:00 Enfield 5-1 > ground: Enfield 5-1 holding short, Runway 25
-05:00   GROUND: Enfield 5-1, Ground, contact Tower on channel 7.
 05:00 Colt 1-1 > tower: Tower, Colt 1-1, Entry East
 05:00   TOWER: Colt 1-1, Tower, report runway in sight.
 05:00 Colt 1-1 > tower: Report runway in sight, Colt 1-1
-05:02 Enfield 5-1 > ground: Tower on 7, Enfield 5-1
-05:04 Enfield 5-1 > tower: Tower, Enfield 5-1, at runway 25, ready for departure
-05:04   TOWER: Enfield 5-1, Tower, hold short runway 25, number 2 for departure.
+05:02 Dodge 4-1 > ground: Dodge 4-1 holding short, Runway 25
+05:02   GROUND: Dodge 4-1, Ground, contact Tower on channel 7.
+05:04 Dodge 4-1 > ground: Tower on 7, Dodge 4-1
+05:06 Dodge 4-1 > tower: Tower, Dodge 4-1, at runway 25, ready for departure
+05:06   TOWER: Dodge 4-1, Tower, line up and wait runway 25.
+05:08 Dodge 4-1 > tower: Line up and wait 25, Dodge 4-1
 05:10 * CONTROL: Uzi 3-1, Control, contact Tower on channel 7.
 05:10 Uzi 3-1 > control: Tower on 7, Uzi 3-1
-05:20 * TOWER: Dodge 4-1, Tower, fly runway heading, cleared for takeoff runway 25.
-05:20 Dodge 4-1 > tower: Runway heading, cleared for take-off, 25, Dodge 4-1
-05:20 Pontiac 6-1 > ground: Pontiac 6-1 holding short, Runway 25
-05:20   GROUND: Pontiac 6-1, Ground, contact Tower on channel 7.
-05:22 Pontiac 6-1 > ground: Tower on 7, Pontiac 6-1
-05:24 Pontiac 6-1 > tower: Tower, Pontiac 6-1, at runway 25, ready for departure
-05:24   TOWER: Pontiac 6-1, Tower, hold short, runway 25 is occupied.
+05:22 Enfield 5-1 > ground: Enfield 5-1 holding short, Runway 25
+05:22   GROUND: Enfield 5-1, Ground, contact Tower on channel 7.
+05:24 Enfield 5-1 > ground: Tower on 7, Enfield 5-1
+05:26 Enfield 5-1 > tower: Tower, Enfield 5-1, at runway 25, ready for departure
+05:26   TOWER: Enfield 5-1, Tower, hold short runway 25, number 2 for departure.
 05:32 Ford 2-1 > tower: Tower, Ford 2-1, Entry East
 05:32   TOWER: Ford 2-1, Tower, report runway in sight.
 05:32 Ford 2-1 > tower: Report runway in sight, Ford 2-1
 05:38 Colt 1-1 > tower: Colt 1-1, runway in sight
 05:38   TOWER: Colt 1-1, Tower, cleared for left overhead break runway 25.
-05:40 Springfield 7-1 > ground: Springfield 7-1 holding short, Runway 25
-05:40   GROUND: Springfield 7-1, Ground, contact Tower on channel 7.
 05:40 Colt 1-1 > tower: Cleared for left overhead break runway 25, Colt 1-1
-05:42 Springfield 7-1 > ground: Tower on 7, Springfield 7-1
-05:44 Springfield 7-1 > tower: Tower, Springfield 7-1, at runway 25, ready for departure
-05:44   TOWER: Springfield 7-1, Tower, hold short, runway 25 is occupied.
-05:56 * TOWER: Enfield 5-1, Tower, line up and wait runway 25.
-05:56 Enfield 5-1 > tower: Line up and wait 25, Enfield 5-1
+05:42 * TOWER: Dodge 4-1, Tower, fly runway heading, cleared for takeoff runway 25.
+05:42 Dodge 4-1 > tower: Runway heading, cleared for take-off, 25, Dodge 4-1
+05:42 Pontiac 6-1 > ground: Pontiac 6-1 holding short, Runway 25
+05:42   GROUND: Pontiac 6-1, Ground, contact Tower on channel 7.
+05:44 Pontiac 6-1 > ground: Tower on 7, Pontiac 6-1
+05:46 Pontiac 6-1 > tower: Tower, Pontiac 6-1, at runway 25, ready for departure
+05:46   TOWER: Pontiac 6-1, Tower, hold short, runway 25 is occupied.
+06:02 Springfield 7-1 > ground: Springfield 7-1 holding short, Runway 25
+06:02   GROUND: Springfield 7-1, Ground, contact Tower on channel 7.
 06:02 Uzi 3-1 > tower: Tower, Uzi 3-1, Entry East
 06:02   TOWER: Uzi 3-1, Tower, report runway in sight.
 06:02 Uzi 3-1 > tower: Report runway in sight, Uzi 3-1
+06:04 Springfield 7-1 > ground: Tower on 7, Springfield 7-1
+06:06 Springfield 7-1 > tower: Tower, Springfield 7-1, at runway 25, ready for departure
+06:06   TOWER: Springfield 7-1, Tower, hold short, runway 25 is occupied.
 06:10 Ford 2-1 > tower: Ford 2-1, runway in sight
 06:10   TOWER: Ford 2-1, Tower, cleared for left overhead break runway 25.
 06:12 Ford 2-1 > tower: Cleared for left overhead break runway 25, Ford 2-1
-06:30 * TOWER: Enfield 5-1, Tower, right turnout, cleared for takeoff runway 25.
-06:30 Enfield 5-1 > tower: Right turn out, cleared for take-off, 25, Enfield 5-1
+06:18 * TOWER: Enfield 5-1, Tower, line up and wait runway 25.
+06:18 Enfield 5-1 > tower: Line up and wait 25, Enfield 5-1
 06:34 Colt 1-1 > tower: Colt 1-1, in the break
 06:40 Uzi 3-1 > tower: Uzi 3-1, runway in sight
 06:40   TOWER: Uzi 3-1, Tower, cleared for left overhead break runway 25.
 06:42 Uzi 3-1 > tower: Cleared for left overhead break runway 25, Uzi 3-1
-07:06 * TOWER: Pontiac 6-1, Tower, line up and wait runway 25.
-07:06 Pontiac 6-1 > tower: Line up and wait 25, Pontiac 6-1
+06:52 * TOWER: Enfield 5-1, Tower, right turnout, cleared for takeoff runway 25.
+06:52 Enfield 5-1 > tower: Right turn out, cleared for take-off, 25, Enfield 5-1
 07:06 Ford 2-1 > tower: Ford 2-1, in the break
 07:36 Uzi 3-1 > tower: Uzi 3-1, in the break
-07:38 * TOWER: Dodge 4-1, Tower, contact Control on channel 8.
-07:38 Dodge 4-1 > tower: Control on 8, Dodge 4-1
-07:40 * TOWER: Pontiac 6-1, Tower, left turnout, cleared for takeoff runway 25.
-07:40 Dodge 4-1 > control: Control, Dodge 4-1, at 1500 ft
-07:40   CONTROL: Dodge 4-1, Control, radar contact, climb to Angels 12.
-07:40 Pontiac 6-1 > tower: Left turn out, cleared for take-off, 25, Pontiac 6-1
 07:40 Colt 1-1 > tower: Colt 1-1, turning final
-07:40   TOWER: Colt 1-1, Tower, continue approach, runway 25 is occupied.
-07:42 Dodge 4-1 > control: Climbing to Angels 12, Dodge 4-1
+07:40   TOWER: Colt 1-1, Tower, wind calm, runway 25, cleared to land.
+07:40 Colt 1-1 > tower: Runway 25, cleared to land, Colt 1-1
+08:00 * TOWER: Dodge 4-1, Tower, contact Control on channel 8.
+08:00 Dodge 4-1 > tower: Control on 8, Dodge 4-1
+08:02 Dodge 4-1 > control: Control, Dodge 4-1, at 1500 ft
+08:02   CONTROL: Dodge 4-1, Control, radar contact, climb to Angels 12.
+08:04 Dodge 4-1 > control: Climbing to Angels 12, Dodge 4-1
 08:12 Ford 2-1 > tower: Ford 2-1, turning final
-08:12   TOWER: Ford 2-1, Tower, continue approach, runway 25 is occupied.
-08:16 * TOWER: Colt 1-1, Tower, wind calm, runway 25, cleared to land.
-08:30 Colt 1-1 > tower: Colt 1-1 on final
-08:30   TOWER: Colt 1-1, you are already cleared to land runway 25.
-08:32 Colt 1-1 > tower: Runway 25, cleared to land, Colt 1-1
+08:12   TOWER: Ford 2-1, Tower, number 2, traffic ahead on final, continue approach.
 08:42 Uzi 3-1 > tower: Uzi 3-1, turning final
 08:42   TOWER: Uzi 3-1, Tower, number 3, traffic ahead on final, continue approach.
 09:02 Ford 2-1 > tower: Ford 2-1 on final
 09:02   TOWER: Ford 2-1, Tower, continue approach, runway 25 is occupied.
-09:06 * TOWER: Enfield 5-1, Tower, high terrain ahead, climb when clear of the zone, contact Control on channel 8.
 09:06 * TOWER: Ford 2-1, Tower, go around, traffic on the runway.
-09:06 Enfield 5-1 > tower: Control on 8, Enfield 5-1
-09:08 Enfield 5-1 > control: Control, Enfield 5-1, at 1500 ft
-09:08   CONTROL: Enfield 5-1, Control, radar contact, climb to Angels 13.
-09:10 Enfield 5-1 > control: Climbing to Angels 13, Enfield 5-1
 09:18 Ford 2-1 > tower: Going around, Ford 2
-09:26 * CONTROL: Dodge 4-1, Control, contact Stingray on channel 3.
-09:26 Dodge 4-1 > control: Stingray on 3, Dodge 4-1
+09:28 * TOWER: Enfield 5-1, Tower, high terrain ahead, climb when clear of the zone, contact Control on channel 8.
+09:28 Enfield 5-1 > tower: Control on 8, Enfield 5-1
+09:30 Enfield 5-1 > control: Control, Enfield 5-1, at 1500 ft
+09:30   CONTROL: Enfield 5-1, Control, radar contact, climb to Angels 13.
+09:32 Enfield 5-1 > control: Climbing to Angels 13, Enfield 5-1
 09:32 Uzi 3-1 > tower: Uzi 3-1 on final
 09:32   TOWER: Uzi 3-1, Tower, continue approach, runway 25 is occupied.
 09:36 * TOWER: Uzi 3-1, Tower, go around, traffic on the runway.
+09:48 * CONTROL: Dodge 4-1, Control, contact Stingray on channel 3.
+09:48 Dodge 4-1 > control: Stingray on 3, Dodge 4-1
 09:48 Uzi 3-1 > tower: Going around, Uzi 3
 09:56 Colt 1-1 > tower: vacate left, Colt 1-1
-10:04 * TOWER: Springfield 7-1, Tower, line up and wait runway 25.
+10:04 * TOWER: Pontiac 6-1, Tower, line up and wait runway 25.
 10:04 * TOWER: Colt 1-1, Tower, contact Ground on channel 6.
-10:04 Springfield 7-1 > tower: Line up and wait 25, Springfield 7-1
-10:14 * TOWER: Pontiac 6-1, Tower, high terrain ahead, climb when clear of the zone, contact Control on channel 8.
-10:14 Pontiac 6-1 > tower: Control on 8, Pontiac 6-1
-10:16 Pontiac 6-1 > control: Control, Pontiac 6-1, at 1500 ft
-10:16   CONTROL: Pontiac 6-1, Control, radar contact, climb to Angels 14.
-10:18 Pontiac 6-1 > control: Climbing to Angels 14, Pontiac 6-1
+10:04 Pontiac 6-1 > tower: Line up and wait 25, Pontiac 6-1
 10:18 Colt 1-1 > tower: Ground on 6, Colt 1-1
 10:20 Colt 1-1 > ground: Ground, Colt 1-1
 10:20   GROUND: Colt 1-1, Ground.
 10:22 Colt 1-1 > ground: Colt 1-1, runway 25 vacated, requesting taxi to parking
 10:22   GROUND: Colt 1-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
 10:24 Colt 1-1 > ground: Cleared to Ramp South via Bravo November Alpha Whiskey, Colt 1-1
-10:38 * TOWER: Springfield 7-1, Tower, fly runway heading, cleared for takeoff runway 25.
-10:38 Springfield 7-1 > tower: Runway heading, cleared for take-off, 25, Springfield 7-1
-11:04 * CONTROL: Enfield 5-1, Control, contact Stingray on channel 3.
-11:04 Enfield 5-1 > control: Stingray on 3, Enfield 5-1
+10:38 * TOWER: Pontiac 6-1, Tower, left turnout, cleared for takeoff runway 25.
+10:38 Pontiac 6-1 > tower: Left turn out, cleared for take-off, 25, Pontiac 6-1
+11:26 * CONTROL: Enfield 5-1, Control, contact Stingray on channel 3.
 11:26 * TOWER: Ford 2-1, Tower, wind calm, runway 25, cleared to land.
+11:26 Enfield 5-1 > control: Stingray on 3, Enfield 5-1
 11:38 Ford 2-1 > tower: Runway 25, cleared to land, Ford 2-1
 11:56 * TOWER: Uzi 3-1, Tower, number 2, traffic ahead on final, continue approach.
 12:10 * TOWER: Uzi 3-1, Tower, go around, traffic on the runway.
-12:22 * CONTROL: Pontiac 6-1, Control, contact Stingray on channel 3.
-12:22 Pontiac 6-1 > control: Stingray on 3, Pontiac 6-1
 12:22 Uzi 3-1 > tower: Going around, Uzi 3
-12:56 * TOWER: Springfield 7-1, Tower, contact Control on channel 8.
-12:56 Springfield 7-1 > tower: Control on 8, Springfield 7-1
-12:58 Springfield 7-1 > control: Control, Springfield 7-1, at 1500 ft
-12:58   CONTROL: Springfield 7-1, Control, radar contact, climb to Angels 15.
-13:00 Springfield 7-1 > control: Climbing to Angels 15, Springfield 7-1
 13:02 Ford 2-1 > tower: vacate left, Ford 2-1
+13:10 * TOWER: Springfield 7-1, Tower, line up and wait runway 25.
 13:10 * TOWER: Ford 2-1, Tower, contact Ground on channel 6.
+13:10 Springfield 7-1 > tower: Line up and wait 25, Springfield 7-1
+13:12 * TOWER: Pontiac 6-1, Tower, high terrain ahead, climb when clear of the zone, contact Control on channel 8.
+13:12 Pontiac 6-1 > tower: Control on 8, Pontiac 6-1
+13:14 Pontiac 6-1 > control: Control, Pontiac 6-1, at 1500 ft
+13:14   CONTROL: Pontiac 6-1, Control, radar contact, climb to Angels 14.
+13:16 Pontiac 6-1 > control: Climbing to Angels 14, Pontiac 6-1
 13:24 Ford 2-1 > tower: Ground on 6, Ford 2-1
 13:26 Ford 2-1 > ground: Ground, Ford 2-1
 13:26   GROUND: Ford 2-1, Ground.
 13:28 Ford 2-1 > ground: Ford 2-1, runway 25 vacated, requesting taxi to parking
 13:28   GROUND: Ford 2-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
 13:30 Ford 2-1 > ground: Cleared to Ramp South via Bravo November Alpha Whiskey, Ford 2-1
+13:44 * TOWER: Springfield 7-1, Tower, fly runway heading, cleared for takeoff runway 25.
+13:44 Springfield 7-1 > tower: Runway heading, cleared for take-off, 25, Springfield 7-1
 14:30 * TOWER: Uzi 3-1, Tower, wind calm, runway 25, cleared to land.
 14:42 Uzi 3-1 > tower: Runway 25, cleared to land, Uzi 3-1
-15:14 * CONTROL: Springfield 7-1, Control, contact Stingray on channel 3.
-15:14 Springfield 7-1 > control: Stingray on 3, Springfield 7-1
+15:20 * CONTROL: Pontiac 6-1, Control, contact Stingray on channel 3.
+15:20 Pontiac 6-1 > control: Stingray on 3, Pontiac 6-1
+16:02 * TOWER: Springfield 7-1, Tower, contact Control on channel 8.
+16:02 Springfield 7-1 > tower: Control on 8, Springfield 7-1
+16:04 Springfield 7-1 > control: Control, Springfield 7-1, at 1500 ft
+16:04   CONTROL: Springfield 7-1, Control, radar contact, climb to Angels 15.
+16:06 Springfield 7-1 > control: Climbing to Angels 15, Springfield 7-1
 16:06 Uzi 3-1 > tower: vacate left, Uzi 3-1
 16:14 * TOWER: Uzi 3-1, Tower, contact Ground on channel 6.
 16:28 Uzi 3-1 > tower: Ground on 6, Uzi 3-1
@@ -212,3 +211,5 @@
 16:32 Uzi 3-1 > ground: Uzi 3-1, runway 25 vacated, requesting taxi to parking
 16:32   GROUND: Uzi 3-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
 16:34 Uzi 3-1 > ground: Cleared to Ramp South via Bravo November Alpha Whiskey, Uzi 3-1
+18:20 * CONTROL: Springfield 7-1, Control, contact Stingray on channel 3.
+18:20 Springfield 7-1 > control: Stingray on 3, Springfield 7-1

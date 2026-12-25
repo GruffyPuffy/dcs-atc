@@ -812,13 +812,13 @@ def test_ground_runway_qnh_readback(brain):
 # to say. When a next instruction follows, the controller just gives it (no
 # "readback correct"). These tests lock that rule in.
 
-def test_correct_readback_is_silent_when_a_next_step_follows(brain):
-    # Departure clearance readback -> next step is the taxi request: silent.
+def test_departure_readback_is_confirmed_with_the_next_step(brain):
+    # A deliberate deviation from the MA SOP, which is silent here.
     brain.handle("Ground, Colt 1, ready to copy clearance",
                  controller=Controller.GROUND)
     reply = brain.handle("After departure turn right Exit West, 1500 ft or below, Colt 1",
                          controller=Controller.GROUND)
-    assert reply == ""
+    assert "readback correct, advise when ready for taxi" in reply
 
 
 def test_correct_readback_is_acknowledged_when_nothing_follows(brain):
@@ -852,13 +852,11 @@ def test_incomplete_readback_still_coaches(brain):
 
 def test_ground_clearance_readback_without_exit_word(brain):
     # STT may drop the "Exit" prefix; the gate name alone must still read back.
-    # A correct readback with a next step (taxi) is SILENT (no "readback
-    # correct") — the controller just waits for the taxi request.
     brain.handle("Ground, Colt 1, ready to copy clearance",
                  controller=Controller.GROUND)
     reply = brain.handle("After departure turn right West 1500 ft or below, Colt 1",
                          controller=Controller.GROUND)
-    assert reply == ""
+    assert "readback correct, advise when ready for taxi" in reply
 
 
 def test_ground_clearance_readback_accepts_stt_x_it_exit(brain):
@@ -875,10 +873,10 @@ def test_ground_clearance_readback_accepts_stt_x_it_exit(brain):
 def test_ground_clearance_readback_correct(brain):
     brain.handle("Ground, Colt 1, ready to copy clearance",
                  controller=Controller.GROUND)
-    # Runway 25 assigns Exit West; a correct, complete readback is silent.
+    # Runway 25 assigns Exit West; a correct, complete readback is confirmed.
     reply = brain.handle("After departure turn right Exit West, 1500 ft or below, Colt 1",
                          controller=Controller.GROUND)
-    assert reply == ""
+    assert "readback correct, advise when ready for taxi" in reply
 
 
 def test_ground_taxi_readback_correct(brain):
@@ -1254,7 +1252,7 @@ def test_compound_number_readback_is_accepted():
     reply = brain.handle(
         "After departure Exit East, 1500 ft or below, Colt 1",
         controller=Controller.GROUND)
-    assert reply == ""  # complete readback: silence, not "say again"
+    assert "readback correct, advise when ready for taxi" in reply
 
 
 def test_readback_ignores_the_callsign_number(brain):
@@ -1266,7 +1264,7 @@ def test_readback_ignores_the_callsign_number(brain):
     reply = brain.handle(
         "After departure, turn right, exit west, 1500 feet or below, Colt 11",
         controller=Controller.GROUND)
-    assert reply == ""
+    assert "readback correct, advise when ready for taxi" in reply
 
 
 def test_taxi_readback_ignores_the_callsign_number(brain):
@@ -6791,3 +6789,25 @@ def test_self_move_to_ground_from_airborne_is_taxi(brain):
         assert pilot.phase == phase
         brain.handle("Ground, Colt 1", controller=Controller.GROUND)
         assert pilot.phase == Phase.TAXI, phase
+
+
+def test_an_old_push_does_not_stand_in_the_way_of_the_rtb(brain, monkeypatch):
+    """Whoever calls Stingray is still there (debrief 2026-12-25)."""
+    from ctr import AircraftTrack
+    clock = [1000.0]
+    monkeypatch.setattr("brain.time.monotonic", lambda: clock[0])
+    pilot = _stingray(brain)
+    pilot.pending_handoff_to = "control"  # a push they did not follow
+    near = AircraftTrack(callsign="Colt 1", inside=False, lat=42.0, lon=42.0,
+                         alt_ft=15000, distance_nm=35, relative="35 miles")
+
+    def say(text):
+        return brain.handle(text, near, controller=Controller.STINGRAY)
+    say("Control on 8, Colt 1")  # the readback is no sign of that
+    assert pilot.pending_handoff_to == "control"
+    assert "copy, RTB" in say("Stingray, Colt 1, RTB")
+    clock[0] += 6
+    push = brain.check_stingray_rtb_handoff("Colt 1", near)
+    assert push and "contact Kutaisi Control" in push
+    clock[0] += 30  # missed that one: they ask again
+    assert "ontrol on channel" in say("Stingray, Colt 1, RTB")

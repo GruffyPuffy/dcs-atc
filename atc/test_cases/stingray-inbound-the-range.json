@@ -1,0 +1,377 @@
+{
+  "name": "stingray-inbound-the-range",
+  "why": "A flight on its way out to the range was sent back to Control",
+  "source": {
+    "sortie": "Savage 1-1 20261225-180356",
+    "at": "18:25:39",
+    "state": "recorded"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "weather": "CAVOK",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "next_climb_angels": 13,
+    "mode": "coach",
+    "solo": false,
+    "active_pilots": [
+      "Savage 1-1",
+      "Beaver 2-1"
+    ],
+    "flights": [
+      "Springfield",
+      "Enfield4 F",
+      "Palehorse",
+      "Pontiac",
+      "Rattler",
+      "Enfield",
+      "Python",
+      "Apache",
+      "Beaver",
+      "Savage",
+      "Heavy",
+      "Dodge",
+      "Devil",
+      "Chevy",
+      "Venom",
+      "Hawk",
+      "Ford",
+      "Hawg",
+      "Crow",
+      "Colt",
+      "Uzi",
+      "Pig"
+    ],
+    "speaker": "Pilot",
+    "speaker_known": true,
+    "callsign": "Savage 1-1",
+    "agency": "stingray",
+    "pilots": {
+      "Beaver 2-1": {
+        "checked_in_at": "tower",
+        "last_controller": "tower",
+        "last_reply": "Beaver 2-1, Tower, roger.",
+        "origin_ramp": "Ramp South"
+      },
+      "Savage 1-1": {
+        "checked_in_at": "stingray",
+        "climb_issued": true,
+        "control_checkin_received": true,
+        "control_replay": "Savage 1-1, Control, contact Stingray on channel 3.",
+        "departure_climb_angels": 12,
+        "departure_handoff_announced": true,
+        "departure_handoff_gate": "North",
+        "departure_handoff_zone_seen": true,
+        "exit_gate": "North",
+        "formation": 1,
+        "ground_checkin_seen": true,
+        "ground_information_complete": true,
+        "last_clearance": "Savage 1-1, Tower, right turnout, cleared for takeoff runway 25.",
+        "last_controller": "stingray",
+        "last_reply": "Savage 1-1, Stingray, radar contact.",
+        "line_up_at": 8949.27044417,
+        "origin_ramp": "Ramp East",
+        "phase": "Stingray",
+        "stingray_handoff_announced": true,
+        "stingray_radar_contact_confirmed": true
+      }
+    },
+    "track": null,
+    "traffic": [
+      {
+        "callsign": "FormupOrbit_2#001-01",
+        "player": "",
+        "lat": 41.936219486611,
+        "lon": 42.66739433666,
+        "alt_ft": 17984.329183511396,
+        "type": "F-15ESE",
+        "heading": 229.59935831262,
+        "speed_kt": 364.14726562416445,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "Savage11",
+        "player": "Other 1",
+        "lat": 42.37697765889,
+        "lon": 42.179174792604,
+        "alt_ft": 12064.51576208068,
+        "type": "F-4E-45MC",
+        "heading": 260.75822296045,
+        "speed_kt": 337.4455031783529,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "FormupOrbit_3#001-01",
+        "player": "",
+        "lat": 41.89304066218,
+        "lon": 42.681234393302,
+        "alt_ft": 15999.99935914696,
+        "type": "F-16C_50",
+        "heading": 49.735253316373,
+        "speed_kt": 352.86243062111936,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "FormupOrbit_1#001-01",
+        "player": "",
+        "lat": 41.868323519284,
+        "lon": 42.655104427843,
+        "alt_ft": 12000.190955086515,
+        "type": "A-10C_2",
+        "heading": 51.241385896407,
+        "speed_kt": 230.76215870024876,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "STINGRAY1 @IFF:6001",
+        "player": "",
+        "lat": 41.8390828352,
+        "lon": 42.655883535139,
+        "alt_ft": 29000.000640673043,
+        "type": "E-3A",
+        "heading": 53.864768479197,
+        "speed_kt": 428.37001598524404,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "TEXACO4 104Y (USAF) @IFF:6104",
+        "player": "",
+        "lat": 41.870663846422,
+        "lon": 42.14492845698,
+        "alt_ft": 14000.002242705812,
+        "type": "KC-135",
+        "heading": 91.484784715518,
+        "speed_kt": 228.27628628076073,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "TEXACO2 102Y (USAF) @IFF:6102",
+        "player": "",
+        "lat": 42.419662728919,
+        "lon": 41.965220922442,
+        "alt_ft": 16000.000961119727,
+        "type": "KC-135",
+        "heading": 268.1397756717,
+        "speed_kt": 367.50790192640096,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "ARCO1 101Y (USN) @IFF:6101",
+        "player": "",
+        "lat": 42.476334140925,
+        "lon": 41.821113402045,
+        "alt_ft": 18020.00030750666,
+        "type": "KC135MPRS",
+        "heading": 87.475738051541,
+        "speed_kt": 356.6326322237901,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "F-4Drone_1#001-01",
+        "player": "",
+        "lat": 40.798866035053,
+        "lon": 42.322410914482,
+        "alt_ft": 19990.711762756324,
+        "type": "F-4E-45MC",
+        "heading": 179.95356161971,
+        "speed_kt": 455.1949736276276,
+        "coalition": 1,
+        "category": 0
+      },
+      {
+        "callsign": "ARCO5 105Y (USN) @IFF:6105",
+        "player": "",
+        "lat": 43.48236510168,
+        "lon": 41.469764603191,
+        "alt_ft": 19999.99999992,
+        "type": "KC135MPRS",
+        "heading": 168.7325443445,
+        "speed_kt": 365.3954519707777,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "CVN_SHELL3 103Y (USN)_01#001-01",
+        "player": "",
+        "lat": 41.998888823978,
+        "lon": 40.412017040668,
+        "alt_ft": 8001.001713437812,
+        "type": "S-3B Tanker",
+        "heading": 58.206096626432,
+        "speed_kt": 279.32441021939417,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "An-26Drone_1#001-01",
+        "player": "",
+        "lat": 40.624540924376,
+        "lon": 41.962955604473,
+        "alt_ft": 25999.999359106958,
+        "type": "Tu-95MS",
+        "heading": 182.70930568351,
+        "speed_kt": 456.2836032360454,
+        "coalition": 1,
+        "category": 0
+      },
+      {
+        "callsign": "F-4Drone_3#001-01",
+        "player": "",
+        "lat": 40.561860237132,
+        "lon": 42.425860776036,
+        "alt_ft": 24999.999999900003,
+        "type": "F-4E-45MC",
+        "heading": 0.57624972233347,
+        "speed_kt": 442.63868662034776,
+        "coalition": 1,
+        "category": 0
+      },
+      {
+        "callsign": "F-4Drone_4#001-01",
+        "player": "",
+        "lat": 40.55551207112,
+        "lon": 41.981690779007,
+        "alt_ft": 24999.999999900003,
+        "type": "F-4E-45MC",
+        "heading": 181.50700063269,
+        "speed_kt": 456.35974709276735,
+        "coalition": 1,
+        "category": 0
+      },
+      {
+        "callsign": "CVN_RescueHelicopter_01#001-01",
+        "player": "",
+        "lat": 41.97388582371,
+        "lon": 40.172115901511,
+        "alt_ft": 256.29616784821695,
+        "type": "SH-60B",
+        "heading": 235.29426549466,
+        "speed_kt": 21.07865406453334,
+        "coalition": 2,
+        "category": 1
+      },
+      {
+        "callsign": "F-4Drone_2#001-01",
+        "player": "",
+        "lat": 40.454941002308,
+        "lon": 42.23894608829,
+        "alt_ft": 19999.99999992,
+        "type": "F-4E-45MC",
+        "heading": 0.44781285105565,
+        "speed_kt": 443.8374783418778,
+        "coalition": 1,
+        "category": 0
+      },
+      {
+        "callsign": "AWACS_RED1",
+        "player": "",
+        "lat": 40.001751137941,
+        "lon": 42.03793310964,
+        "alt_ft": 29000.000640673043,
+        "type": "E-3A",
+        "heading": 96.034932457378,
+        "speed_kt": 433.82338032241955,
+        "coalition": 1,
+        "category": 0
+      },
+      {
+        "callsign": "AWACS_RED3",
+        "player": "",
+        "lat": 44.542355046137,
+        "lon": 43.046701351165,
+        "alt_ft": 29004.021591911544,
+        "type": "E-3A",
+        "heading": 65.769186853649,
+        "speed_kt": 430.2223327987713,
+        "coalition": 1,
+        "category": 0
+      },
+      {
+        "callsign": "Drone_62#001-02",
+        "player": "",
+        "lat": 42.850627327284,
+        "lon": 38.739447615667,
+        "alt_ft": 19998.3595799725,
+        "type": "Tu-22M3",
+        "heading": 358.95266424845,
+        "speed_kt": 453.5304261049366,
+        "coalition": 1,
+        "category": 0
+      },
+      {
+        "callsign": "Drone_61#001-01",
+        "player": "",
+        "lat": 42.863151059423,
+        "lon": 38.727392445744,
+        "alt_ft": 20000.00961175563,
+        "type": "Tu-22M3",
+        "heading": 358.95237681811,
+        "speed_kt": 443.8100131690252,
+        "coalition": 1,
+        "category": 0
+      },
+      {
+        "callsign": "AWACS_RED2",
+        "player": "",
+        "lat": 43.572639011025,
+        "lon": 37.993292937857,
+        "alt_ft": 29999.99999988,
+        "type": "E-3A",
+        "heading": 303.15943888869,
+        "speed_kt": 422.80853920053517,
+        "coalition": 1,
+        "category": 0
+      },
+      {
+        "callsign": "STINGRAY2 @IFF:6002",
+        "player": "",
+        "lat": 43.717973085114,
+        "lon": 37.624844480244,
+        "alt_ft": 29000.000640673043,
+        "type": "E-3A",
+        "heading": 303.11997913289,
+        "speed_kt": 422.81162150445954,
+        "coalition": 2,
+        "category": 0
+      }
+    ]
+  },
+  "steps": [
+    {
+      "say": "and the savage 1-1 inbound Romeo 8-2 for bombing run",
+      "logged_reply": [
+        "Savage 1-1, Stingray, contact Kutaisi Control on channel 8."
+      ],
+      "expect": {
+        "contains": [
+          "roger"
+        ],
+        "not_contains": [
+          "Control on channel"
+        ],
+        "state": {
+          "phase": "Stingray",
+          "pending_handoff_to": ""
+        }
+      },
+      "also": [
+        "Savage 1-1, inbound the range",
+        "Savage 1-1, inbound Romeo 82",
+        "Savage 1-1 inbound to the target area"
+      ]
+    }
+  ]
+}

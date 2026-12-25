@@ -51,6 +51,7 @@
     "ground_info_readback_prompt": "{callsign}, {ground}, read back runway {runway} and QNH {qnh} first.",
     "ground_info_runway_correction": "{callsign}, {ground}, negative, runway {runway} in use, QNH {qnh}.",
     "ground_info_final_continue": "{callsign}, {ground}, negative, runway {runway} in use, QNH {qnh}. No further readback needed.",
+    "departure_readback": "{callsign}, {ground}, readback correct, advise when ready for taxi.",
     "readback_correct": "{callsign}, {agency}, readback correct.",
     "readback_incomplete_retry": "{callsign}, {agency}, negative, {item}.",
     "readback_incomplete": "{callsign}, {agency}, negative, {item}. No further readback needed.",

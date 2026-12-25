@@ -299,9 +299,9 @@ def test_full_departure_two_ship(airfield, brain):
                               "with information Charlie", Controller.GROUND)
     r = sc.say("Colt 1, ready to copy clearance", Controller.GROUND)
     assert "after departure" in r.lower() and "1500 ft or below" in r
-    # A correct readback with a next step (taxi) is silent.
-    assert sc.say(
-        "After departure Exit West, 1500 ft or below, Colt 1", Controller.GROUND) == ""
+    # The departure clearance is always confirmed.
+    assert "readback correct" in sc.say(
+        "After departure Exit West, 1500 ft or below, Colt 1", Controller.GROUND)
     r = sc.say("Colt 1, requesting taxi", Controller.GROUND)
     assert "cleared taxi" in r.lower()
     assert sc.say(
@@ -1303,8 +1303,8 @@ def test_full_lifecycle_all_pages(airfield, brain):
     r = sc.say("Colt 1, ready to copy clearance", Controller.GROUND)
     assert "after departure" in r.lower()
     assert sc.phase() == Phase.CLEARANCE
-    assert sc.say(
-        "After departure Exit West, 1500 ft or below, Colt 1", Controller.GROUND) == ""
+    assert "readback correct" in sc.say(
+        "After departure Exit West, 1500 ft or below, Colt 1", Controller.GROUND)
 
     r = sc.say("Colt 1, requesting taxi", Controller.GROUND)
     assert "cleared taxi" in r.lower()

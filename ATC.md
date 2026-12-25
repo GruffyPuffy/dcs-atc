@@ -251,7 +251,7 @@ channel.
 | "Ground, Colt 1, two-ship Hornets on Ramp South" | **check-in + position** (no ATIS) | "Colt 1, Ground, weather is CAVOK. Wind 270, 2 knots, runway 25 in use, QNH 2992." (Ground reads out the weather when the pilot has not listened to ATIS) |
 | "…with information Charlie" | **check-in + ATIS** | "Colt 1, Ground, runway 25 in use, QNH 2992." (the pilot already has the weather from ATIS) |
 | "Ground, Colt 1, ready to copy clearance" | **clearance** | "Colt 1, Ground, after departure Exit West, 1500 ft or below." (exit + turn follow the active runway) |
-| "After departure Exit West, 1500 ft or below, Colt 1" | **readback** | *(silent — the next step is the taxi request)* |
+| "After departure Exit West, 1500 ft or below, Colt 1" | **readback** | "Colt 1, Ground, readback correct, advise when ready for taxi." |
 | "Ground, Colt 1, requesting taxi" | **taxi** | "Colt 1, Ground, cleared taxi Sierra Echo and hold short runway 25." |
 | "Cleared taxi Sierra Echo and hold short runway 25, Colt 1" | **readback** | *(silent — the next step is the hold-short report)* |
 | "Colt 1, holding short runway 25" | **hold short** (after taxi) | "Colt 1, Ground, contact Tower on channel 7." |
@@ -285,7 +285,8 @@ understood. They answer the pilot without changing the flow:
 | Pilot says (examples) | Reply |
 | --- | --- |
 | "Tower, Colt 1, wind check" / "…say wind" | "Colt 1, Tower, wind 210, 8 knots." Tower still expects the same next call. |
-| "Ground, Colt 1, ready to copy clearance, exit north" | The clearance with Exit North, if that exit is valid for the active runway. Otherwise Ground assigns one as usual. |
+| "Ground, Colt 1, ready to copy clearance, exit north" | The clearance with Exit North, if the active runway allows it. Otherwise "unable Exit East, after departure Exit West, …". Also: "northern departure", "exit north if possible", "heading out to the north" at check-in. |
+| "Colt 1, request exit north" after the clearance | Ground gives a new clearance with that exit, also while taxiing. Tower, before line-up: "Exit North approved." |
 | "Colt 1, button seven" / "preset seven" / "push to tactical" | *(silent)*, the same as "channel seven" / "push to Stingray" |
 | "Stingray, Colt 1, what's my position from Bulls?" | The radar position. |
 | "marking Kutaisi, two, eight, six, four, forty five" / "marking Kutaisi to the west, 30 miles" | Understood as a position and answered from radar |
@@ -321,12 +322,22 @@ follows this rule:
 | Readback | Next step? | Reply |
 | --- | --- | --- |
 | Ground runway/QNH ("25 in use, QNH 2992") | none | "readback correct, advise when ready for clearance" |
-| Departure clearance | taxi request | *(silent)* |
+| Departure clearance | taxi request | "readback correct, advise when ready for taxi" (deviation, see below) |
 | Taxi clearance | hold-short report | *(silent)* |
 | Line-up | takeoff clearance | the takeoff clearance itself |
 | Control join | the descent | the descent instruction |
 | Control descent | Tower handoff | the handoff |
 | Overhead-break clearance | in the break / on final | *(silent)* |
+
+**Two deliberate deviations from the MA SOP** (decided 2026-12-25). The wiki
+shows no ATC line in these cases, but pilots kept wondering whether they had
+been heard, and it is always fine for ATC to say "readback correct". We train
+pilots here, not controllers.
+
+1. The **departure clearance** is always confirmed: it is long and has several
+   items.
+2. The **same correct readback given twice** within a minute, of any clearance,
+   gets "readback correct": the pilot is asking whether ATC heard it.
 
 An incorrect or incomplete readback is corrected by stating the expected item
 directly: **"Negative, altitude 1500 ft or below."** The response uses the
@@ -342,7 +353,7 @@ Example dialogs (using the default one-retry setting):
 ```text
 ATC:   Adder 1-1, Ground, after departure turn right Exit West, 1500 ft or below.
 Pilot: After departure turn right Exit West, 1500 feet or below, Adder 1-1.
-ATC:   (silent; the readback is correct)
+ATC:   Adder 1-1, Ground, readback correct, advise when ready for taxi.
 ```
 
 **No readback**
@@ -352,7 +363,7 @@ ATC:   Adder 1-1, Ground, after departure turn right Exit West, 1500 ft or below
 Pilot: (no reply for about 20 seconds)
 ATC:   Adder 1-1, read back the clearance.
 Pilot: After departure turn right Exit West, 1500 feet or below, Adder 1-1.
-ATC:   (silent; the readback is correct)
+ATC:   Adder 1-1, Ground, readback correct, advise when ready for taxi.
 ```
 
 **Wrong value, then correct**
@@ -362,7 +373,7 @@ ATC:   Adder 1-1, Ground, after departure turn right Exit West, 1500 ft or below
 Pilot: After departure turn right Exit West, 1600 ft or below, Adder 1-1.
 ATC:   Adder 1-1, Ground, negative, altitude 1500 ft or below.
 Pilot: After departure turn right Exit West, 1500 feet or below, Adder 1-1.
-ATC:   Adder 1-1, Ground, readback correct.
+ATC:   Adder 1-1, Ground, readback correct, advise when ready for taxi.
 ```
 
 **Incorrect twice**
@@ -375,11 +386,10 @@ Pilot: After departure turn right Exit West, Adder 1-1.
 ATC:   Adder 1-1, Ground, negative, altitude 1500 ft or below. No further readback needed.
 ```
 
-**One exception:** if an earlier attempt at that clearance was incomplete, the
+**Also confirmed:** if an earlier attempt at that clearance was incomplete, the
 readback that **fixes** it *is* confirmed with "readback correct". Saying nothing
 after a readback correction leaves the pilot unsure whether the correction
-landed. A clean first readback keeps the silent behaviour above, so no tested
-dialog changes:
+landed. Other clean first readbacks stay silent:
 
 | Readback | Reply |
 | --- | --- |
@@ -537,7 +547,7 @@ relative to the CTR (from the state bridge):
 | Position | Tower replies |
 | --- | --- |
 | **Outside** the CTR | "Colt 1, Tower, roger, report entering the control zone, runway 25 active." |
-| **Inside** the CTR | "Colt 1, Tower, radar contact 4 miles north, cleared control zone entry, join left downwind runway 25." |
+| **Inside** the CTR | "Colt 1, Tower, radar contact 4 miles north of Kutaisi, cleared control zone entry, join left downwind runway 25." |
 | Position unknown (no state bridge) | "Colt 1, Tower, wind calm, runway 25, cleared to land." |
 
 The position phrase uses distance + 8-point compass from the airfield
@@ -556,9 +566,9 @@ report).
 | Pilot claims | Bot checks (live track) | If it does not match |
 | --- | --- | --- |
 | "holding short runway 25" | at the threshold **or any named holding position** (P1–P4) | "…negative. I show you on the ground. Confirm your position." |
-| "ready for departure" | at the threshold or any named holding position | "…negative. I show you 3 miles north. Confirm your position." |
-| "on final" | on the final approach wedge | "…negative. I show you 3 miles north. Confirm your position." |
-| "entry west" / "at the entry" (Control) | within 5 NM of the named/assigned entry gate | "…negative. I show you 30 miles north. Confirm your position." (and **not** handed to Tower) |
+| "ready for departure" | at the threshold or any named holding position | "…negative. I show you 3 miles north of Kutaisi. Confirm your position." |
+| "on final" | on the final approach wedge | "…negative. I show you 3 miles north of Kutaisi. Confirm your position." |
+| "entry west" / "at the entry" (Control) | within 5 NM of the named/assigned entry gate | "…negative. I show you 30 miles north of Kutaisi. Confirm your position." (and **not** handed to Tower) |
 
 The challenge uses the pilot's **actual** position (distance + compass, or "on
 the ground" when very close), so the trainee learns to report correctly. The
@@ -998,8 +1008,15 @@ aircraft**, so the clearance follows both the wind and where you are parked:
 | --- | --- | --- |
 | Ramp South | Sierra Echo | Whiskey |
 | Ramp North | November Delta | November Alpha |
-| Ramp West | November Delta | Alpha |
-| Ramp East | Echo | Sierra |
+| Ramp West | Alpha November Delta | Alpha |
+| Ramp East | Echo | Sierra Whiskey |
+| Stands N22–N58 | November Delta | November Alpha |
+| Stands W17–W21 | Whiskey Sierra Echo | Whiskey |
+
+The single stands (`stands`, read from the chart) decide which ramp an aircraft
+belongs to: N57 is close to Ramp East, but across the runway from it, so it
+counts as Ramp North. When no position is known, the ramp where the flight
+started decides.
 
 Post-landing, `parking_routes` gives the route from the runway to the nearest
 ramp (e.g. Ramp South → Whiskey). Route names come from the Master Arms
@@ -1107,8 +1124,8 @@ Tactical 265.00) — the SOP's "contact Stingray on channel 3".
   when the pilot has not listened to ATIS; with "information Charlie" the call
   is just *"runway 25 in use, QNH 2992"*)
 - "ready to copy clearance" → departure clearance with an **exit point**:
-  *"after departure Exit West, 1500 ft or below"*; a correct readback is
-  **silent** (the next step is the taxi request). The exit point is the gate
+  *"after departure Exit West, 1500 ft or below"*; a correct readback gets
+  *"readback correct, advise when ready for taxi"*. The exit point is the gate
   that best matches the **departure direction** for the active runway (you fly
   the runway heading after takeoff), and the turn is computed from the runway
   heading to that gate — so 25 gives *Exit West* and 07 gives *Exit East* at
@@ -1321,8 +1338,13 @@ understand are not answered with "say again", unless Stingray is called by name.
   call that is clearly off gets a coaching challenge — *"negative. I show you
   bullseye 072 for 38, angels 15. Confirm your position."* — and the flight
   continues (never a block, same rule as the position cross-check). Tolerance is
-  ±10° / ±3 NM / ±1 angel, because the pilot reads bullseye off their HSI and
-  STT mangles numbers. Angels is optional in the call (the SOP includes it, but
+  ±15° / ±5 NM (or 10 % of a long range) / ±1 angel for the SOP report to
+  Stingray, and ±20° / ±5 NM (or 15 %) for positions on Control and Tower.
+  Figures the bot had to guess from a garbled call must fit within ±10° / ±3 NM,
+  so a wrong position is never made right. A
+  bearing the wrong way round (272 for 58 at 092) is taught, not refused:
+  *"radar contact. I show you Bulls 092 for 58. Give the bearing from Bulls, not
+  to it."* Angels is optional in the call (the SOP includes it, but
   a bearing/range report alone is valid). Without a mission bullseye the call is
   acknowledged without a position check.
 
@@ -1368,8 +1390,10 @@ understand are not answered with "say again", unless Stingray is called by name.
 - **Handoff back**: after an RTB call, Stingray automatically issues one
   *"contact Kutaisi Control on channel 8"* push at 50 NM from the airfield
   reference point (a midpoint in the SOP's usual 25–80 NM window). The push is
-  not repeated; a pilot can request Control at any time or check in directly if
-  the push was missed. Control accepts that check-in and continues the inbound
+  not repeated by itself; a pilot who says RTB again, still on Stingray, gets it
+  once more. A pilot can request Control at any time or check in directly if
+  the push was missed. A push they did not follow is forgotten when they go on
+  talking to Stingray. Control accepts that check-in and continues the inbound
   flow.
 - **Check-in on Control after the RTB**: *"Kutaisi Control, Adder11"* →
   *"Adder11, Control."*, and the position call gets the turn: *"radar contact,
@@ -1378,6 +1402,21 @@ understand are not answered with "say again", unless Stingray is called by name.
   pilot who says no more gets the turn from radar after about 10 s, but Control
   never talks over a call that has begun. **The turn always goes before the
   descent.**
+- **Positions always name their reference** when ATC speaks: *"I show you 11
+  miles southeast of Kutaisi"*. A pilot who leaves it out ("11 miles southeast",
+  "085 for 47") is tried against Kutaisi, the assigned entry and
+  exit (outbound: the exit first) and Bulls (Bulls
+  first on Stingray), and the first that fits the radar is taken: *"roger"*,
+  or *"roger, 7 miles south of Entry East"* when it is not from the field. If none fits, ATC says where radar shows them.
+- **A push is given again** by every agency when the pilot goes on talking on
+  the old channel: *"contact Control on channel 8"* instead of "say again" or
+  "roger", and after the answer to a question (*"wind calm. Contact Control on
+  channel 8."*). A readback of the push and combat calls stay silent. A call that
+  moves the flight on (such as "inbound" to Control) cancels the old push.
+- **Two-seaters**: DCS names only the pilot of an aircraft. The other crew
+  member is linked to it by the callsign they use, if exactly one aircraft on
+  the server has it.
+- **"Inbound Romeo 82", "inbound the range"** is on the way out: *"roger"*.
 - **A readback without any words** (an open microphone, no voice) gets *"say
   again"* once from the controller waiting for it. Other empty calls stay
   unanswered.
@@ -1498,7 +1537,7 @@ and the bot's reply. Frequencies (AM): **ATIS 270.500**, **Ground 250.000**,
 | 1 | ATIS | *(listen only)* | "Kutaisi information Oscar. 25 in use. wind calm. QNH 29.92. CAVOK. Temperature 20. Advise on initial contact you have information Oscar." |
 | 2 | Ground | "Ground, Colt 1, two-ship Hornets on Ramp South with information Oscar." | "Colt 1, Ground, runway 25 in use, QNH 2992." |
 | 3 | Ground | "Ground, Colt 1, ready to copy clearance." | "Colt 1, Ground, after departure Exit West, 1500 ft or below." |
-| 4 | Ground | "After departure Exit West, 1500 ft or below, Colt 1." | *(silent — next step is the taxi request)* |
+| 4 | Ground | "After departure Exit West, 1500 ft or below, Colt 1." | "Colt 1, Ground, readback correct, advise when ready for taxi." |
 | 5 | Ground | "Ground, Colt 1, requesting taxi." | "Colt 1, Ground, cleared taxi Sierra Echo and hold short runway 25." |
 | 6 | Ground | "Cleared taxi Sierra Echo and hold short runway 25, Colt 1." | *(silent — next step is the hold-short report)* |
 | 7 | Ground | "Colt 1, holding short runway 25." | "Colt 1, Ground, contact Tower on channel 7." |
@@ -1553,9 +1592,9 @@ If a report does not match your live position, the bot **challenges** it and doe
 | Pilot says (but is elsewhere) | Bot replies |
 |-----------|-------------|
 | "Colt 1, holding short runway 25." *(still on the ramp)* | "Colt 1, Ground, negative. I show you on the ground. Confirm your position." |
-| "Tower, Colt 1, ready for departure." *(still on the taxiway)* | "Colt 1, Tower, negative. I show you 2 miles south. Confirm your position." |
-| "Tower, Colt 1, on final." *(not on final)* | "Colt 1, Tower, negative. I show you 3 miles north. Confirm your position." |
-| "Control, Colt 1, entry west." *(still 30 miles out)* | "Colt 1, Control, negative. I show you 30 miles north. Confirm your position." (and **not** handed to Tower) |
+| "Tower, Colt 1, ready for departure." *(still on the taxiway)* | "Colt 1, Tower, negative. I show you 2 miles south of Kutaisi. Confirm your position." |
+| "Tower, Colt 1, on final." *(not on final)* | "Colt 1, Tower, negative. I show you 3 miles north of Kutaisi. Confirm your position." |
+| "Control, Colt 1, entry west." *(still 30 miles out)* | "Colt 1, Control, negative. I show you 30 miles north of Kutaisi. Confirm your position." (and **not** handed to Tower) |
 
 ### Automatic calls (no pilot action)
 

@@ -21,6 +21,7 @@
 00:14 Ford 2-1 > ground: Ford 2-1, ready to copy clearance
 00:14   GROUND: Ford 2-1, Ground, after departure Exit West, 1500 ft or below.
 00:18 Ford 2-1 > ground: After departure Exit West, 1500 ft or below, Ford 2-1
+00:18   GROUND: Ford 2-1, Ground, readback correct, advise when ready for taxi.
 00:22 Ford 2-1 > ground: Ford 2-1, requesting taxi
 00:22   GROUND: Ford 2-1, Ground, cleared taxi Sierra Echo and hold short runway 25.
 00:26 Ford 2-1 > ground: Cleared taxi Sierra Echo and hold short Runway 25, Ford 2-1
@@ -31,9 +32,9 @@
 03:58 Colt 1-1 > tower: Tower, Colt 1-1, Entry East
 03:58   TOWER: Colt 1-1, Tower, report runway in sight.
 03:58 Colt 1-1 > tower: Report runway in sight, Colt 1-1
-04:00 Ford 2-1 > ground: Ford 2-1 holding short, Runway 25
-04:00   GROUND: Ford 2-1, Ground, contact Tower on channel 7.
-04:02 Ford 2-1 > ground: Tower on 7, Ford 2-1
+04:22 Ford 2-1 > ground: Ford 2-1 holding short, Runway 25
+04:22   GROUND: Ford 2-1, Ground, contact Tower on channel 7.
+04:24 Ford 2-1 > ground: Tower on 7, Ford 2-1
 04:36 Colt 1-1 > tower: Colt 1-1, runway in sight
 04:36   TOWER: Colt 1-1, Tower, cleared for left overhead break runway 25.
 04:38 Colt 1-1 > tower: Cleared for left overhead break runway 25, Colt 1-1

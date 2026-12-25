@@ -77,7 +77,9 @@ def resolve_player_unit(units, srs_name: str, learned_callsign: str = "",
        (e.g. SRS "Springfield11" <-> unit "Springfield11" -> flight "Springfield 1-1").
     4. `speaker_pos` (the SRS-reported client position) matches exactly one live
        player unit — an independent signal that disambiguates duplicate names.
-    5. Solo training: exactly one live player unit — take it.
+    5. The callsign learned for this speaker is the slot of exactly one live
+       player unit: the back-seater of a two-seater. DCS names only its pilot.
+    6. Solo training: exactly one live player unit — take it.
 
     Returns None when ambiguous (more than one candidate at a winning step) so
     the caller leaves the pilot unresolved rather than binding to the wrong
@@ -125,7 +127,14 @@ def resolve_player_unit(units, srs_name: str, learned_callsign: str = "",
         if len(near) == 1:
             return near[0]
 
-    # 5) Solo: only one player online, so it must be them.
+    # 5) Another crew member: known on the radio by the aircraft's callsign.
+    if learned_callsign:
+        hits = [u for u in units
+                if u.player and slot_callsign(u.callsign) == learned_callsign]
+        if len(hits) == 1:
+            return hits[0]
+
+    # 6) Solo: only one player online, so it must be them.
     if solo and len(units) == 1:
         return units[0]
     return None

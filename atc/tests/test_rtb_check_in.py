@@ -125,3 +125,27 @@ def test_a_click_or_an_unasked_empty_call_is_ignored(home):
     control._handle("Pilot", UNHEARD.encode(), 0.8)
     control._handle("Stranger", UNHEARD.encode(), 4.6)
     assert len(spoken) == 1
+
+
+def test_no_reminder_after_a_correct_readback_without_a_descent(home, clock):
+    """Already low, so Control had nothing to add (debrief 2026-12-25)."""
+    _from_field(170, 12, 1200.0, 90.0)(home)
+    join = home.say("Colt 1, inbound, 12 miles south", C)
+    home.brain.mark_transmission_spoken("Colt 1-1", join, 5.0)
+    clock[0] += 8
+    heading = home.brain._pilot("Colt 1-1").arrival_join_heading
+    assert home.say(f"turn left {heading} to join via entry, East Colt 1",
+                    C) == ""
+    clock[0] += 60
+    assert home.brain.pop_due_readback_reminders() == []
+
+
+@pytest.mark.parametrize("home_name", ["the field", "the airport", "Kutaisi",
+                                       "Kutaisi, 2000 feet"])
+def test_a_position_from_the_field_by_any_name(home, home_name):
+    """Said after the join, it gets the radar position and never "say again"."""
+    pilot = home.brain._pilot("Colt 1-1")
+    home.say("Colt 1, inbound", C)
+    home.say(f"{pilot.arrival_join_heading} to join via Entry East, Colt 1", C)
+    reply = home.say(f"Colt 1, 12 miles south of {home_name}", C)
+    assert "I show you Bulls" in reply

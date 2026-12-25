@@ -216,7 +216,8 @@ def test_clearance_warns_of_high_ground_beyond_the_exit(airfield):
                           "climb.")
     # Nothing extra to read back.
     assert sc.say("After departure turn left exit south, 1500 feet or below, "
-                  "Colt 1", G) == ""
+                  "Colt 1", G) == (
+        "Colt 1-1, Ground, readback correct, advise when ready for taxi.")
     assert "cleared taxi" in sc.say("Ground, Colt 1, requesting taxi", G)
 
 

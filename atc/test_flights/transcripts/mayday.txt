@@ -16,6 +16,7 @@
 00:14 Ford 2-1 > ground: Ford 2-1, ready to copy clearance
 00:14   GROUND: Ford 2-1, Ground, after departure Exit West, 1500 ft or below.
 00:18 Ford 2-1 > ground: After departure Exit West, 1500 ft or below, Ford 2-1
+00:18   GROUND: Ford 2-1, Ground, readback correct, advise when ready for taxi.
 00:22 Ford 2-1 > ground: Ford 2-1, requesting taxi
 00:22   GROUND: Ford 2-1, Ground, cleared taxi Sierra Echo and hold short runway 25.
 00:26 Ford 2-1 > ground: Cleared taxi Sierra Echo and hold short Runway 25, Ford 2-1
@@ -23,33 +24,33 @@
 01:28 Colt 1-1 > control: Descend to 1500 feet, Colt 1-1
 03:12 * CONTROL: Colt 1-1, Control, contact Tower on channel 7.
 03:12 Colt 1-1 > control: Tower on 7, Colt 1-1
-04:00 Ford 2-1 > ground: Ford 2-1 holding short, Runway 25
-04:00   GROUND: Ford 2-1, Ground, contact Tower on channel 7.
 04:02 Colt 1-1 > tower: Tower, Colt 1-1, Entry East
 04:02   TOWER: Colt 1-1, Tower, report runway in sight.
 04:02 Colt 1-1 > tower: Report runway in sight, Colt 1-1
-04:02 Ford 2-1 > ground: Tower on 7, Ford 2-1
-04:04 Ford 2-1 > tower: Tower, Ford 2-1, at runway 25, ready for departure
-04:04   TOWER: Ford 2-1, Tower, line up and wait runway 25.
-04:06 Ford 2-1 > tower: Line up and wait 25, Ford 2-1
-04:40 * TOWER: Ford 2-1, Tower, fly runway heading, cleared for takeoff runway 25.
+04:22 Ford 2-1 > ground: Ford 2-1 holding short, Runway 25
+04:22   GROUND: Ford 2-1, Ground, contact Tower on channel 7.
+04:24 Ford 2-1 > ground: Tower on 7, Ford 2-1
+04:26 Ford 2-1 > tower: Tower, Ford 2-1, at runway 25, ready for departure
+04:26   TOWER: Ford 2-1, Tower, line up and wait runway 25.
+04:28 Ford 2-1 > tower: Line up and wait 25, Ford 2-1
 04:40 Colt 1-1 > tower: Colt 1-1, runway in sight
 04:40   TOWER: Colt 1-1, Tower, cleared for left overhead break runway 25.
-04:40 Ford 2-1 > tower: Runway heading, cleared for take-off, 25, Ford 2-1
 04:42 Colt 1-1 > tower: Cleared for left overhead break runway 25, Colt 1-1
+05:02 * TOWER: Ford 2-1, Tower, fly runway heading, cleared for takeoff runway 25.
+05:02 Ford 2-1 > tower: Runway heading, cleared for take-off, 25, Ford 2-1
 05:36 Colt 1-1 > tower: Colt 1-1, in the break
 06:42 Colt 1-1 > tower: Colt 1-1, turning final
 06:42   TOWER: Colt 1-1, Tower, wind calm, runway 25, cleared to land.
 06:42 Colt 1-1 > tower: Runway 25, cleared to land, Colt 1-1
-06:58 * TOWER: Ford 2-1, Tower, contact Control on channel 8.
-06:58 Ford 2-1 > tower: Control on 8, Ford 2-1
-07:00 Ford 2-1 > control: Control, Ford 2-1, at 1500 ft
-07:00   CONTROL: Ford 2-1, Control, radar contact, climb to Angels 12.
-07:02 Ford 2-1 > control: Climbing to Angels 12, Ford 2-1
-08:46 * CONTROL: Ford 2-1, Control, contact Stingray on channel 3.
-08:46 Ford 2-1 > control: Stingray on 3, Ford 2-1
+07:20 * TOWER: Ford 2-1, Tower, contact Control on channel 8.
+07:20 Ford 2-1 > tower: Control on 8, Ford 2-1
+07:22 Ford 2-1 > control: Control, Ford 2-1, at 1500 ft
+07:22   CONTROL: Ford 2-1, Control, radar contact, climb to Angels 12.
+07:24 Ford 2-1 > control: Climbing to Angels 12, Ford 2-1
 08:58 Colt 1-1 > tower: vacate left, Colt 1-1
 09:06 * TOWER: Colt 1-1, Tower, contact Ground on channel 6.
+09:08 * CONTROL: Ford 2-1, Control, contact Stingray on channel 3.
+09:08 Ford 2-1 > control: Stingray on 3, Ford 2-1
 09:20 Colt 1-1 > tower: Ground on 6, Colt 1-1
 09:22 Colt 1-1 > ground: Ground, Colt 1-1
 09:22   GROUND: Colt 1-1, Ground.

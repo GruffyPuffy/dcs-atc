@@ -22,6 +22,7 @@ from shapely.geometry import Point, Polygon
 EARTH_RADIUS_M = 6_371_000.0
 M_PER_NM = 1852.0
 HOLDING_THRESHOLD_RADIUS_NM = 0.1
+RUNWAY_HALF_WIDTH_M = 35.0
 RUNWAY_EXIT_RADIUS_NM = 0.15
 FT_PER_M = 3.280839895
 
@@ -209,6 +210,11 @@ class Airfield:
     # training guidance only; the taxi route still follows the exit actually used.
     landing_exit_sides: dict[str, dict[str, str]] = field(default_factory=dict)
     parking_areas: dict[str, tuple[float, float]] = field(default_factory=dict)
+    # Single stands along the taxiways: {"N57": ("Ramp North", (lat, lon))}.
+    stands: dict[str, tuple[str, tuple[float, float]]] = field(
+        default_factory=dict)
+    # Where a row of stands ("W") has another route than its ramp, by runway.
+    stand_taxi_routes: dict[str, dict[str, str]] = field(default_factory=dict)
     # Explicitly charted holding positions, lat/lon.
     holding_points: dict[str, tuple[float, float]] = field(default_factory=dict)
     # Runway exits that are not runway thresholds, keyed by taxiway name.
@@ -263,21 +269,26 @@ class Airfield:
                 > self.stingray_training_inner_range_nm)
 
     def taxi_route(self, lat: float | None, lon: float | None,
-                   runway: str | None = None) -> str | None:
+                   runway: str | None = None,
+                   ramp: str | None = None) -> str | None:
         """Taxi route to the runway from the aircraft's position.
 
         Routes are configured per runway and per starting ramp
         (`taxi_routes`: {runway: {ramp: route}}). The ramp is the parking area
-        nearest the aircraft; without a position the first ramp is used.
+        nearest the aircraft; without a position it is `ramp`, else the first.
         """
         rwy = runway or self.active_runway
         routes = self.taxi_routes.get(rwy)
         if not routes:
             return None
         if lat is not None and lon is not None and self.parking_areas:
+            stand = self._nearest_place(lat, lon)
+            row = self.stand_taxi_routes.get(rwy, {}).get(stand[:1])
+            if stand in self.stands and row:
+                return row
             ramp = self.nearest_parking_area(lat, lon)
-            if ramp in routes:
-                return routes[ramp]
+        if ramp in routes:
+            return routes[ramp]
         return next(iter(routes.values()))
 
     def parking_route(self, lat: float | None, lon: float | None,
@@ -296,6 +307,12 @@ class Airfield:
             candidates = [
                 (name, pos) for name, pos in exit_points.items()
                 if ramp in self.parking_routes_by_exit.get(name, {})
+                # Still on the runway they can choose, so not an exit on the
+                # other side of it than their ramp.
+                and not (self._across_runway(lat, lon) == 0
+                         and self._across_runway(*pos)
+                         and self._across_runway(*pos)
+                         == -self._ramp_side(ramp))
             ]
             if candidates:
                 exit_key, exit_pos = min(
@@ -303,6 +320,12 @@ class Airfield:
                     key=lambda item: _haversine_nm(lat, lon, *item[1]))
                 if _haversine_nm(lat, lon, *exit_pos) <= RUNWAY_EXIT_RADIUS_NM:
                     return self.parking_routes_by_exit[exit_key][ramp]
+        # Still rolling, or not known where: they vacate at the far end.
+        far_end = self._opposite_runway(self.active_runway)
+        if (ramp in self.parking_routes_by_exit.get(far_end, {})
+                and (lat is None or lon is None
+                     or self._rolling_out(lat, lon))):
+            return self.parking_routes_by_exit[far_end][ramp]
         if not self.parking_routes:
             return None
         if ramp in self.parking_routes:
@@ -349,13 +372,46 @@ class Airfield:
         """Name of the parking area (ramp) nearest a position, or None."""
         if not self.parking_areas:
             return None
-        nearest = min(self.parking_areas, key=lambda p: _haversine_nm(
-            lat, lon, self.parking_areas[p][0], self.parking_areas[p][1]))
-        if (max_distance_nm is not None and _haversine_nm(
-                lat, lon, self.parking_areas[nearest][0],
-                self.parking_areas[nearest][1]) > max_distance_nm):
+        nearest = self._nearest_place(lat, lon)
+        ramp, position = self.stands.get(nearest) or (
+            nearest, self.parking_areas[nearest])
+        if (max_distance_nm is not None
+                and _haversine_nm(lat, lon, *position) > max_distance_nm):
             return None
-        return nearest
+        return ramp
+
+    def _nearest_place(self, lat: float, lon: float) -> str:
+        """The ramp or the single stand nearest a position, by name."""
+        places = {**self.parking_areas,
+                  **{name: pos for name, (_, pos) in self.stands.items()}}
+        return min(places, key=lambda p: _haversine_nm(lat, lon, *places[p]))
+
+    def _across_runway(self, lat: float, lon: float) -> int:
+        """Side of the active runway: -1 or 1, and 0 on the runway itself."""
+        start = self.runway_threshold(self.active_runway)
+        heading = self.runway_heading(self.active_runway)
+        if start is None or heading is None:
+            return 0
+        east, north = _project(lat, lon, *start)
+        along = math.radians(heading)
+        across = east * math.cos(along) - north * math.sin(along)
+        return 0 if abs(across) <= RUNWAY_HALF_WIDTH_M else (
+            1 if across > 0 else -1)
+
+    def _rolling_out(self, lat: float, lon: float) -> bool:
+        """On the active runway, and past its beginning."""
+        start = self.runway_threshold(self.active_runway)
+        length = self.runway_length_nm(self.active_runway)
+        if start is None or not length or self._across_runway(lat, lon):
+            return False
+        bearing, distance = bearing_distance(*start, lat, lon)
+        ahead = abs((bearing - self.runway_heading(self.active_runway)
+                     + 180) % 360 - 180) < 90
+        return ahead and RUNWAY_EXIT_RADIUS_NM < distance <= length
+
+    def _ramp_side(self, ramp: str | None) -> int:
+        position = self.parking_areas.get(ramp or "")
+        return self._across_runway(*position) if position else 0
 
     def nearest_holding_point(self, lat: float, lon: float) -> str | None:
         """Name of the runway holding position nearest a position, or None."""
@@ -1310,6 +1366,11 @@ def _build_airfield(name: str, spec: dict, defaults: dict,
         parking_routes_by_exit=parking_routes_by_exit,
         landing_exit_sides=landing_exit_sides,
         parking_areas=parking_areas,
+        stands={str(name): (str(ramp), (float(pos[0]), float(pos[1])))
+                for ramp, stands in spec.get("stands", {}).items()
+                for name, pos in stands.items()},
+        stand_taxi_routes={str(r): dict(v) for r, v in
+                           spec.get("stand_taxi_routes", {}).items()},
         holding_points=holding_points,
         runway_exit_points=runway_exit_points,
         tower_pos=tower_pos,

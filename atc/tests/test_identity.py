@@ -90,3 +90,29 @@ def test_solo_fallback_only_when_one_unit():
 def test_unresolvable_returns_none():
     units = [_u("Springfield11", "Alice"), _u("Colt11", "Bob")]
     assert resolve_player_unit(units, "Caveman") is None
+
+
+# ---- the back-seater of a two-seater: DCS names only its pilot ----
+
+def test_back_seater_is_found_by_the_learned_callsign():
+    units = [_u("Savage11", "Front"), _u("Beaver21", "Other")]
+    got = resolve_player_unit(units, "Back", learned_callsign="Savage 1-1")
+    assert got is units[0]
+
+
+def test_back_seater_is_never_put_in_a_doubtful_aircraft():
+    twins = [_u("Savage11", "Front"), _u("Savage11", "Other")]
+    assert resolve_player_unit(twins, "Back", "Savage 1-1") is None
+    others = [_u("Savage12", "Wingman"), _u("Savage21", "Other")]
+    assert resolve_player_unit(others, "Back", "Savage 1-1") is None
+    assert resolve_player_unit(others, "Back", "Savage 1") is None
+    ai = [_u("Savage11", ""), _u("Beaver21", "Other")]
+    assert resolve_player_unit(ai, "Back", "Savage 1-1") is None
+
+
+def test_own_name_and_position_go_before_the_learned_callsign():
+    units = [_u("Savage11", "Front", lat=42.0), _u("Beaver21", "Back", lat=43.0)]
+    assert resolve_player_unit(units, "Back", "Savage 1-1") is units[1]
+    units = [_u("Savage11", "Front", lat=42.0), _u("Beaver21", "Other", lat=43.0)]
+    assert resolve_player_unit(units, "Back", "Savage 1-1",
+                               speaker_pos=(43.0, 42.0)) is units[1]

@@ -7,21 +7,22 @@
 00:14 Colt 1-1 > ground: Colt 1-1, ready to copy clearance
 00:14   GROUND: Colt 1-1, Ground, after departure Exit West, 1500 ft or below.
 00:18 Colt 1-1 > ground: After departure Exit West, 1500 ft or below, Colt 1-1
+00:18   GROUND: Colt 1-1, Ground, readback correct, advise when ready for taxi.
 00:22 Colt 1-1 > ground: Colt 1-1, requesting taxi
 00:22   GROUND: Colt 1-1, Ground, cleared taxi Sierra Echo and hold short runway 25.
 00:26 Colt 1-1 > ground: Cleared taxi Sierra Echo and hold short Runway 25, Colt 1-1
-04:00 Colt 1-1 > ground: Colt 1-1 holding short, Runway 25
-04:00   GROUND: Colt 1-1, Ground, contact Tower on channel 7.
-04:02 Colt 1-1 > ground: Tower on 7, Colt 1-1
-04:04 Colt 1-1 > tower: Tower, Colt 1-1, at runway 25, ready for departure
-04:04   TOWER: Colt 1-1, Tower, line up and wait runway 25.
-04:06 Colt 1-1 > tower: Line up and wait 25, Colt 1-1
-04:40 * TOWER: Colt 1-1, Tower, fly runway heading, cleared for takeoff runway 25.
-04:40 Colt 1-1 > tower: Runway heading, cleared for take-off, 25, Colt 1-1
-06:58 * TOWER: Colt 1-1, Tower, contact Control on channel 8.
-06:58 Colt 1-1 > tower: Control on 8, Colt 1-1
-07:00 Colt 1-1 > control: Control, Colt 1, at 1400 ft
-07:00   CONTROL: Colt 1-1, Control, radar contact, climb to Angels 12.
-07:24 * CONTROL: Colt 1-1, read back the clearance.
-08:22 * CONTROL: Colt 1-1, Control, I show you at 1400 feet, climb to Angels 12.
-12:00 Colt 1-1 > control: Climbing to Angels 12, Colt 1
+04:22 Colt 1-1 > ground: Colt 1-1 holding short, Runway 25
+04:22   GROUND: Colt 1-1, Ground, contact Tower on channel 7.
+04:24 Colt 1-1 > ground: Tower on 7, Colt 1-1
+04:26 Colt 1-1 > tower: Tower, Colt 1-1, at runway 25, ready for departure
+04:26   TOWER: Colt 1-1, Tower, line up and wait runway 25.
+04:28 Colt 1-1 > tower: Line up and wait 25, Colt 1-1
+05:02 * TOWER: Colt 1-1, Tower, fly runway heading, cleared for takeoff runway 25.
+05:02 Colt 1-1 > tower: Runway heading, cleared for take-off, 25, Colt 1-1
+07:20 * TOWER: Colt 1-1, Tower, contact Control on channel 8.
+07:20 Colt 1-1 > tower: Control on 8, Colt 1-1
+07:22 Colt 1-1 > control: Control, Colt 1, at 1400 ft
+07:22   CONTROL: Colt 1-1, Control, radar contact, climb to Angels 12.
+07:46 * CONTROL: Colt 1-1, read back the clearance.
+08:44 * CONTROL: Colt 1-1, Control, I show you at 1400 feet, climb to Angels 12.
+12:22 Colt 1-1 > control: Climbing to Angels 12, Colt 1
