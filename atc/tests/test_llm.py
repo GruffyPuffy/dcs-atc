@@ -1,100 +1,140 @@
 import json
+from types import SimpleNamespace
 
 import pytest
 
 from llm.core import (
     Interpretation,
+    READBACK_INCOMPLETE,
+    READBACK_MATCHES,
     UNCLEAR_CANDIDATE,
-    build_interpretation_prompt,
-    parse_interpretation,
+    build_question,
+    parse_answer,
+    readback_items,
 )
+from llm.fallback import command_fallback_candidates
 from llm.providers.codex import CodexProvider, require_available_model, summarize_codex_usage
 from llm import InterpretationRequest, LLMSettings
 from llm.runtime import TimedProvider
 
 
-def test_prompt_contains_state_candidates_and_raw_transcript():
-    prompt = build_interpretation_prompt(
-        transcript="Control, Adder one, at one thousand five, one thousand feet",
-        agency="Control",
-        state={"expecting": "departure check-in", "radar_contact": False},
-        candidates=[
-            {"id": "alt_1000", "description": "Altitude 1,000 feet"},
-            {"id": "alt_1500", "description": "Altitude 1,500 feet"},
-        ],
-    )
-
-    assert '"expecting": "departure check-in"' in prompt
-    assert '"id": "alt_1000"' in prompt
-    assert '"id": "alt_1500"' in prompt
-    assert '"Control, Adder one, at one thousand five, one thousand feet"' in prompt
-    assert UNCLEAR_CANDIDATE in prompt
+CLEARANCE = "Colt 1-1, Ground, after departure Exit West, 1500 ft or below."
+VOCABULARY = {"gate": ["North", "South", "East", "West"],
+              "runway": ["07", "25"],
+              "taxiway": ["Echo", "Sierra Echo", "Whiskey Sierra"],
+              "ramp": ["Ramp North", "Ramp East"]}
 
 
-def test_prompt_rejects_duplicate_candidate_ids():
-    with pytest.raises(ValueError, match="unique"):
-        build_interpretation_prompt(
-            transcript="Adder one",
-            agency="Ground",
-            state={},
-            candidates=[{"id": "checkin"}, {"id": "checkin"}],
-        )
+def _readback(text="exit rest fifteen hundred", clearance=CLEARANCE):
+    return InterpretationRequest(
+        text, "ground", {"phase": "Clearance"},
+        expected_clearance=clearance, vocabulary=VOCABULARY)
 
 
-def test_parse_interpretation_accepts_only_supplied_candidate_or_unclear():
-    parsed = parse_interpretation(
-        json.dumps(
-            {
-                "candidate_id": "alt_1000",
-                "confidence": 0.72,
-                "clarification_needed": True,
-                "evidence": ["one thousand feet"],
-                "rationale": "The transcript contains two altitude-like phrases.",
-            }
-        ),
-        candidate_ids=["alt_1000", "alt_1500"],
-    )
-
-    assert parsed.candidate_id == "alt_1000"
-    assert parsed.confidence == 0.72
-    assert parsed.clarification_needed
-    assert parsed.evidence == ("one thousand feet",)
+def _request(text="time to go", ids=("request_taxi", "report")):
+    return InterpretationRequest(
+        text, "ground", {"secret": "radar"},
+        [{"id": value, "description": f"about {value}"} for value in ids])
 
 
-def test_parse_interpretation_forces_clarification_for_unclear_choice():
-    parsed = parse_interpretation(
-        json.dumps(
-            {
-                "candidate_id": UNCLEAR_CANDIDATE,
-                "confidence": 0.2,
-                "clarification_needed": False,
-                "evidence": [],
-                "rationale": "Candidates are indistinguishable.",
-            }
-        ),
-        candidate_ids=["alt_1000"],
-    )
+def test_readback_question_does_not_give_the_answer_away():
+    question = build_question(_readback())
 
-    assert parsed.clarification_needed
+    assert "exit rest fifteen hundred" in question.prompt
+    now = question.prompt.split("Now:")[1]
+    assert "West" not in now and "1500 ft" not in now
+    assert "Clearance" not in question.prompt
+    # Every gate is offered in the same order, whatever was assigned.
+    assert question.schema["properties"]["gate"]["enum"] == [
+        "East", "North", "South", "West", "not said"]
 
 
-@pytest.mark.parametrize(
-    "candidate_id,confidence",
-    [("invented", 0.9), ("alt_1000", 1.1), ("alt_1000", True)],
-)
-def test_parse_interpretation_rejects_invalid_model_output(candidate_id, confidence):
-    raw = json.dumps(
-        {
-            "candidate_id": candidate_id,
-            "confidence": confidence,
-            "clarification_needed": False,
-            "evidence": [],
-            "rationale": "test",
-        }
-    )
+@pytest.mark.parametrize(("clearance", "items"), [
+    (CLEARANCE, {"gate": "West", "altitude": "1500"}),
+    ("Colt 1-1, Ground, cleared taxi Sierra Echo and hold short runway 25.",
+     {"runway": "25", "taxiway": "Sierra Echo"}),
+    ("Colt 1-1, Ground, cleared taxi to Ramp East via Whiskey Sierra.",
+     {"ramp": "Ramp East", "taxiway": "Whiskey Sierra"}),
+    ("Colt 1-1, Control, descend and maintain 5000 feet, turn right heading "
+     "062 to join via Entry East.",
+     {"gate": "East", "altitude": "5000", "turn": "right", "heading": "062"}),
+    # A position is not one of the items, so this one is never judged.
+    ("Colt 1-1, Stingray, proceed to Bulls 047 for 36, Angels 15.", {}),
+    ("Colt 1-1, Tower, good day.", {}),
+])
+def test_readback_items(clearance, items):
+    assert readback_items(clearance, VOCABULARY) == items
 
+
+@pytest.mark.parametrize(("answer", "result"), [
+    ({"gate": "West", "altitude": "1500"}, READBACK_MATCHES),
+    ({"gate": "West", "altitude": "1,500 feet"}, READBACK_MATCHES),
+    ({"gate": "East", "altitude": "1500"}, READBACK_INCOMPLETE),
+    ({"gate": "West", "altitude": "2500"}, READBACK_INCOMPLETE),
+    ({"gate": "West", "altitude": "not said"}, READBACK_INCOMPLETE),
+])
+def test_code_and_not_the_model_judges_a_readback(answer, result):
+    assert parse_answer(json.dumps(answer), _readback()).candidate_id == result
+
+
+def test_request_question_has_the_choices_but_not_the_state():
+    question = build_question(_request())
+
+    assert "request_taxi: about request_taxi" in question.prompt
+    assert "radar" not in question.prompt + question.system
+    assert question.schema["properties"]["choice"]["enum"] == [
+        "request_taxi", "report", "none"]
+
+
+def test_request_answer_is_one_of_the_choices_or_unclear():
+    chosen = parse_answer('{"wants": "taxi", "choice": "request_taxi"}',
+                          _request())
+    assert chosen.candidate_id == "request_taxi"
+    assert not chosen.clarification_needed
+
+    unclear = parse_answer('{"wants": "?", "choice": "none"}', _request())
+    assert unclear.candidate_id == UNCLEAR_CANDIDATE
+    assert unclear.clarification_needed
+
+
+@pytest.mark.parametrize("request_", [
+    _request(ids=("same", "same")), _request(ids=()), _request(ids=("none",)),
+    _request(text=" "), _readback(clearance="Colt 1-1, Tower, good day."),
+])
+def test_unusable_questions_are_refused(request_):
     with pytest.raises(ValueError):
-        parse_interpretation(raw, candidate_ids=["alt_1000"])
+        build_question(request_)
+
+
+@pytest.mark.parametrize(("raw", "request_"), [
+    ("nonsense", _request()), ("[]", _request()),
+    ('{"wants": "x", "choice": "launch"}', _request()),
+    ('{"choice": "report"}', _request()),
+    ('{"gate": "West"}', _readback()),
+])
+def test_invalid_model_output_is_refused(raw, request_):
+    with pytest.raises(ValueError):
+        parse_answer(raw, request_)
+
+
+@pytest.mark.parametrize(("agency", "phase", "expected"), [
+    ("ground", "Idle", "request_clearance"),
+    ("ground", "Clearance", "request_taxi"),
+    ("ground", "Taxi", "holding_short"),
+    ("tower", "Holding", "ready_for_departure"),
+    ("control", "Airborne", "contact_stingray"),
+    # Every service can be asked for at any time.
+    ("stingray", "Airborne", "request_tanker"),
+    ("stingray", "Stingray", "request_picture"),
+])
+def test_choices_fit_the_agency_and_the_phase(agency, phase, expected):
+    pilot = SimpleNamespace(last_clearance="")
+    ids = [choice["id"] for choice in command_fallback_candidates(
+        agency, phase, "Colt 1-1", pilot, "25")]
+    assert expected in ids
+    assert {"trainer_help", "report"} <= set(ids)
+    assert "repeat_last_clearance" not in ids
+    assert ("ready_for_departure" in ids) == (phase == "Holding")
 
 
 def test_model_must_be_explicit_and_in_catalog_before_request():
@@ -143,25 +183,19 @@ def test_helper_uses_ephemeral_read_only_thread_and_schema(monkeypatch):
             calls["run_kwargs"] = kwargs
             return types.SimpleNamespace(
                 final_response=json.dumps(
-                    {
-                        "candidate_id": "alt_1000",
-                        "confidence": 0.8,
-                        "clarification_needed": False,
-                        "evidence": ["one thousand feet"],
-                        "rationale": "Matches a candidate.",
-                    }
-                )
+                    {"wants": "altitude", "choice": "alt_1000"})
             )
 
     class FakeCodex:
-        def __init__(self):
-            calls["codex"] = self
+        def __init__(self, config):
+            calls["overrides"] = config.config_overrides
 
         def thread_start(self, **kwargs):
             calls["thread_kwargs"] = kwargs
             return FakeThread()
 
         def models(self):
+            calls["lookups"] = calls.get("lookups", 0) + 1
             return types.SimpleNamespace(
                 data=[types.SimpleNamespace(id="test-model")]
             )
@@ -175,17 +209,20 @@ def test_helper_uses_ephemeral_read_only_thread_and_schema(monkeypatch):
         types.SimpleNamespace(
             ApprovalMode=types.SimpleNamespace(deny_all="deny_all"),
             Codex=FakeCodex,
+            CodexConfig=types.SimpleNamespace,
             Sandbox=types.SimpleNamespace(read_only="read_only"),
         ),
     )
 
     with CodexProvider(model="test-model") as helper:
-        result = helper.interpret(InterpretationRequest(
-            transcript="one thousand feet",
-            agency="Control",
-            state={"expecting": "check-in"},
-            candidates=[{"id": "alt_1000", "description": "Altitude 1,000"}],
-        ))
+        for _ in range(2):
+            result = helper.interpret(InterpretationRequest(
+                transcript="one thousand feet",
+                agency="Control",
+                state={"expecting": "check-in"},
+                candidates=[{"id": "alt_1000",
+                             "description": "Altitude 1,000"}],
+            ))
 
     assert result.candidate_id == "alt_1000"
     assert result.model_call_ms >= 0
@@ -195,10 +232,15 @@ def test_helper_uses_ephemeral_read_only_thread_and_schema(monkeypatch):
     assert calls["thread_kwargs"]["approval_mode"] == "deny_all"
     assert calls["thread_kwargs"]["model"] == "test-model"
     assert calls["run_kwargs"]["model"] == "test-model"
-    assert calls["run_kwargs"]["output_schema"]["properties"]["candidate_id"]["enum"] == [
+    assert calls["run_kwargs"]["output_schema"]["properties"]["choice"]["enum"] == [
         "alt_1000",
-        UNCLEAR_CANDIDATE,
+        "none",
     ]
+    assert calls["run_kwargs"]["effort"] == "low"
+    assert "speech recognition" in calls["thread_kwargs"]["base_instructions"]
+    assert "features.shell_tool=false" in calls["overrides"]
+    # The model list is only looked up before the first request.
+    assert calls["lookups"] == 1
     assert calls["closed"]
 
 

@@ -4626,9 +4626,9 @@ def test_frefeh_stingray_report_and_position_ack_sequences(airfield):
 
     fragment = b.handle("Savage one one, uh", controller=Controller.STINGRAY,
                         speaker="Frefeh")
-    assert "say again" in fragment.lower()
-    assert b.take_unparsed_say_again()
-    assert pilot.phase == Phase.STINGRAY
+    assert fragment == ""
+    assert not b.take_unparsed_say_again()
+    assert _protected_dialogue_state(pilot) == before
 
     pilot.readback_pending = True
     pilot.readback_replay = "previous task replay"
@@ -4669,7 +4669,7 @@ def test_report_matchers_do_not_consume_noise_or_other_requests(brain):
 
     stingray = _airborne(brain, phase=Phase.STINGRAY)
     stingray.last_controller = stingray.checked_in_at = Controller.STINGRAY.value
-    noise = brain.handle("Colt 1, Thank you for watching!",
+    noise = brain.handle("Colt 1, purple bicycle",
                          controller=Controller.STINGRAY)
     assert "say again" in noise.lower()
     assert brain.take_unparsed_say_again()
@@ -6704,7 +6704,7 @@ def test_stingray_does_not_false_ack_an_unknown_call(brain):
     # bare check-in may be acked; a call with content must be handled (or fall
     # through), never acked as if it were a check-in.
     _stingray(brain)
-    reply = brain.handle("Stingray, Colt 1, request weather",
+    reply = brain.handle("Stingray, Colt 1, request pizza",
                          controller=Controller.STINGRAY)
     assert reply != "Colt 1, Stingray."
     assert "say again" in reply.lower()

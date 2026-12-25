@@ -317,6 +317,18 @@ def main() -> None:
             raise SystemExit(f"Could not initialize LLM assist: {error}") from error
         print(f"[*] LLM assist enabled (provider={llm_settings.provider}, "
               f"model={llm_settings.model}, debug={llm_settings.debug_notice})")
+
+        def warm_up_llm(provider=llm_provider.provider) -> None:
+            started = time.monotonic()
+            try:
+                provider.warm_up()
+            except Exception as error:  # noqa: BLE001 - assist is optional
+                print(f"[!] LLM warm-up failed: {type(error).__name__}: {error}")
+            else:
+                print(f"[*] LLM ready after {time.monotonic() - started:.1f} s")
+
+        threading.Thread(target=warm_up_llm, daemon=True,
+                         name="atc-llm-warm-up").start()
     else:
         print("[*] LLM assist disabled")
     # A distinct voice per controller adds immersion: Tower, Ground, Control and
@@ -1121,6 +1133,7 @@ def main() -> None:
         brain.set_wind(report.wind_dir, report.wind_speed)
         brain.set_qnh(report.qnh_inhg)
         brain.set_weather(report.weather_summary())
+        brain.set_mission_time(weather.get("mission_time_s"))
         return report
 
     def refresh_bullseye() -> None:

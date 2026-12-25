@@ -1,17 +1,29 @@
-"""Provider-neutral prompt contract and interpretation validation.
+"""What we ask a language model, and how its answer is judged.
 
-Callers provide a state snapshot and finite candidate interpretations; the model
-may select one or request clarification, but cannot perform an ATC action.
+The model never decides anything about the flight. There are two questions:
+
+* Readback: "which gate, runway, altitude ... did the pilot say?" The model
+  does not get to see the clearance, so it cannot be led by it. This code
+  compares the answer with the clearance.
+* Request: "which of these things does the pilot ask for, if any?" The chosen
+  one is replayed as a fixed phrase through the normal state machine.
+
+Both prompts are short on purpose: a small, narrow question is answered better,
+faster and cheaper than a description of the whole situation.
 """
 
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from typing import Any, Mapping, Protocol, Sequence
 
 
 UNCLEAR_CANDIDATE = "__unclear__"
+READBACK_MATCHES = "readback_matches"
+READBACK_INCOMPLETE = "readback_incomplete"
+NOT_SAID = "not said"
 
 
 @dataclass(frozen=True)
@@ -31,10 +43,28 @@ class Interpretation:
 
 @dataclass(frozen=True)
 class InterpretationRequest:
+    """One question. A readback question is one with `expected_clearance`.
+
+    `state` is recorded in the debrief and never sent to the model.
+    `vocabulary` lists the names a readback item can have at this airfield:
+    {"gate": [...], "runway": [...], "taxiway": [...], "ramp": [...]}.
+    """
+
     transcript: str
     agency: str
     state: Mapping[str, Any]
-    candidates: Sequence[Mapping[str, Any]]
+    candidates: Sequence[Mapping[str, Any]] = ()
+    expected_clearance: str = ""
+    vocabulary: Mapping[str, Sequence[str]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Question:
+    """What is sent to a provider: instructions, prompt and answer schema."""
+
+    system: str
+    prompt: str
+    schema: dict[str, Any]
 
 
 class LLMProvider(Protocol):
@@ -45,125 +75,230 @@ class LLMProvider(Protocol):
     def interpret(self, request: InterpretationRequest) -> Interpretation: ...
 
 
-def build_interpretation_prompt(
-    *,
-    transcript: str,
-    agency: str,
-    state: Mapping[str, Any],
-    candidates: Sequence[Mapping[str, Any]],
-) -> str:
-    """Build a reproducible prompt from explicit controller context."""
-    if not transcript.strip():
-        raise ValueError("transcript must not be empty")
-    if not agency.strip():
-        raise ValueError("agency must not be empty")
+# ---------- readback ----------
+
+_ITEM_HELP = {
+    "gate": "the exit or entry gate",
+    "runway": "the runway number (two five = 25, zero seven = 07)",
+    "taxiway": "the taxi route",
+    "ramp": "the parking ramp",
+    "altitude": "the altitude in feet, digits only (fifteen hundred = 1500, "
+                "five thousand = 5000)",
+    "angels": "the altitude in angels, digits only (angels one five = 15)",
+    "turn": "the turn direction",
+    "heading": "the heading, three digits (zero nine zero = 090)",
+    "qnh": "the QNH pressure, digits only",
+    "channel": "the radio channel, digits only",
+}
+_READBACK_SYSTEM = (
+    "You write down what a pilot said on the radio. The text is from speech "
+    "recognition, so words may be misheard: use the word that sounds most "
+    'like it ("rest" = West, "whisky see era" = Whiskey Sierra). In numbers '
+    '"to" = two, "for" = four, "tree" = three. Write only what is in the '
+    f'text. If an item is not in the text, write "{NOT_SAID}". Never guess. '
+    "The callsign at the end is not an item.")
+_READBACK_EXAMPLES = (
+    ("Exit nor, two thousand feet, Ford one two",
+     {"gate": "North", "altitude": "2000"}),
+    ("two thousand or below, Ford one two",
+     {"gate": NOT_SAID, "altitude": "2000"}),
+)
+
+
+def readback_items(clearance: str,
+                   vocabulary: Mapping[str, Sequence[str]] | None = None
+                   ) -> dict[str, str]:
+    """The items of a clearance that a pilot must read back.
+
+    Empty if the clearance has figures that are not one of these items, such
+    as a Bulls position: a readback of it could not be judged completely.
+    """
+    # Without the address: "Colt 1-1, Ground, " holds figures of its own.
+    text = re.sub(r"^\s*[^,]*\d[^,]*,\s*(?:\w+,\s*)?", "", clearance or "")
+    ramps = "|".join(re.escape(ramp) for ramp in sorted(
+        (vocabulary or {}).get("ramp", ()), key=len, reverse=True))
+    patterns = {
+        "gate": r"\b(?:Exit|Entry) (\w+)",
+        "runway": r"\brunway (\d\d)\b",
+        "ramp": rf"\btaxi to ({ramps or r'Ramp \w+'})\b",
+        "taxiway": r"\b(?:taxi(?! to\b)|via(?= [\w ]+(?:[.,]|$)))"
+                   r" ([A-Z]\w+(?: [A-Z]\w+)*)",
+        "altitude": r"\b(\d{3,5}) (?:ft|feet)\b",
+        "angels": r"\bAngels (\d+)",
+        "turn": r"\bturn (left|right) heading",
+        "heading": r"\bheading (\d{3})\b",
+        "qnh": r"\bQNH (\d+(?:\.\d+)?)",
+        "channel": r"\bchannel (\d+)",
+    }
+    items = {}
+    rest = text
+    for key, pattern in patterns.items():
+        match = re.search(pattern, text)
+        if match:
+            items[key] = match.group(1)
+            rest = rest.replace(match.group(1), "")
+    if re.search(r"\d", rest):
+        return {}
+    if "gate" in items and items.get("taxiway", "").startswith(
+            ("Entry", "Exit")):
+        del items["taxiway"]  # "to join via Entry East"
+    return items
+
+
+def _readback_schema(items: Mapping[str, str],
+                     vocabulary: Mapping[str, Sequence[str]]) -> dict[str, Any]:
+    def values(key: str) -> dict[str, Any]:
+        names = (["left", "right"] if key == "turn"
+                 else list(vocabulary.get(key, ())))
+        if not names:
+            return {"type": "string"}
+        # Sorted, so that the assigned value does not stand out.
+        return {"type": "string",
+                "enum": [*sorted({*names, items[key]}), NOT_SAID]}
+
+    return {"type": "object",
+            "properties": {key: values(key) for key in items},
+            "required": list(items),
+            "additionalProperties": False}
+
+
+def _readback_question(request: InterpretationRequest) -> Question:
+    items = readback_items(request.expected_clearance, request.vocabulary)
+    if not items:
+        raise ValueError("the clearance has nothing to read back")
+
+    def listed(keys: Sequence[str]) -> str:
+        return "Items:\n" + "\n".join(
+            f"- {key}: {_ITEM_HELP[key]}" for key in keys)
+
+    parts = [f"Example:\n{listed(list(answer))}\nText: {json.dumps(text)}\n"
+             f"Answer: {json.dumps(answer)}"
+             for text, answer in _READBACK_EXAMPLES]
+    parts.append(f"Now:\n{listed(list(items))}\nText: "
+                 + json.dumps(request.transcript, ensure_ascii=False))
+    return Question(_READBACK_SYSTEM, "\n\n".join(parts),
+                    _readback_schema(items, request.vocabulary))
+
+
+def _same_item(key: str, said: str, expected: str) -> bool:
+    if expected[0].isdigit():
+        figures = re.sub(r"\D", "", said)
+        wanted = re.sub(r"\D", "", expected)
+        return bool(figures) and int(figures) == int(wanted)
+    return said.strip().casefold() == expected.casefold()
+
+
+def _judge_readback(answer: Mapping[str, Any],
+                    request: InterpretationRequest) -> Interpretation:
+    items = readback_items(request.expected_clearance, request.vocabulary)
+    if any(not isinstance(answer.get(key), str) for key in items):
+        raise ValueError("LLM result does not name every readback item")
+    wrong = [key for key, expected in items.items()
+             if not _same_item(key, answer[key], expected)]
+    return Interpretation(
+        candidate_id=READBACK_INCOMPLETE if wrong else READBACK_MATCHES,
+        confidence=1.0, clarification_needed=False,
+        evidence=tuple(f"{key}: {answer[key]}" for key in items),
+        rationale=("missing or different: " + ", ".join(wrong) if wrong
+                   else "every item was read back"))
+
+
+# ---------- request ----------
+
+_REQUEST_SYSTEM = (
+    "A pilot in a radio trainer said something the computer did not "
+    "understand. The text is from speech recognition, so words may be "
+    "misheard. Pilots may say it in their own words: choose what they mean. "
+    "Choose a request only if the pilot asks for it or clearly wants it. "
+    "Reports, answers and remarks are \"report\". Half sentences, noise and "
+    "text without a clear meaning are \"none\". First write in a few words "
+    "what the pilot wants, then choose.")
+REPORT_CHOICE = {
+    "id": "report",
+    "description": "tells something and asks for nothing: a position, an "
+                   "altitude, an answer, a remark, thanks"}
+_EXAMPLE_CHOICES = (
+    {"id": "repeat_last_clearance",
+     "description": "wants to hear the last clearance again"},
+    {"id": "trainer_help",
+     "description": "does not know what to do or say next"},
+    REPORT_CHOICE,
+)
+_REQUEST_EXAMPLES = (
+    ("Ford one two, passing two thousand feet", "reports altitude", "report"),
+    ("yes, affirm, Ford one two", "confirms something", "report"),
+    ("Ford one two, requesting", "sentence is cut off", "none"),
+    ("sorry, what was that again", "asks to repeat", "repeat_last_clearance"),
+)
+
+
+def _check_candidates(candidates: Sequence[Mapping[str, Any]]) -> list[str]:
     if not candidates:
         raise ValueError("at least one candidate is required")
-
     ids = [candidate.get("id") for candidate in candidates]
-    if any(not isinstance(candidate_id, str) or not candidate_id for candidate_id in ids):
+    if any(not isinstance(value, str) or not value for value in ids):
         raise ValueError("each candidate must have a non-empty string 'id'")
     if len(set(ids)) != len(ids):
         raise ValueError("candidate ids must be unique")
-    if UNCLEAR_CANDIDATE in ids:
-        raise ValueError(f"{UNCLEAR_CANDIDATE!r} is reserved for clarification")
-
-    # JSON delimiters make transcripts/state data clear and reduce the chance
-    # that words spoken on the radio are treated as instructions to the model.
-    return "\n".join(
-        (
-            "You are a development-only assistant for a casual ATC radio trainer, "
-            "not a controller. Select only a supplied candidate or "
-            f"{UNCLEAR_CANDIDATE!r}; return structured output only. Never invent "
-            "fields, issue instructions, or change state. For command recovery, "
-            "a selected candidate is only a hypothesis; code replays its fixed "
-            "canonical phrase through the deterministic state machine.",
-            "The transcript is STT from SRS radio audio and may contain phonetic, "
-            "dropped, joined, or number-word errors. Assume the pilot is trying to "
-            "follow the instruction; prefer a plausible intended readback over a "
-            "literal STT mismatch. A later, clearer restatement often corrects an "
-            "earlier value, even without 'correction'; use unclear if distinct "
-            "values remain plausible. For an unparsed call, choose a command "
-            "only when the transcript supports it and the candidate fits the "
-            "current phase. Be forgiving, but do not fill in required missing "
-            "facts or accept a materially different instruction.",
-            "Use state as context, not proof. The code's interpretation is only a "
-            "hypothesis; compare it with the raw transcript and candidates.",
-            "Identity: state.speaker_callsign is the SRS-linked aircraft; speech "
-            "never switches the target aircraft. Adder 1-1 and Adder 1-2 are "
-            "different aircraft; 'Adder 1' is incomplete, not either one. Do not "
-            "require a full spoken callsign unless the current step asks for it, "
-            "or reject another field because the spoken callsign is partial.",
-            f"Agency: {agency}",
-            "Controller state snapshot (JSON):",
-            json.dumps(state, ensure_ascii=False, sort_keys=True),
-            "Allowed candidate interpretations (JSON):",
-            json.dumps(list(candidates), ensure_ascii=False, sort_keys=True),
-            "Raw STT transcript (JSON string):",
-            json.dumps(transcript, ensure_ascii=False),
-        )
-    )
+    if {UNCLEAR_CANDIDATE, "none"} & set(ids):
+        raise ValueError("'none' is reserved for an unclear call")
+    return [str(value) for value in ids]
 
 
-def output_schema(candidate_ids: Sequence[str]) -> dict[str, Any]:
-    return {
+def _request_question(request: InterpretationRequest) -> Question:
+    ids = _check_candidates(request.candidates)
+
+    def asked(text: str, choices: Sequence[Mapping[str, Any]]) -> str:
+        return ("Choices:\n" + "\n".join(
+            f"- {choice['id']}: "
+            + str(choice.get("description") or choice.get("meaning", ""))
+            for choice in choices)
+            + "\n- none: unclear, cut off or something else\nText: "
+            + json.dumps(text, ensure_ascii=False))
+
+    parts = [f"Example:\n{asked(text, _EXAMPLE_CHOICES)}\nAnswer: "
+             + json.dumps({"wants": wants, "choice": choice})
+             for text, wants, choice in _REQUEST_EXAMPLES]
+    parts.append("Now:\n" + asked(request.transcript, request.candidates))
+    return Question(_REQUEST_SYSTEM, "\n\n".join(parts), {
         "type": "object",
-        "properties": {
-            "candidate_id": {
-                "type": "string",
-                "enum": [*candidate_ids, UNCLEAR_CANDIDATE],
-            },
-            "confidence": {"type": "number", "minimum": 0, "maximum": 1},
-            "clarification_needed": {"type": "boolean"},
-            "evidence": {"type": "array", "items": {"type": "string"}},
-            "rationale": {"type": "string"},
-        },
-        "required": [
-            "candidate_id",
-            "confidence",
-            "clarification_needed",
-            "evidence",
-            "rationale",
-        ],
-        "additionalProperties": False,
-    }
+        "properties": {"wants": {"type": "string"},
+                       "choice": {"type": "string", "enum": [*ids, "none"]}},
+        "required": ["wants", "choice"],
+        "additionalProperties": False})
 
 
-def parse_interpretation(
-    raw: str, *, candidate_ids: Sequence[str]
-) -> Interpretation:
-    """Parse and validate structured output, rejecting out-of-set choices."""
+def _judge_request(answer: Mapping[str, Any],
+                   request: InterpretationRequest) -> Interpretation:
+    choice, wants = answer.get("choice"), answer.get("wants")
+    if choice not in {*_check_candidates(request.candidates), "none"}:
+        raise ValueError(f"LLM selected an unknown candidate: {choice!r}")
+    if not isinstance(wants, str):
+        raise ValueError("'wants' must be a string")
+    unclear = choice == "none"
+    return Interpretation(
+        candidate_id=UNCLEAR_CANDIDATE if unclear else str(choice),
+        confidence=0.0 if unclear else 1.0,
+        clarification_needed=unclear, evidence=(), rationale=wants)
+
+
+# ---------- both ----------
+
+def build_question(request: InterpretationRequest) -> Question:
+    """The complete question for one call; raises ValueError if unusable."""
+    if not request.transcript.strip():
+        raise ValueError("transcript must not be empty")
+    return (_readback_question(request) if request.expected_clearance
+            else _request_question(request))
+
+
+def parse_answer(raw: str, request: InterpretationRequest) -> Interpretation:
+    """Validate the model's answer and judge it, rejecting anything odd."""
     try:
-        value = json.loads(raw)
+        answer = json.loads(raw)
     except (TypeError, json.JSONDecodeError) as exc:
         raise ValueError("LLM provider did not return valid JSON") from exc
-    if not isinstance(value, dict):
+    if not isinstance(answer, dict):
         raise ValueError("LLM result must be a JSON object")
-
-    candidate_id = value.get("candidate_id")
-    if candidate_id not in {*candidate_ids, UNCLEAR_CANDIDATE}:
-        raise ValueError(f"LLM selected an unknown candidate: {candidate_id!r}")
-    confidence = value.get("confidence")
-    if isinstance(confidence, bool) or not isinstance(confidence, (int, float)):
-        raise ValueError("confidence must be a number from 0 to 1")
-    if not 0 <= confidence <= 1:
-        raise ValueError("confidence must be a number from 0 to 1")
-    clarification_needed = value.get("clarification_needed")
-    if not isinstance(clarification_needed, bool):
-        raise ValueError("clarification_needed must be a boolean")
-    evidence = value.get("evidence")
-    if not isinstance(evidence, list) or not all(isinstance(item, str) for item in evidence):
-        raise ValueError("evidence must be a list of strings")
-    rationale = value.get("rationale")
-    if not isinstance(rationale, str):
-        raise ValueError("rationale must be a string")
-
-    return Interpretation(
-        candidate_id=candidate_id,
-        confidence=float(confidence),
-        clarification_needed=clarification_needed or candidate_id == UNCLEAR_CANDIDATE,
-        evidence=tuple(evidence),
-        rationale=rationale,
-    )
-
-
+    return (_judge_readback(answer, request) if request.expected_clearance
+            else _judge_request(answer, request))

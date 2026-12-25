@@ -38,6 +38,11 @@ def test_qnh_four_digit_and_decimal():
     assert spell_atc_numbers("QNH 29.92") == "QNH two niner niner two"
 
 
+def test_time_of_day_is_digit_by_digit():
+    assert spell_atc_numbers("Tower, time 0935.") \
+        == "Tower, time zero niner three five."
+
+
 def test_callsign_element_digits_are_spoken_separately():
     assert spell_atc_numbers("Colt 1-1") == "Colt one one"
     assert spell_atc_numbers("Colt 2-1") == "Colt two one"

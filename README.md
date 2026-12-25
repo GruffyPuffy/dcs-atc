@@ -33,8 +33,9 @@ talks over SRS.
 What's in the box
 -----------------
 A DCS dedicated server + SRS server in Docker, and a headless Python ATC bot
-(SRS client → Whisper STT → rules-based `brain` → Piper TTS → SRS). No LLM:
-the brain is deterministic and testable (offline pytest suite, ~340 tests).
+(SRS client → Whisper STT → rules-based `brain` → Piper TTS → SRS). The
+brain is deterministic and testable (offline pytest suite). An optional language
+model can help with calls the brain does not understand.
 
 Phraseology cards
 -----------------

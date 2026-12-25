@@ -51,6 +51,8 @@ _WIND = re.compile(r"\bwind\s+(\d{1,3})\b", re.IGNORECASE)
 # QNH is read as four digits whether written "2992" (controllers) or "29.92"
 # (ATIS): both -> "two niner niner two".
 _QNH = re.compile(r"\bQNH\s+(\d{4}|\d{2}\.\d{2})\b", re.IGNORECASE)
+# The time of day: "time 1435".
+_TIME = re.compile(r"\btime\s+(\d{4})\b", re.IGNORECASE)
 _RUNWAY = re.compile(r"\brunway\s+(\d{1,2})\b", re.IGNORECASE)
 # A digit-dash-digit is a callsign element ("Colt 2-1"): speak each digit.
 _CALLSIGN_ELEMENT = re.compile(r"\b(\d+)-(\d+)\b")
@@ -101,6 +103,7 @@ def spell_atc_numbers(text: str) -> str:
     text = _WIND.sub(
         lambda m: f"wind {digit_words(m.group(1).zfill(3))}", text)
     text = _QNH.sub(lambda m: f"QNH {digit_words(_qnh_digits(m.group(1)))}", text)
+    text = _TIME.sub(lambda m: f"time {digit_words(m.group(1))}", text)
     text = _RUNWAY.sub(
         lambda m: f"runway {digit_words(m.group(1).zfill(2))}", text)
     text = _CALLSIGN_ELEMENT.sub(

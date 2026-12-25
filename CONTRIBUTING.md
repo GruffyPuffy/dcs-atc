@@ -88,9 +88,12 @@ working tree without committing, bind-mount it and skip the git update:
   `coach.py` (wording-coach notes, coach mode only, delivered as direct
   in-game messages),
   `tactical.py` (Stingray services: picture, bogey dope, declare, vectors),
+  `questions.py` (questions any agency answers without changing the flight),
+  `smalltalk.py` (thanks, goodbyes, noise and unfinished calls),
   `terrain.py` + `terrain_caucasus.json` (ground heights for altitudes),
   `callsigns.py` + `phonetics.py` (STT tolerance), `airspace.py` + `ctr.py`
   (geometry), `atis.py`, `phraseology.json`, `map_server.py` + `web/` (map),
+  `llm/` (optional help with calls the brain does not understand),
   `workers.py` (per-controller threads), `srs_client.py`, `speech.py`.
 - `atc/tests/` — offline pytest suite (`scenario.py` flies full dialogs,
   `sky.py` flies moving aircraft through the radar monitor tick by tick).

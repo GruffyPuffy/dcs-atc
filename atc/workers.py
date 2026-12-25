@@ -26,10 +26,10 @@ from ctr import AircraftTrack
 from llm.core import (
     Interpretation,
     InterpretationRequest,
-    build_interpretation_prompt,
-    output_schema,
+    build_question,
+    readback_items,
 )
-from llm.fallback import command_fallback_candidates
+from llm.fallback import REPORT, command_fallback_candidates
 from situation import capture as capture_situation
 
 
@@ -58,20 +58,17 @@ _STATE_FIELDS = {
 
 
 def _llm_request_record(request: InterpretationRequest) -> dict:
-    """Record the exact shared prompt inputs and constrained output schema."""
-    candidate_ids = [str(candidate["id"]) for candidate in request.candidates]
+    """Record exactly what the model is asked, for the debrief."""
+    question = build_question(request)
     return {
         "transcript": request.transcript,
         "agency": request.agency,
         "state": request.state,
         "candidates": list(request.candidates),
-        "prompt": build_interpretation_prompt(
-            transcript=request.transcript,
-            agency=request.agency,
-            state=request.state,
-            candidates=request.candidates,
-        ),
-        "output_schema": output_schema(candidate_ids),
+        "expected_clearance": request.expected_clearance,
+        "system": question.system,
+        "prompt": question.prompt,
+        "output_schema": question.schema,
     }
 
 
@@ -249,29 +246,24 @@ class ControllerWorker:
                                "speed_kt": track.speed_kt}
                               if track is not None else None),
                 }
-                candidates = [
-                    {"id": "readback_matches",
-                     "description": "The pilot has read back all material items "
-                                    f"in this clearance: {clearance}"},
-                    {"id": "readback_incomplete",
-                     "description": "The pilot's words omit or conflict with a "
-                                    "material item in the expected clearance"},
-                ]
-                if not explicit_gate_conflict:
+                vocabulary = self.shared.brain.readback_vocabulary()
+                if (not explicit_gate_conflict
+                        and readback_items(clearance, vocabulary)):
                     assist_call = (
                         assist_callsign,
                         prior_readback_fails,
                         clearance,
-                        InterpretationRequest(text, self.controller.value,
-                                              context, candidates),
+                        InterpretationRequest(
+                            text, self.controller.value, context,
+                            expected_clearance=clearance,
+                            vocabulary=vocabulary),
                     )
             elif (self.shared.llm_assist is not None and unparsed_say_again
                   and assist_callsign and pilot is not None
-                  and (not callsign or callsign == assist_callsign)
-                  and not pilot.readback_pending):
+                  and (not callsign or callsign == assist_callsign)):
                 candidates = command_fallback_candidates(
                     self.controller.value, pilot.phase.value,
-                    assist_callsign, pilot)
+                    assist_callsign, pilot, self.shared.brain.runway)
                 if candidates:
                     agency_state = {}
                     if self.controller == Controller.GROUND:
@@ -335,10 +327,15 @@ class ControllerWorker:
                             speaker_binding = self.shared.brain.callsign_for_speaker(who)
                             if current == state_at_request \
                                     and speaker_binding == assist_callsign:
-                                assisted_reply = self.shared.brain.handle(
-                                    str(selected["canonical_phrase"]), track,
-                                    controller=self.controller, traffic=traffic,
-                                    speaker=who)
+                                if selected["id"] == REPORT:
+                                    assisted_reply = (
+                                        self.shared.brain.acknowledge(
+                                            assist_callsign, self.controller))
+                                else:
+                                    assisted_reply = self.shared.brain.handle(
+                                        str(selected["canonical_phrase"]),
+                                        track, controller=self.controller,
+                                        traffic=traffic, speaker=who)
                                 self.shared.brain.take_unparsed_say_again()
                                 if assisted_reply and assisted_reply != reply:
                                     reply = assisted_reply

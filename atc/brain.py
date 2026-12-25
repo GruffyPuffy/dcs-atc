@@ -28,6 +28,8 @@ from enum import Enum
 from pathlib import Path
 
 import coach
+import questions
+import smalltalk
 import tactical
 import terrain
 import topgun
@@ -139,6 +141,9 @@ def radio_policy_for_key(key: str) -> tuple[str, float]:
         return RADIO_ANSWER_POLICY
     return RADIO_NORMAL_POLICY
 
+# How far Control and Tower look when a pilot asks for traffic.
+TRAFFIC_ADVISORY_NM = 20
+
 # How close (NM) a pilot must be to a named entry gate for an "at the entry"
 # report to be accepted. Beyond this, Control challenges the position instead of
 # handing the flight to Tower (a pilot who is not actually at the entry point
@@ -244,12 +249,19 @@ _READBACK_NUMBER_ALIASES = {
     "fife": "five",
     "ait": "eight", "ate": "eight",
 }
+# Words that Whisper writes for a compass name after "exit", "entry" or "ramp".
+# Used only to look for the value the clearance expects.
+_COMPASS_SOUNDS = {
+    "north": "nor|norse|norf|forth", "south": "sow|mouth|sout|souf",
+    "east": "beast|yeast|least|eased|feast", "west": "rest|vest|wes|best",
+}
 # Stingray-only STT renderings of the radio abbreviation RTB (including the
 # observed R2D-style transcripts). These are intentionally not global aliases.
 _RTB_STT_VARIANT = r"(?:rtb|rg[bv]|r\s*2\s*[- ]?\s*[bd]|r\s*[- ]?\s*t\s*[- ]?\s*[bdv])"
 _RTB_INTENT_RE = re.compile(
     rf"\b(miller time|bingo|joker|bugout|bug out|winchester|"
-    rf"{_RTB_STT_VARIANT}|return(?:ing)?\s+to\s+(?:base|land|the field|the boat)|"
+    rf"{_RTB_STT_VARIANT}|return(?:ing)?\s+to\s+(?:(?:the\s+)?base|land|the field|the boat)|"
+    rf"(?:want|need|like|ready|time)\s+(?:for\s+(?:me|us)\s+)?to\s+(?:go|get|head|come|fly|turn)\s+(?:back\s+)?(?:home|to\s+(?:the\s+)?base)|"
     rf"com(?:e|ing) back (?:to|and) land|return(?:ing)?\s+home|going home|head(?:ing)?(?: back)? "
     rf"(?:to base|home)|"
     rf"request(?:ing)?\s+(?:to\s+)?(?:{_RTB_STT_VARIANT}|return)|"
@@ -283,6 +295,17 @@ _REMARK_RE = re.compile(r"\b(?:want(?:s|ed)?|like) to report\b")
 _FLIGHT_REPORT_RE = re.compile(
     r"\b(?:runway|sight|entry|exit|holding|short|final|base|position|airborne|"
     r"vacated|emergency|inbound|bulls?\S*|marking|angels)\b")
+# "Standing here in front of the runway and want to fly", without the words
+# "holding short". The live position is checked before it is believed.
+_AT_RUNWAY_RE = re.compile(
+    r"\b(?:at|in front of|next to|before|short of)\s+the\s+(?:active\s+)?"
+    r"runway\b.*\b(?:ready|waiting|want|like|fly|depart\w*|take\s?off)\b"
+    r"|\b(?:ready|waiting)\b.*\b(?:at|in front of|before|short of)\s+the\s+"
+    r"(?:active\s+)?runway\b")
+# "We are good to roll out to the runway": a taxi request without "taxi".
+_ROLL_TO_RUNWAY_RE = re.compile(
+    r"\b(?:ready|good|like|want|need|can|could|may|request\w*)\b.*"
+    r"\b(?:move|roll|go|head|proceed|drive)\b.*\b(?:taxiway|runway)\b")
 # "What's my assigned altitude?"
 _ALTITUDE_QUESTION_RE = re.compile(
     r"\b(?:what(?:'s|s| is| was)?|which|confirm|say)\s+(?:\w+\s+){0,2}"
@@ -391,6 +414,7 @@ def _normalize_radio_stt(text: str) -> str:
                   r"below\b", r"\1 or below", text, flags=re.IGNORECASE)
     text = re.sub(r"\boverhead(?=[\s,]+(?:kutaisi|kutasi)\b)", "over", text,
                   flags=re.IGNORECASE)
+    text = re.sub(r"\btousand\b", "thousand", text, flags=re.IGNORECASE)
     text = re.sub(r"\bvacay\b", "vacated", text, flags=re.IGNORECASE)
     text = re.sub(r"\brun my in ?sight\b", "runway in sight", text,
                   flags=re.IGNORECASE)
@@ -897,6 +921,18 @@ def _angels(alt_ft: float) -> str:
     return str(int(alt_ft / 1000.0 + 0.5))
 
 
+def _clock(relative_bearing: float) -> int:
+    """A bearing relative to the nose as a clock position, 1 to 12."""
+    return round(relative_bearing % 360 / 30) % 12 or 12
+
+
+def _spoken_altitude(alt_ft: float) -> str:
+    """ "Angels 8", or "1500 feet" where thousands are too coarse."""
+    if alt_ft >= 5000:
+        return f"Angels {_angels(alt_ft)}"
+    return f"{max(100, round(alt_ft / 100) * 100)} feet"
+
+
 def _group_size(group: "tactical.Group") -> str:
     count = len(group.units)
     return "single" if count == 1 else f"{count} aircraft"
@@ -1137,6 +1173,7 @@ class PilotState:
     stingray_radar_contact_confirmed: bool = False
     stingray_bullseye_failures: int = 0
     control_replay: str = ""  # latest Control instruction, for "say again"
+    question_reply: str = ""  # latest answer to a question, for "say again"
     stingray_service_reply: str = ""  # latest service answer, for "say again"
     # One-shot coaching state for a position report without a usable reference.
     position_reference_prompt_pending: bool = False
@@ -1326,6 +1363,7 @@ class AtcBrain:
         self._unparsed_say_again = False
         self._next_departure_climb_angels = DEPARTURE_CLIMB_ANGELS_MIN
         self.terrain = terrain.for_airfield(airfield)
+        self._mission_time: tuple[float, float] | None = None
         self.wind = "calm"  # spoken phrase, updated from live weather
         self.wind_dir = 0.0  # meteorological FROM, degrees
         self.wind_speed = 0.0  # as reported by weather (m/s)
@@ -1850,6 +1888,19 @@ class AtcBrain:
         if summary:
             self.weather = summary
 
+    def set_mission_time(self, seconds: float | None) -> None:
+        """Remember the time of day in the mission, in seconds."""
+        self._mission_time = (None if seconds is None
+                              else (float(seconds), time.monotonic()))
+
+    def mission_clock(self) -> str:
+        """The time of day in the mission as "1435", or ""."""
+        if self._mission_time is None:
+            return ""
+        seconds, read_at = self._mission_time
+        minutes = int(seconds + time.monotonic() - read_at) // 60
+        return f"{minutes // 60 % 24:02d}{minutes % 60:02d}"
+
     def set_bullseye(self, lat: float, lon: float) -> None:
         """Set the coalition bullseye (main reference point) from the mission.
 
@@ -2078,6 +2129,16 @@ class AtcBrain:
             return "remark"
         if _RADIO_CHECK_RE.fullmatch(body):
             return "radio_check"
+        # The agency name is cut off the end of `body`, but "request Stingray"
+        # is complete.
+        if (smalltalk.is_open_request(body) and re.search(
+                r"\b(?:request(?:ing)?|question)\W*$",
+                self.callsigns.strip(low))):
+            return "open_request"
+        # As a first call to an agency it is a check-in.
+        if (smalltalk.is_stand_by(body)
+                and prior_controller == controller.value):
+            return "stand_by"
         figure = rf"(?:\d+|(?:{_FIGURE_WORD})(?:\s+(?:{_FIGURE_WORD}))*)"
         altitude = (rf"(?:\d+|(?:{_FIGURE_WORD})"
                     rf"(?:\s+(?:{_FIGURE_WORD}|thousand|hundred))*)")
@@ -2267,6 +2328,9 @@ class AtcBrain:
         normalized = (text or "").lower()
         aliases = {
             "is here": "sierra",  # observed for "Sierra" in the MP debrief
+            "see era": "sierra",
+            "sea era": "sierra",
+            "siera": "sierra",
             "cra go": "sierra echo",  # observed for "Sierra Echo"
             "number": "november",
             "no member": "november",
@@ -2320,8 +2384,12 @@ class AtcBrain:
         ending "Pontiac 11" would otherwise look like a missing "1").
         """
         clearance = self.callsigns.strip(clearance or "")
-        low = self.callsigns.strip(low or "")
+        low = self._repair_compass_sounds(
+            self.callsigns.strip(low or ""), clearance)
         spoken = self._number_candidates(low, spoken=True)
+        # "Down to five thousand" may be 5000 as well as 25000: also accept
+        # the words exactly as they were transcribed.
+        spoken |= {n for n in self._number_candidates(low) if len(n) > 3}
         taxi_runway = re.search(
             r"\bhold short runway\s+(\d+)\b", clearance, re.IGNORECASE)
         missing_num = [
@@ -2363,7 +2431,11 @@ class AtcBrain:
                 for index in range(len(spoken_route_words) - route_size + 1)))
             if route_words and not route_present:
                 route_missing = True
-        if not missing_num and not missing_gate and not route_missing:
+        # Another ramp than the assigned one. Leaving it out is accepted.
+        ramp = self._spoken_parking(clearance.lower())
+        spoken_ramp = self._spoken_parking(low) if ramp else None
+        wrong_ramp = bool(spoken_ramp and spoken_ramp != ramp)
+        if not (missing_num or missing_gate or route_missing or wrong_ramp):
             return None
         # Give the pilot every missing item, with values from the clearance.
         # Sorting by source position keeps the spoken coaching in clearance
@@ -2418,10 +2490,38 @@ class AtcBrain:
         if route_missing and taxi_route:
             labeled.append((taxi_route.start(),
                             f"taxi route {taxi_route.group(1).strip()}"))
+        if wrong_ramp and ramp:
+            labeled.append((clearance.lower().find(ramp.lower()), ramp))
         if not labeled:
             return self._item_label(clearance, missing_num, missing_gate)
         labels = [label for _, label in sorted(labeled, key=lambda item: item[0])]
         return self._join_readback_items(labels)
+
+    def readback_vocabulary(self) -> dict[str, list[str]]:
+        """The names that can occur in a clearance at this airfield."""
+        field_ = self.airfield
+        if field_ is None:
+            return {"gate": list(self.gates)}
+        routes = {route for table in (*field_.taxi_routes.values(),
+                                      field_.parking_routes,
+                                      *field_.parking_routes_by_exit.values())
+                  for route in table.values()}
+        return {"gate": list(self.gates), "runway": list(field_.runways),
+                "taxiway": sorted(routes), "ramp": list(field_.parking_areas)}
+
+    def acknowledge(self, callsign: str, controller: Controller) -> str:
+        """"Roger" for a report, without any change to the pilot's state."""
+        return self._say("roger", callsign, agency=self._agency(controller))
+
+    @staticmethod
+    def _repair_compass_sounds(low: str, clearance: str) -> str:
+        """Read "exit rest" as "exit west" when the clearance says West."""
+        for name, sounds in _COMPASS_SOUNDS.items():
+            if re.search(rf"\b(?:exit|entry|ramp)\s+{name}\b", clearance,
+                         re.IGNORECASE):
+                low = re.sub(rf"\b(exit|entry|ramp)\s+(?:{sounds})\b",
+                             rf"\1 {name}", low, flags=re.IGNORECASE)
+        return low
 
     def readback_has_explicit_gate_conflict(self, transcript: str,
                                             clearance: str) -> bool:
@@ -2721,10 +2821,20 @@ class AtcBrain:
         """
         self._radio_policy = RADIO_NORMAL_POLICY
         self._unparsed_say_again = False
+        # Noise, thanks and goodbyes leave everything as it was, including a
+        # readback that is still owed and its reminder.
+        small_talk = self._small_talk_kind(text, controller)
+        if small_talk == "noise":
+            return ""
+        question = self._question(text, controller)
         # A reminder is canceled by any speech from this pilot, even an
         # unparseable call or a flight-internal check-in.
         known_speaker_call = self.callsign_for_speaker(speaker) if speaker else ""
-        if known_speaker_call and known_speaker_call != speaker:
+        if (known_speaker_call and known_speaker_call != speaker
+                and small_talk not in ("thanks", "farewell")
+                and question is None
+                and not self._repeats_answer(known_speaker_call, text,
+                                             controller)):
             self.cancel_readback_reminder(known_speaker_call)
         # Bare element numbers are flight-internal check-ins; callsign-only
         # transmissions are treated as agency calls below. Check the shape
@@ -2781,9 +2891,30 @@ class AtcBrain:
         if flight_checkin and not self._is_callsign_only_call(
                 text, speaker, callsign):
             return ""
+        pilot = self._pilot(callsign)
+        # A question is answered here, before the call can touch any state.
+        if question is not None:
+            pilot.question_reply = self._answer(
+                question, callsign, pilot, text, track, controller, traffic,
+                speaker)
+            return pilot.question_reply
+        if self._repeats_answer(callsign, text, controller):
+            return pilot.question_reply
+        if small_talk:
+            previous = pilot.checked_in_at or pilot.last_controller
+            # "Tower, good day, Colt 1" opens the contact with a new agency.
+            opening = (small_talk == "farewell" and previous != controller.value
+                       and re.search(r"\bgood day\b", text, re.IGNORECASE))
+            if small_talk in ("thanks", "farewell") and not opening:
+                return self._small_talk_reply(callsign, pilot, small_talk,
+                                              text, controller)
+            if small_talk == "filler" and pilot.readback_pending:
+                return ""
+            # A greeting, or only "uh", with a callsign is a plain check-in.
+            text = callsign
+        pilot.question_reply = ""
         low = text.lower()
         self.cancel_readback_reminder(callsign)
-        pilot = self._pilot(callsign)
         prior_reply = pilot.last_reply
         prior_controller = pilot.checked_in_at or pilot.last_controller
         # One-shot state of the PREVIOUS transmission: the pending coach note
@@ -2827,6 +2958,10 @@ class AtcBrain:
         # Live STT once rendered "hold in short" for "holding short". Fold
         # that narrow phrase into the established hold-short intent.
         low = re.sub(r"\bhold\s+in\s+short\b", "holding short", low)
+        low = re.sub(r"\b(?:hold\s+(?:sort|shot|shirt)|(?:hole|old)\s+short)\b",
+                     "hold short", low)
+        low = re.sub(r"\bholding\s+(?:sort|shot|shirt)\b", "holding short", low)
+        low = smalltalk.without_thanks_for_help(low)
         low = _normalize_radio_stt(low)
         low = _normalize_picture_transcription(low)
         low = _fold_spoken_figures(low)
@@ -2837,6 +2972,7 @@ class AtcBrain:
             prior_controller=prior_controller)
         cancel_kind = self._cancellation_kind(
             self._radio_request_body(low, controller))
+        readback_was_pending = pilot.readback_pending
         ambiguous_cancel = cancel_kind == "ambiguous"
         post_break_position_report = (
             controller == Controller.TOWER
@@ -2919,6 +3055,11 @@ class AtcBrain:
             pilot.readback_replay = ""
         reply = self._dispatch(callsign, pilot, low, track, controller, traffic,
                                speaker, report_kind=report_kind)
+        if (self._unparsed_say_again and readback_was_pending
+                and len(low.split()) <= 10):
+            # A short call we could not understand does not settle the
+            # readback. A longer comment has moved the conversation on.
+            pilot.readback_pending = True
         if reply:
             handoff = re.search(
                 r"\bcontact\s+(?:(?:kutaisi|[\w-]+)\s+)?"
@@ -2957,6 +3098,269 @@ class AtcBrain:
                 pilot.pending_coach = self._say("coach_wording", callsign,
                                                 proper=proper)
         return reply
+
+    def _small_talk_kind(self, text: str, controller: Controller) -> str:
+        """Noise, thanks, goodbye or greeting; "" for a call with content."""
+        body = self._radio_request_body(text, controller)
+        whole = re.sub(r"[^a-z0-9]+", "", text.lower())
+        return smalltalk.classify(
+            body, addressed=re.sub(r"[^a-z0-9]+", "", body) != whole)
+
+    # ---------- questions ----------
+
+    def _question(self, text: str,
+                  controller: Controller) -> "questions.Question | None":
+        """The question this call is as a whole, or None (see questions.py)."""
+        # Agency names are cut off both ends of the body, but "what channel is
+        # Stingray" ends with one.
+        question = (questions.parse(self._radio_request_body(text, controller))
+                    or questions.parse(self.callsigns.strip(text)))
+        if question is None and self._friendly_request("", text.lower()):
+            # "Where is Colt 2, Colt 1": the callsigns are part of the question.
+            if questions.is_where(self._radio_request_body(text, controller)):
+                question = questions.Question("friend")
+        if (question is not None and controller == Controller.STINGRAY
+                and question.kind in questions.TACTICAL):
+            return None
+        # Control assigns altitudes itself, so there it is part of the flow.
+        if (question is not None and question.kind == "altitude"
+                and controller not in (Controller.GROUND, Controller.TOWER)):
+            return None
+        return question
+
+    def _repeats_answer(self, callsign: str, text: str,
+                        controller: Controller) -> bool:
+        """ "Say again" right after the answer to a question."""
+        pilot = self.pilots.get(callsign)
+        return bool(pilot and pilot.question_reply and questions.is_repeat(
+            self._radio_request_body(text, controller)))
+
+    def _answer(self, question: "questions.Question", callsign: str,
+                pilot: PilotState, text: str, track: AircraftTrack | None,
+                controller: Controller, traffic: list | None,
+                speaker: str) -> str:
+        """Answer a question. Must not change the pilot's state."""
+        kind, agency = question.kind, self._agency(controller)
+
+        def say(key: str, **fields: object) -> str:
+            return self._say(key, callsign, agency=agency, **fields)
+
+        def info(answer: str) -> str:
+            return say("answer", answer=answer)
+
+        if kind == "qnh":
+            return info(f"QNH {self.qnh}")
+        if kind == "weather":
+            weather = f"weather is {self.weather}, " if self.weather else ""
+            return info(f"{weather}wind {self.wind}, QNH {self.qnh}")
+        if kind == "time":
+            clock = self.mission_clock()
+            return info(f"time {clock}" if clock else "unable, no time available")
+        if kind == "hear":
+            return say("radio_check")
+        if kind == "callsign":
+            return info(f"you are {callsign}")
+        if kind == "identity":
+            channel = self._channel_for(controller)
+            return info(f"this is {agency}"
+                        + (f", channel {channel}" if channel else ""))
+        if kind == "channel":
+            return self._channel_answer(question.detail, info)
+        if kind == "low_approach":
+            return info("unable low approach. Touch and go or full stop "
+                        "available")
+        if kind in ("tanker", "hostiles"):
+            return say("capability_on_stingray", capability=(
+                "PICTURE" if kind == "hostiles" else "tanker information"))
+        if kind in ("exit", "entry"):
+            gate = pilot.exit_gate if kind == "exit" else pilot.entry_gate
+            if not gate:
+                return info(f"no {kind} assigned yet")
+            return info(f"your {kind} is "
+                        + (self._exit_label(gate) if kind == "exit" else gate))
+        if kind == "altitude":
+            if pilot.phase in (Phase.CLEARANCE, Phase.TAXI, Phase.HOLDING,
+                               Phase.LINEUP, Phase.TAKEOFF) and pilot.exit_gate:
+                limit = self.phraseology.variables.get("altitude", "1500 ft")
+                return info(f"{limit} or below until clear of the control zone")
+            return info("no altitude assigned")
+        if kind in ("cleared_land", "cleared_takeoff"):
+            return info(self._clearance_answer(kind, pilot, track))
+        if self.airfield is None:
+            return say("directions_unknown")
+        if kind == "elevation":
+            return info(f"field elevation {self.airfield.elevation_ft:.0f} feet")
+        if kind == "break":
+            return info(f"{self.airfield.break_direction(self.runway)} overhead "
+                        f"break, runway {self.runway}")
+
+        # Everything below needs the radar.
+        if track is None:
+            return say("directions_unknown")
+        if kind == "position":
+            return info(f"I show you {self._position_words(track)}")
+        if kind == "zone":
+            return info("you are " + ("inside" if self._inside_ctr(track)
+                                      else "outside") + " the control zone")
+        if kind == "terrain":
+            highest = terrain.for_airfield(self.airfield).highest(
+                track.lat, track.lon, 5.0)
+            if highest is None:
+                return info("unable, no terrain data for your position")
+            safe = math.ceil((highest + 1000) / 1000) * 1000
+            return info(f"minimum safe altitude {safe} feet within 5 miles")
+        return info(self._traffic_answer(kind, callsign, text, track,
+                                         controller, traffic, speaker))
+
+    def _channel_answer(self, name: str, info) -> str:
+        """ "What channel is Tower?" """
+        if name == "atis":
+            mhz = getattr(self.airfield, "atis_frequency_mhz", 0.0)
+            return info(f"ATIS is on {mhz:.3f}" if mhz
+                        else "ATIS is not available")
+        target = {"ground": Controller.GROUND, "tower": Controller.TOWER,
+                  "stingray": Controller.STINGRAY,
+                  "awacs": Controller.STINGRAY}.get(name, Controller.CONTROL)
+        channel = self._channel_for(target)
+        return info(f"{self._agency(target)} is on channel {channel}" if channel
+                    else f"{self._agency(target)} is not available")
+
+    def _clearance_answer(self, kind: str, pilot: PilotState,
+                          track: AircraftTrack | None) -> str:
+        """ "Am I cleared to land?" The word "cleared" is only used for yes."""
+        if kind == "cleared_land":
+            if pilot.cleared_landing:
+                return f"affirm, runway {self.runway}, cleared to land"
+            if pilot.phase in (Phase.INBOUND, Phase.LANDING):
+                return "negative, continue approach"
+            return "negative"
+        if pilot.phase == Phase.TAKEOFF and (
+                track is None or self._on_the_ground(track)):
+            return f"affirm, cleared for takeoff runway {self.runway}"
+        if pilot.phase == Phase.LINEUP:
+            return f"negative, line up and wait runway {self.runway}"
+        if track is None or self._on_the_ground(track):
+            return f"negative, hold short runway {self.runway}"
+        return "negative"
+
+    def _position_words(self, track: AircraftTrack) -> str:
+        """Where the radar shows an aircraft, in words."""
+        if self._on_the_ground(track):
+            if self.airfield.is_holding_short(track.lat, track.lon):
+                return f"holding short of runway {self.runway}"
+            ramp = self.airfield.nearest_parking_area(
+                track.lat, track.lon, max_distance_nm=0.2)
+            return f"on {ramp}" if ramp else "on the ground"
+        return (f"{track.relative} of {self.airfield.name}, "
+                f"{_spoken_altitude(track.alt_ft)}")
+
+    def _traffic_answer(self, kind: str, callsign: str, text: str,
+                        track: AircraftTrack, controller: Controller,
+                        traffic: list | None, speaker: str) -> str:
+        """Questions about other aircraft, from the live units."""
+        # The pilot's own aircraft is one of the units, so an empty list means
+        # that there is no data, not that the sky is empty.
+        units = list(traffic or [])
+        if not units:
+            return "unable, no radar picture"
+        own = tactical.own_unit(units, track, speaker)
+        others = [u for u in units if u is not own]
+        if kind == "friend":
+            return self._friend_answer(callsign, text, others, own)
+        # A wingman is not traffic to their own lead.
+        others = [u for u in others if not self._same_flight(
+            slot_callsign(u.callsign), callsign)]
+        flying = [u for u in others if tactical.is_flying(u)]
+        ctr = self.airfield.ctr
+        if kind in ("runway_clear", "delay"):
+            busy = self._runway_busy(others)
+            if kind == "delay":
+                return ("expect a short delay, traffic on the runway" if busy
+                        else "no delay expected")
+            # Not "the runway is clear": that is easily heard as a clearance.
+            return (f"traffic on runway {self.runway}" if busy
+                    else f"no traffic on runway {self.runway}")
+        if kind == "pattern":
+            near = [u for u in flying if ctr.contains(u.lat, u.lon, u.alt_ft)]
+            if not near:
+                return "no other traffic in the control zone"
+            return (f"{len(near)} other aircraft in the control zone, nearest "
+                    + self._relative_words(near, track))
+        if kind == "sequence":
+            if self._on_the_ground(track):
+                return "report ready for departure when holding short"
+            ahead = [u for u in flying
+                     if ctr.contains(u.lat, u.lon, u.alt_ft)
+                     and ctr.distance_nm(u.lat, u.lon) < track.distance_nm
+                     and self._phase_of(u) not in (
+                         Phase.TAKEOFF, Phase.AIRBORNE, Phase.STINGRAY)]
+            if not ahead:
+                return "you are number 1"
+            last = max(ahead, key=lambda u: ctr.distance_nm(u.lat, u.lon))
+            return (f"you are number {len(ahead) + 1}, traffic ahead is "
+                    + ctr.relative_position(last.lat, last.lon)
+                    + f" of {self.airfield.name}")
+        if controller == Controller.GROUND and self._on_the_ground(track):
+            taxiing = [u for u in others
+                       if getattr(u, "category", 0) in (tactical.AIRPLANE,
+                                                        tactical.HELICOPTER)
+                       and 3 < getattr(u, "speed_kt", 0.0) < 60
+                       and ctr.distance_nm(u.lat, u.lon) < 3
+                       and u.alt_ft < self.airfield.elevation_ft + 100]
+            return (f"{len(taxiing)} other aircraft taxiing" if taxiing
+                    else "no other aircraft taxiing")
+        near = [u for u in flying if bearing_distance(
+            track.lat, track.lon, u.lat, u.lon)[1] <= TRAFFIC_ADVISORY_NM]
+        if not near:
+            return f"no traffic within {TRAFFIC_ADVISORY_NM} miles"
+        return "traffic, " + self._relative_words(near, track)
+
+    def _phase_of(self, unit) -> Phase | None:
+        """The phase of a live unit that is a pilot we have talked to."""
+        player = getattr(unit, "player", "")
+        name = self.callsign_for_speaker(player) if player else ""
+        pilot = self.pilots.get(name) or self.pilots.get(
+            slot_callsign(unit.callsign))
+        return pilot.phase if pilot else None
+
+    def _relative_words(self, units: list, track: AircraftTrack) -> str:
+        """The nearest unit: "2 o'clock, 5 miles, Angels 8"."""
+        bearing, distance, unit = min(
+            ((*bearing_distance(track.lat, track.lon, u.lat, u.lon), u)
+             for u in units), key=lambda item: item[1])
+        miles = max(1, round(distance))
+        where = (f"{_clock(bearing - track.heading)} o'clock, "
+                 if not self._on_the_ground(track)
+                 else f"{self._format_cockpit_bearing(bearing)} degrees, ")
+        return (f"{where}{miles} mile{'' if miles == 1 else 's'}, "
+                f"{_spoken_altitude(unit.alt_ft)}")
+
+    def _friend_answer(self, callsign: str, text: str, others: list,
+                       own) -> str:
+        """ "Where is Colt 2?" on another agency than Stingray."""
+        request = self._friendly_request(callsign, text.lower())
+        wanted = request.detail if request else self.callsigns.strip(text)
+        side = getattr(own, "coalition", None) or BLUE_COALITION
+        target, match = self._friend(callsign, wanted, others, side, own)
+        if match is None:
+            return f"negative, no {target or 'such aircraft'} on radar"
+        name, unit = match
+        where = self.airfield.ctr.relative_position(unit.lat, unit.lon)
+        if not tactical.is_flying(unit):
+            return f"{name} is on the ground, {where} of {self.airfield.name}"
+        return (f"{name} is {where} of {self.airfield.name}, "
+                f"{_spoken_altitude(unit.alt_ft)}")
+
+    def _small_talk_reply(self, callsign: str, pilot: PilotState, kind: str,
+                          text: str, controller: Controller) -> str:
+        """Answer thanks or a goodbye without touching the pilot's state."""
+        if pilot.readback_pending:
+            # The readback is still owed; its reminder says so.
+            return ""
+        return self._say(
+            kind, callsign, agency=self._agency(controller),
+            goodbye=("good night" if re.search(r"\bnight\b", text, re.I)
+                     else "good day"))
 
     def _is_meta_reply(self, reply: str) -> bool:
         """True for housekeeping replies that must not shadow the clearance.
@@ -3023,6 +3427,12 @@ class AtcBrain:
             return self._say("roger" if report_kind == "remark"
                              else "runway_check", callsign,
                              agency=self._agency(controller))
+
+        if report_kind == "open_request":
+            return self._say("say_request", callsign,
+                             agency=self._agency(controller))
+        if report_kind == "stand_by":
+            return ""
 
         if report_kind == "wind_check":
             return self._say("wind_check", callsign,
@@ -3296,6 +3706,20 @@ class AtcBrain:
             return self._say("wrong_agency", callsign, agency=agency,
                              target=self._agency(wanted),
                              target_channel=self._channel_for(wanted))
+        body = self._radio_request_body(low, controller)
+        # Something the pilot reports in flight and that asks for nothing.
+        if (smalltalk.is_plain_report(body)
+                and not self._on_the_ground(track)
+                and (track is not None or pilot.phase in (
+                    Phase.TAKEOFF, Phase.AIRBORNE, Phase.STINGRAY,
+                    Phase.INBOUND, Phase.LANDING))):
+            return self._say("roger", callsign, agency=agency)
+        if smalltalk.is_acknowledgement(body):
+            return ""
+        # The start of a sentence, cut off and without a callsign.
+        if (smalltalk.is_cut_off(body)
+                and self.callsigns.strip(low).strip() == low.strip()):
+            return ""
         # bare callsign / unintelligible request: ask them to say again
         self._unparsed_say_again = True
         return self._say("say_again", callsign, agency=agency)
@@ -4007,7 +4431,10 @@ class AtcBrain:
         # clauses may arrive in either order. Validate the live position first
         # (a claimed hold-short while still on the ramp is not accepted), then
         # check the clearance and hand off to Tower in the same exchange.
-        holding_short_report = bool(re.search(r"\bholding short\b", low))
+        holding_short_report = bool(
+            re.search(r"\bholding short\b", low)
+            or (not pilot.readback_pending and not pilot.parking_cleared
+                and _AT_RUNWAY_RE.search(low)))
         hold_short_readback = bool(re.search(r"\bhold short\b", low))
         if (pilot.phase == Phase.TAXI
                 and (holding_short_report
@@ -4078,7 +4505,9 @@ class AtcBrain:
             return self._check_readback(callsign, pilot, low,
                                         pilot.last_clearance or pilot.last_reply,
                                         Controller.GROUND)
-        if re.search(r"\b(request(?:ing)?|asking for|like)\b.*\btaxi(?:ing)?\b"
+        if (pilot.phase == Phase.CLEARANCE
+                and _ROLL_TO_RUNWAY_RE.search(low)) or re.search(
+                     r"\b(request(?:ing)?|asking for|like)\b.*\btaxi(?:ing)?\b"
                      r"|\btaxi(?:ing)?\b.*\b(startup|start up|start|runway)\b"
                      r"|\b(request(?:ing)?|ready)\b[^.]*\b(start(?:-?up)?|"
                      r"pushback|push back|engine start)\b"
@@ -4830,6 +5259,9 @@ class AtcBrain:
                 low = "request climb"
             elif "descend" in pilot.control_replay:
                 return pilot.control_replay
+            elif pilot.phase == Phase.INBOUND:
+                return self._say("answer", callsign, agency=self.control_short,
+                                 answer="no altitude assigned")
         # Explicit entry request ("Control, Colt 1, request Entry North"):
         # approve the pilot's chosen gate and remember it, so the join and any
         # follow-up use it. A bare direction in an inbound call ("35 miles
@@ -5394,6 +5826,18 @@ class AtcBrain:
     def _find_friendly(self, callsign: str, wanted: str, units: list,
                        side: int, own, track) -> str:
         """Bearing and distance to a wingman or another friendly flight."""
+        target, match = self._friend(callsign, wanted, units, side, own)
+        if not target:
+            return self._say("say_again", callsign, agency=self.stingray_short)
+        if match is None:
+            return self._say("stingray_not_found", callsign, target=target)
+        name, unit = match
+        return self._steer(callsign, track, name, (unit.lat, unit.lon),
+                           unit.alt_ft)
+
+    def _friend(self, callsign: str, wanted: str, units: list, side: int,
+                own) -> tuple[str, tuple | None]:
+        """Who the pilot means, and their (callsign, unit) if on radar."""
         def name_of(unit) -> str:
             player = getattr(unit, "player", "")
             known = self.callsign_for_speaker(player) if player else ""
@@ -5414,18 +5858,13 @@ class AtcBrain:
         else:
             number = tactical.mate_number(wanted)
             if number is None:
-                return self._say("say_again", callsign,
-                                 agency=self.stingray_short)
+                return "", None
             flight = callsign.split("-")[0]
             target = f"{flight}-{number}" if number else "wingman"
             match = next(((n, u) for n, u in friends
                           if (n == target if number
                               else n.startswith(f"{flight}-"))), None)
-        if match is None:
-            return self._say("stingray_not_found", callsign, target=target)
-        name, unit = match
-        return self._steer(callsign, track, name, (unit.lat, unit.lon),
-                           unit.alt_ft)
+        return target, match
 
     def _handle_stingray(self, callsign: str, pilot: PilotState, low: str,
                          track: AircraftTrack | None, *,

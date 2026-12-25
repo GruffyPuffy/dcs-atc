@@ -10,9 +10,39 @@ from typing import Any, Sequence
 from ..core import (
     Interpretation,
     InterpretationRequest,
-    build_interpretation_prompt,
-    output_schema,
-    parse_interpretation,
+    build_question,
+    parse_answer,
+)
+
+# Codex is a coding agent: by default every request carries its instructions
+# and tool descriptions, about 15,000 tokens. We only want an answer to a short
+# question, and without these it is about 4,700 tokens and twice as fast.
+_UNUSED_FEATURES = (
+    "shell_tool", "apps", "plugins", "remote_plugin", "image_generation",
+    "browser_use", "browser_use_external", "in_app_browser", "computer_use",
+    "multi_agent", "goals", "tool_suggest", "hooks", "sleep_tool",
+    "shell_snapshot", "skill_mcp_dependency_install", "code_mode_host",
+    "browser_annotation_api")
+CONFIG_OVERRIDES = (
+    *(f"features.{name}=false" for name in _UNUSED_FEATURES),
+    'web_search="disabled"',
+    "include_environment_context=false",
+    "include_permissions_instructions=false",
+    "include_apps_instructions=false",
+    "include_collaboration_mode_instructions=false",
+    "skills.include_instructions=false",
+    "project_doc_max_bytes=0",
+)
+_WARM_UP = (
+    InterpretationRequest(
+        "exit west fifteen hundred or below", "ground", {},
+        expected_clearance="Ford 1-2, Ground, after departure Exit West, "
+                           "1500 ft or below.",
+        vocabulary={"gate": ("North", "South", "East", "West")}),
+    InterpretationRequest(
+        "say that once more please", "ground", {},
+        [{"id": "repeat_last_clearance",
+          "description": "wants to hear the last clearance again"}]),
 )
 
 
@@ -68,12 +98,14 @@ class CodexProvider:
         if not isinstance(model, str) or not model.strip():
             raise ValueError("model must be explicit; refusing to use Codex default")
         try:
-            from openai_codex import ApprovalMode, Codex, Sandbox
+            from openai_codex import (ApprovalMode, Codex, CodexConfig,
+                                      Sandbox)
         except ImportError as exc:
             raise RuntimeError(
                 "Codex support is optional; install with `uv sync --group codex`."
             ) from exc
-        self._codex = Codex()
+        self._codex = Codex(CodexConfig(config_overrides=CONFIG_OVERRIDES))
+        self._model_checked = False
         self._approval = ApprovalMode.deny_all
         self._sandbox = Sandbox.read_only
         self.model = model
@@ -95,35 +127,47 @@ class CodexProvider:
         print(f"Open {login.verification_url} and enter code {login.user_code}")
         return bool(login.wait().success)
 
-    def interpret(self, request: InterpretationRequest) -> Interpretation:
+    def _check_model(self) -> None:
+        """Look the model up once; asking for the list takes time."""
+        if self._model_checked:
+            return
         models = self._codex.models()
         require_available_model(self.model, [entry.id for entry in models.data])
-        prompt = build_interpretation_prompt(
-            transcript=request.transcript,
-            agency=request.agency,
-            state=request.state,
-            candidates=request.candidates,
-        )
-        ids = [str(candidate["id"]) for candidate in request.candidates]
+        self._model_checked = True
+
+    def warm_up(self) -> None:
+        """Ask one example of each question.
+
+        The first requests after a start take 10 to 20 seconds, which is too
+        long for a pilot who is waiting.
+        """
+        for request in _WARM_UP:
+            self.interpret(request)
+
+    def interpret(self, request: InterpretationRequest) -> Interpretation:
+        question = build_question(request)
+        self._check_model()
         thread = self._codex.thread_start(
             approval_mode=self._approval,
             sandbox=self._sandbox,
             cwd=tempfile.gettempdir(),
             ephemeral=True,
             model=self.model,
+            base_instructions=question.system,
         )
         started = time.perf_counter()
         result = thread.run(
-            prompt,
+            question.prompt,
             approval_mode=self._approval,
             sandbox=self._sandbox,
             model=self.model,
-            output_schema=output_schema(ids),
+            output_schema=question.schema,
+            effort="low",
         )
         elapsed_ms = (time.perf_counter() - started) * 1000
         if not result.final_response:
             raise RuntimeError("Codex completed without a final response")
-        parsed = parse_interpretation(result.final_response, candidate_ids=ids)
+        parsed = parse_answer(result.final_response, request)
         return replace(
             parsed,
             provider=self.name,

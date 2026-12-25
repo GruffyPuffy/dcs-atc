@@ -38,7 +38,8 @@ _MOVING = (r"(?:heading|proceeding|moving|going|flying|turning|routing|"
 
 _PICTURE_RE = re.compile(
     r"\bpicture\b|\b(?:any|other)\s+(?:\w+\s+)?"
-    rf"(?:{_HOSTILE}|traffic|contacts?)\b")
+    rf"(?:{_HOSTILE}|traffic|contacts?)\b|\bbad guys\b|"
+    r"\btraffic (?:information|info|advisory|update|check|report)\b")
 _BOGEY_DOPE_RE = re.compile(
     rf"\bbog(?:e?y|ie)s?\s+(?:dope|dough|dop)\b|\bsnap\b|"
     rf"\b(?:vectors?|steer|bearing|distance|range|where|how far|nearest|"

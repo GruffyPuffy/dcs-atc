@@ -57,14 +57,24 @@ Check configuration without an inference request using
 model, so it uses model capacity/usage. Never put the contents of `auth.json`
 in `.env`, a command argument, or a log.
 
-In flight, the model is consulted only as a last resort: for an incomplete
-clearance readback or when a known pilot's call reaches the generic "say again"
-fallback. For an unparsed call, Luna can select only from fixed candidates
-appropriate to the pilot's current phase; the selected phrase is passed back
-through the normal deterministic state machine. Unclear answers, errors, and
-stale results keep the original ATC response. The debug notice is written to
-the bot log, never spoken over the radio, and request/result traces are stored
-in that pilot's debrief.
+In flight, the model is consulted only as a last resort, and it is asked one of
+two short questions (`atc/llm/core.py`):
+
+- **Readback the bot could not follow:** "which gate, runway, altitude ... did
+  the pilot say?" The model does not see the clearance. The bot compares the
+  answer with it, so a wrong readback cannot be talked into being right. A
+  clearance with figures the bot cannot compare this way, such as a Bulls
+  position, is never sent.
+- **Call that would get "say again":** "which of these does the pilot want?"
+  The choices depend on the agency and phase, and on Stingray they include every
+  service (`atc/llm/fallback.py`). The chosen one is replayed as a fixed phrase
+  through the normal rules. A plain report is answered with "roger".
+
+Unclear answers, errors, and stale results keep the original ATC response. The
+state of the flight is not sent to the model. The bot asks one example of each
+question when it starts, because the first requests are slow; the log then says
+"LLM ready". The debug notice is written to the bot log, never spoken over the
+radio, and request/result traces are stored in that pilot's debrief.
 
 This starts the STT service only; the bot does not yet send audio to it. Speaches loads models on demand. Check its logs and API docs at `http://127.0.0.1:18000/docs` before trying an audio request. The host port can be changed with `SPEACHES_HOST_PORT=...`. Keep the API bound to localhost during this experiment.
 

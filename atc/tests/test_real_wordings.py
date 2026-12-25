@@ -40,6 +40,11 @@ TO_PARKING = "Ground, Colt 1, requesting taxi to parking"
     (COPY_INFO, G, "Colt one one, two, Niner, Niner two, copy, request clear.",
      "after departure"),
     (CLIMB_READBACK, C, "what's my assigned altitude", "climb to Angels 12."),
+    (JOIN_READBACK, C, "what's my assigned altitude", "no altitude assigned."),
+    (TO_PARKING, G, "Ground, Colt one one, can I get a number?",
+     "no radar picture."),
+    (TO_PARKING, G, "Yeah, this is Colt one one requesting a number",
+     "no radar picture."),
     (DESCENT_READBACK, C, "what altitude was that", "maintain 5000 feet."),
     (BULLSEYE, S, "Colt 1, requesting training", "training task: proceed"),
     (BULLSEYE, S, "Colt 1, I want to report a bandit", "roger."),
@@ -52,6 +57,19 @@ TO_PARKING = "Ground, Colt 1, requesting taxi to parking"
 ])
 def test_understood(airfield, before, agency, said, reply):
     assert reply in fly_to(airfield, before).say(said, agency)
+
+
+@pytest.mark.parametrize("before,agency,said", [
+    (IN_SIGHT, T, "yeah"),
+    (BULLSEYE, S, "Yes, okay."),
+    (TO_PARKING, G, "that's right"),
+    ("Tower, Colt 1, runway vacated", T, "Colt one, vacating, vacating right"),
+])
+def test_a_short_answer_gets_no_say_again(airfield, before, agency, said):
+    sc = fly_to(airfield, before)
+    phase = sc.phase()
+    assert sc.say(said, agency) == ""
+    assert sc.phase() == phase
 
 
 def test_holding_short_is_enough_without_the_route_readback(airfield):

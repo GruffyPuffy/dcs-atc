@@ -97,8 +97,8 @@ def test_worker_uses_llm_only_as_last_resort_for_failed_readback(brain):
 
     assert len(requests) == 1
     assert requests[0].transcript.endswith("runway 07")
-    assert requests[0].state["expected_clearance"]
-    assert requests[0].candidates[0]["id"] == "readback_matches"
+    assert requests[0].expected_clearance.endswith("hold short runway 25.")
+    assert "Sierra Echo" in requests[0].vocabulary["taxiway"]
     assert notices and "consulting LLM" in notices[0][1]
     assert [entry[2] for entry in traces] == ["request", "response"]
     assert '"answer"' in traces[1][3]
@@ -181,6 +181,28 @@ def test_worker_uses_llm_for_unparsed_call_before_generic_say_again(brain):
     assert pilot.phase == Phase.CLEARANCE
     assert traces and traces[0][2] == "request"
     assert '"execution":"selected request_clearance' in traces[1][3]
+
+
+def test_worker_acknowledges_a_report_the_code_did_not_know(brain):
+    spoken, log = [], []
+    shared = _shared(brain, spoken, log)
+    shared.llm_assist = lambda request: Interpretation(
+        "report", 1.0, False, (), "makes a remark",
+        provider="test", model="fake")
+    brain.remember_speaker("PilotA", "Colt 1")
+    pilot = brain._pilot("Colt 1")
+    pilot.last_controller = pilot.checked_in_at = Controller.GROUND.value
+    pilot.last_clearance = "Colt 1-1, Ground, cleared taxi Sierra Echo."
+    # The readback that is still owed survives, and does not stop the assist.
+    pilot.readback_pending = True
+    ground = ControllerWorker(Controller.GROUND, 250_000_000, shared)
+    ground.start()
+
+    ground.submit("PilotA", b"Colt 1, the canopy is dirty", 1.0)
+    ground.queue.join()
+
+    assert spoken[-1][2] == "Colt 1-1, Ground, roger."
+    assert pilot.readback_pending
 
 
 def test_worker_keeps_say_again_when_generic_call_remains_unclear(brain):

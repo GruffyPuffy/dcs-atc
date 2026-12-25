@@ -9,7 +9,7 @@ import time
 from dataclasses import asdict
 from pathlib import Path
 
-from .core import InterpretationRequest
+from .core import READBACK_MATCHES, InterpretationRequest
 from .providers.codex import CodexProvider
 
 
@@ -37,24 +37,12 @@ def main() -> int:
                 result = provider.interpret(InterpretationRequest(
                     transcript="Cleared taxi Sierra Echo and hold short runway 25, Adder 1-1.",
                     agency="Ground",
-                    state={
-                        "phase": "Taxi",
-                        "speaker_callsign": "Adder 1-1",
-                        "expected": "Taxi Sierra Echo and hold short runway 25",
-                    },
-                    candidates=[
-                        {
-                            "id": "readback_matches",
-                            "meaning": "The pilot read back the assigned taxi route and hold short runway.",
-                        },
-                        {
-                            "id": "readback_incomplete",
-                            "meaning": "The readback omitted or materially changed the route or hold short instruction.",
-                        },
-                    ],
+                    state={},
+                    expected_clearance="Adder 1-1, Ground, cleared taxi Sierra "
+                                       "Echo and hold short runway 25.",
                 ))
                 print(json.dumps({
-                    "ok": True,
+                    "ok": result.candidate_id == READBACK_MATCHES,
                     "provider": result.provider,
                     "model": result.model,
                     "candidate_id": result.candidate_id,
@@ -70,11 +58,16 @@ def main() -> int:
             output = []
             for case in cases:
                 started = time.perf_counter()
+                readback = any(candidate["id"] == READBACK_MATCHES
+                               for candidate in case["candidates"])
                 result = provider.interpret(InterpretationRequest(
                     transcript=case["transcript"],
                     agency=case["agency"],
                     state=case["state"],
-                    candidates=case["candidates"],
+                    candidates=() if readback else case["candidates"],
+                    expected_clearance=(case["state"]["expected_clearance"]
+                                        if readback else ""),
+                    vocabulary=case.get("vocabulary", {}),
                 ))
                 expected = case.get("expected_candidate_id")
                 output.append({

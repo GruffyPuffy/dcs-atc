@@ -4,7 +4,9 @@ This document describes what the ATC trainer understands, how it replies, and
 how it tracks each pilot. It is the contract between the pilot (you, on SRS) and
 the bot. Keep it in sync with `atc/brain.py` and `atc/airspace.json`.
 
-The bot is **rules-based and deterministic** — no LLM. Speech is transcribed by
+The bot is **rules-based and deterministic**. An optional language model can
+help with calls the rules do not understand, but it never decides anything about
+the flight (see `deploy/dcs/README.md`). Speech is transcribed by
 Whisper, matched against regexes that tolerate common STT errors, and answered
 with canned phraseology. Live aircraft positions come from the DCS state bridge
 (`bridge/dcs_state_hook.lua`), which lets replies be distance- and
@@ -142,7 +144,53 @@ pilot online. It returns **None on ambiguity** and never guesses by unit name, s
 radar never binds to the wrong aircraft (see `state_client.resolve_player_unit`).
 
 If a callsign is recognised but the request is not understood, the tower replies
-**"say again"**.
+**"say again"**. A readback that is still owed stays owed.
+
+Some calls ask for nothing, and never change the flight or a pending readback
+(`atc/smalltalk.py`):
+
+| Pilot says | Reply, on every agency |
+| --- | --- |
+| "Colt 1, thank you" | "Colt 1-1, Tower, you're welcome." |
+| "Thanks for the help, good day, Colt 1" | "Colt 1-1, Tower, good day." |
+| either of these while a readback is owed | silence; the reminder still comes |
+| "Tower, good day, Colt 1" as the first call | a check-in: "Colt 1-1, Tower." |
+| "Colt 1, request" | "Colt 1-1, Tower, go ahead with your request." |
+| "Colt 1, stand by" | silence |
+| "Colt 1, passing Exit West 1000 feet" (in flight, nothing expected) | "roger" |
+| "uh", or a sentence cut off after a few words, without a callsign | silence |
+| "yes, okay", "that's right", "vacating right" | silence |
+
+"Thank you for watching!", "Thank you." and "Bye." **without** a callsign are
+ignored: Whisper writes such subtitle lines when it hears only noise.
+
+#### Questions, on any agency at any time
+
+A question is answered without touching the flight: phase, clearances and a
+readback that is still owed stay as they were (`atc/questions.py`). It must be
+the whole call. "On final, wind check" is a landing call. "Say again" right
+after an answer repeats the answer.
+
+| Ask, for example | Answer |
+| --- | --- |
+| "say altimeter", "how's the weather", "say time", "field elevation" | from the live mission |
+| "wind check", "active runway", "radio check" | as before |
+| "is the runway clear?", "anyone on the runway?" | "no traffic on runway 25" (never "clear", which sounds like a clearance) |
+| "what number am I?", "who is ahead of me?" | "you are number 2, traffic ahead is 3 miles east of Kutaisi" |
+| "how many in the pattern?", "anyone on final?" | how many, and where the nearest is |
+| "any traffic?" | "traffic, 2 o'clock, 5 miles, Angels 8" within 20 miles; on the ground, Ground counts taxiing aircraft |
+| "any delay?" | from the runway |
+| "am I cleared to land / for takeoff?" | "affirm, ..." or "negative, ...", without saying "takeoff" or "cleared" when it is not so |
+| "which exit / entry do I use?", "what's my assigned altitude?", "which way is the break?" | what was assigned |
+| "where am I?", "how far out are we?", "are we inside the control zone?" | from radar |
+| "minimum safe altitude?", "any high terrain?" | highest ground within 5 miles plus at least 1000 feet, in whole thousands |
+| "where is my wingman?", "where is Colt 2?" | distance and direction from the field |
+| "what channel is Tower on?", "who am I talking to?", "what's my callsign?" | the plain answer |
+| "where is the tanker?", "any bandits?" | "Ask Stingray on channel 3." |
+| "request low approach" | "unable", with what is available instead |
+
+Stingray answers traffic, position, tanker and wingman questions with its own
+tactical services (§11).
 
 If **no** callsign is recognised, the behaviour depends on how many pilots are
 online:
