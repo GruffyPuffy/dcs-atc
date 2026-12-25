@@ -29,16 +29,18 @@
 08:40 * CONTROL: Adder 1-1, Control, contact Stingray on channel 3.
 08:50 Adder 1-1 > control: Adder one, channel three, push
 09:02 Adder 1-1 > stingray: Staying right, Adder one.
-09:02   STINGRAY: Adder 1-1, Stingray, say again.
+09:02   STINGRAY: Adder 1-1, Stingray.
 09:12 Adder 1-1 > stingray: Stingray, Adder one
 09:12   STINGRAY: Adder 1-1, Stingray.
 09:32 Adder 1-1 > stingray: Adder one, marking Bulls, 88, 453, Angels, 12, as fragged
 09:32   STINGRAY: Adder 1-1, Stingray, radar contact.
 09:46 Adder 1-1 > stingray: Adder one requesting RTB
 09:46   STINGRAY: Adder 1-1, Stingray, copy, RTB.
-09:52 * STINGRAY: Adder 1-1, Stingray, contact Control on channel 8.
+09:52 * STINGRAY: Adder 1-1, Stingray, contact Kutaisi Control on channel 8.
 10:00 Adder 1-1 > stingray: Adder one, channel 8, push
 10:20 Adder 1-1 > control: Control, Adder one
+10:20   CONTROL: Adder 1-1, Control.
+10:20 Adder 1-1 > control: Adder 1-1, inbound 21 miles east at Angels 12
 10:20   CONTROL: Adder 1-1, Control, radar contact, turn left heading 297 to join via Entry East.
 10:32 Adder 1-1 > control: turn left to Niner Niner, join via entry east, Adder one
 10:32   CONTROL: Adder 1-1, Control, negative, heading 297.

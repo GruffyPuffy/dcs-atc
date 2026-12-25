@@ -106,6 +106,34 @@ def test_say_again_in_the_air_does_not_repeat_the_takeoff(colt, airfield):
     assert "cleared for takeoff" not in (colt("say again, Colt 1", at=up) or "")
 
 
+@pytest.mark.parametrize("asked", [
+    "am I cleared to land, Colt 1", "say again, Colt 1", "Colt 1, on final"])
+def test_no_landing_clearance_is_confirmed_onto_an_occupied_runway(
+        colt, airfield, asked):
+    """Somebody rolled onto the runway after the clearance."""
+    colt.pilot.phase, colt.pilot.cleared_landing = Phase.LANDING, True
+    colt.pilot.last_reply = colt.pilot.last_clearance = (
+        "Colt 1-1, Tower, wind calm, runway 25, cleared to land.")
+    final = unit(airfield, "Colt11", -2, alt=800, kt=140)
+    assert "cleared to land" in colt(asked, at=final)
+    colt.pilot.already_cleared_landing_reminder_sent = False
+    reply = colt(asked, [unit(airfield, "Ford21", 0.5)], at=final)
+    assert "cleared to land" not in reply and "occupied" in reply
+
+
+def test_no_takeoff_clearance_is_confirmed_onto_an_occupied_runway(
+        colt, airfield):
+    colt.pilot.phase = Phase.TAKEOFF
+    lined_up = unit(airfield, "Colt11", 0.02)
+    assert "affirm" in colt("am I cleared for takeoff, Colt 1", at=lined_up)
+    other = [unit(airfield, "Ford21", 0.5)]
+    assert "negative" in colt("am I cleared for takeoff, Colt 1", other,
+                              at=lined_up)
+    colt.pilot.last_clearance = ("Colt 1-1, Tower, fly runway heading, "
+                                 "cleared for takeoff runway 25.")
+    assert "hold position" in colt("say again, Colt 1", other, at=lined_up)
+
+
 # ---- one misheard word does not turn a departure into an arrival ----
 
 @pytest.mark.parametrize("phase", [Phase.HOLDING, Phase.LINEUP, Phase.TAKEOFF])
@@ -231,3 +259,13 @@ def test_the_last_known_traffic_counts_for_a_minute(clock):
     clock.now += 2
     assert traffic() == []
     assert LastKnownTraffic(None, clock)() == []
+
+
+def test_on_the_way_out_the_word_entry_makes_no_arrival(colt, airfield):
+    colt.pilot.phase, colt.pilot.checked_in_at = Phase.AIRBORNE, "control"
+    colt.pilot.last_controller = "control"
+    out = unit(airfield, "Colt11", 9, alt=1400, kt=300)
+    colt("which entry that, Colt 1", to=C, at=out)
+    assert colt.pilot.phase == Phase.AIRBORNE
+    assert "climb to Angels" in colt("Control, Colt 1, at 1500 ft", to=C,
+                                     at=out)

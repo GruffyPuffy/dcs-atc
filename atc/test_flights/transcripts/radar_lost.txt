@@ -1,123 +1,165 @@
-00:02 Colt 1-1 > control: Kutaisi Control, Colt 1, inbound 36 miles east at Angels 12
-00:02   CONTROL: Colt 1-1, Control, radar contact, fly heading 260 to join via Entry East.
-00:02 Ford 2-1 > control: Kutaisi Control, Ford 2, inbound 39 miles east at Angels 12
-00:02   CONTROL: Ford 2-1, Control, radar contact, fly heading 260 to join via Entry East.
-00:02 Uzi 3-1 > control: Kutaisi Control, Uzi 3, inbound 42 miles east at Angels 12
-00:02   CONTROL: Uzi 3-1, Control, radar contact, fly heading 260 to join via Entry East.
-00:02 Dodge 4-1 > ground: Ground, Dodge 4, single Hornet on Ramp South with information Oscar
-00:02   GROUND: Dodge 4-1, Ground, runway 25 in use, QNH 2992.
-00:04 Colt 1-1 > control: heading 260 to join via Entry East, Colt 1-1
-00:04   CONTROL: Colt 1-1, Control, descend and maintain 5000 feet.
-00:04 Ford 2-1 > control: heading 260 to join via Entry East, Ford 2-1
-00:04   CONTROL: Ford 2-1, Control, descend and maintain 5000 feet.
-00:04 Uzi 3-1 > control: heading 260 to join via Entry East, Uzi 3-1
-00:04   CONTROL: Uzi 3-1, Control, descend and maintain 5000 feet.
-00:06 Colt 1-1 > control: descending 5000 feet, Colt 1-1
-00:06 Ford 2-1 > control: descending 5000 feet, Ford 2-1
-00:06 Uzi 3-1 > control: descending 5000 feet, Uzi 3-1
-00:06 Dodge 4-1 > ground: Runway 25 in use, QNH 2992, Dodge 4
-00:06   GROUND: Dodge 4-1, Ground, readback correct, advise when ready for clearance.
-00:10 Dodge 4-1 > ground: Ground, Dodge 4, ready to copy clearance
-00:10   GROUND: Dodge 4-1, Ground, after departure Exit West, 1500 ft or below.
-00:14 Dodge 4-1 > ground: After departure Exit West, 1500 ft or below, Dodge 4
-00:18 Dodge 4-1 > ground: Ground, Dodge 4, requesting taxi
-00:18   GROUND: Dodge 4-1, Ground, cleared taxi Sierra Echo and hold short runway 25.
-00:22 Dodge 4-1 > ground: Cleared taxi Sierra Echo and hold short runway 25, Dodge 4
-02:24 * CONTROL: Colt 1-1, Control, descend to 1500 feet.
-02:24 Colt 1-1 > control: descending 1500 feet, Colt 1-1
-02:54 * CONTROL: Ford 2-1, Control, descend to 1500 feet.
-02:54 Ford 2-1 > control: descending 1500 feet, Ford 2-1
-03:56 Dodge 4-1 > ground: Dodge 4, holding short runway 25
-03:56   GROUND: Dodge 4-1, Ground, contact Tower on channel 7.
-03:58 Dodge 4-1 > tower: Channel 7, Dodge 4
-04:00 Dodge 4-1 > tower: Tower, Dodge 4, at runway 25, ready for departure
-04:00   TOWER: Dodge 4-1, Tower, line up and wait runway 25.
-04:02 Dodge 4-1 > tower: Line up and wait runway 25, Dodge 4
-04:58 Colt 1-1 > tower: Tower, Colt 1, Entry East
-04:58   TOWER: Colt 1-1, Tower, report runway in sight.
+00:02 Colt 1-1 > control: Kutaisi Control, Colt 1-1
+00:02   CONTROL: Colt 1-1, Control.
+00:02 Ford 2-1 > control: Kutaisi Control, Ford 2-1
+00:02   CONTROL: Ford 2-1, Control.
+00:02 Uzi 3-1 > control: Kutaisi Control, Uzi 3-1
+00:02   CONTROL: Uzi 3-1, Control.
+00:02 Dodge 4-1 > ground: Ground, Dodge 4-1
+00:02   GROUND: Dodge 4-1, Ground.
+00:04 Colt 1-1 > control: Colt 1-1, single Hornet, inbound, 36 miles east of Kutaisi at Angels 12, lowest state 4.5
+00:04   CONTROL: Colt 1-1, Control, radar contact, fly heading 260 to join via Entry East.
+00:04 Ford 2-1 > control: Ford 2-1, single Hornet, inbound, 39 miles east of Kutaisi at Angels 12, lowest state 4.5
+00:04   CONTROL: Ford 2-1, Control, radar contact, fly heading 260 to join via Entry East.
+00:04 Uzi 3-1 > control: Uzi 3-1, single Hornet, inbound, 42 miles east of Kutaisi at Angels 12, lowest state 4.5
+00:04   CONTROL: Uzi 3-1, Control, radar contact, fly heading 260 to join via Entry East.
+00:06 Colt 1-1 > control: 260 to join via Entry East, Colt 1-1
+00:06   CONTROL: Colt 1-1, Control, descend and maintain 5000 feet.
+00:06 Ford 2-1 > control: 260 to join via Entry East, Ford 2-1
+00:06   CONTROL: Ford 2-1, Control, descend and maintain 5000 feet.
+00:06 Uzi 3-1 > control: 260 to join via Entry East, Uzi 3-1
+00:06   CONTROL: Uzi 3-1, Control, descend and maintain 5000 feet.
+00:06 Dodge 4-1 > ground: Dodge 4-1, single Hornet on Ramp South with information Oscar
+00:06   GROUND: Dodge 4-1, Ground, runway 25 in use, QNH 2992.
+00:08 Colt 1-1 > control: Descend to 5000 feet, Colt 1-1
+00:08 Ford 2-1 > control: Descend to 5000 feet, Ford 2-1
+00:08 Uzi 3-1 > control: Descend to 5000 feet, Uzi 3-1
+00:10 Dodge 4-1 > ground: 25 in use, QNH 2992, Dodge 4-1
+00:10   GROUND: Dodge 4-1, Ground, readback correct, advise when ready for clearance.
+00:14 Dodge 4-1 > ground: Dodge 4-1, ready to copy clearance
+00:14   GROUND: Dodge 4-1, Ground, after departure Exit West, 1500 ft or below.
+00:18 Dodge 4-1 > ground: After departure Exit West, 1500 ft or below, Dodge 4-1
+00:22 Dodge 4-1 > ground: Dodge 4-1, requesting taxi
+00:22   GROUND: Dodge 4-1, Ground, cleared taxi Sierra Echo and hold short runway 25.
+00:26 Dodge 4-1 > ground: Cleared taxi Sierra Echo and hold short Runway 25, Dodge 4-1
+02:26 * CONTROL: Colt 1-1, Control, descend to 1500 feet.
+02:26 Colt 1-1 > control: Descend to 1500 feet, Colt 1-1
+02:56 * CONTROL: Ford 2-1, Control, descend to 1500 feet.
+02:56 Ford 2-1 > control: Descend to 1500 feet, Ford 2-1
+04:00 Dodge 4-1 > ground: Dodge 4-1 holding short, Runway 25
+04:00   GROUND: Dodge 4-1, Ground, contact Tower on channel 7.
+04:02 Dodge 4-1 > ground: Tower on 7, Dodge 4-1
+04:04 Dodge 4-1 > tower: Tower, Dodge 4-1, at runway 25, ready for departure
+04:04   TOWER: Dodge 4-1, Tower, line up and wait runway 25.
+04:06 Dodge 4-1 > tower: Line up and wait 25, Dodge 4-1
+05:00 Colt 1-1 > tower: Tower, Colt 1-1, Entry East
+05:00   TOWER: Colt 1-1, Tower, report runway in sight.
+05:00 Colt 1-1 > tower: Report runway in sight, Colt 1-1
 05:02 * CONTROL: Ford 2-1, Control, contact Tower on channel 7.
 05:02 * CONTROL: Uzi 3-1, Control, descend to 1500 feet.
 05:02 * TOWER: Dodge 4-1, Tower, fly runway heading, cleared for takeoff runway 25.
-05:02 Uzi 3-1 > control: descending 1500 feet, Uzi 3-1
-05:02 Dodge 4-1 > tower: Runway heading, cleared for takeoff runway 25, Dodge 4
-05:08 * CONTROL: Uzi 3-1, Control, contact Tower on channel 7.
-05:30 Ford 2-1 > tower: Tower, Ford 2, Entry East
-05:30   TOWER: Ford 2-1, Tower, report runway in sight.
-05:36 Colt 1-1 > tower: Tower, Colt 1, runway in sight
-05:36   TOWER: Colt 1-1, Tower, cleared for left overhead break runway 25.
-05:38 Colt 1-1 > tower: Cleared left overhead break runway 25, Colt 1
-06:00 Uzi 3-1 > tower: Tower, Uzi 3, Entry East
-06:00   TOWER: Uzi 3-1, Tower, report runway in sight.
-06:08 Ford 2-1 > tower: Tower, Ford 2, runway in sight
-06:08   TOWER: Ford 2-1, Tower, cleared for left overhead break runway 25.
-06:10 Ford 2-1 > tower: Cleared left overhead break runway 25, Ford 2
-06:38 Uzi 3-1 > tower: Tower, Uzi 3, runway in sight
-06:38   TOWER: Uzi 3-1, Tower, cleared for left overhead break runway 25.
-06:40 Uzi 3-1 > tower: Cleared left overhead break runway 25, Uzi 3
+05:02 Ford 2-1 > control: Tower on 7, Ford 2-1
+05:02 Uzi 3-1 > control: Descend to 1500 feet, Uzi 3-1
+05:02 Dodge 4-1 > tower: Runway heading, cleared for take-off, 25, Dodge 4-1
+05:10 * CONTROL: Uzi 3-1, Control, contact Tower on channel 7.
+05:10 Uzi 3-1 > control: Tower on 7, Uzi 3-1
+05:32 Ford 2-1 > tower: Tower, Ford 2-1, Entry East
+05:32   TOWER: Ford 2-1, Tower, report runway in sight.
+05:32 Ford 2-1 > tower: Report runway in sight, Ford 2-1
+05:38 Colt 1-1 > tower: Colt 1-1, runway in sight
+05:38   TOWER: Colt 1-1, Tower, cleared for left overhead break runway 25.
+05:40 Colt 1-1 > tower: Cleared for left overhead break runway 25, Colt 1-1
+06:02 Uzi 3-1 > tower: Tower, Uzi 3-1, Entry East
+06:02   TOWER: Uzi 3-1, Tower, report runway in sight.
+06:02 Uzi 3-1 > tower: Report runway in sight, Uzi 3-1
+06:10 Ford 2-1 > tower: Ford 2-1, runway in sight
+06:10   TOWER: Ford 2-1, Tower, cleared for left overhead break runway 25.
+06:12 Ford 2-1 > tower: Cleared for left overhead break runway 25, Ford 2-1
+06:34 Colt 1-1 > tower: Colt 1-1, in the break
+06:40 Uzi 3-1 > tower: Uzi 3-1, runway in sight
+06:40   TOWER: Uzi 3-1, Tower, cleared for left overhead break runway 25.
+06:42 Uzi 3-1 > tower: Cleared for left overhead break runway 25, Uzi 3-1
+07:06 Ford 2-1 > tower: Ford 2-1, in the break
 07:20 * TOWER: Dodge 4-1, Tower, contact Control on channel 8.
-07:20 Dodge 4-1 > tower: Channel 8, Dodge 4
-07:22 Dodge 4-1 > control: Control, Dodge 4, at 1500 ft
+07:20 Dodge 4-1 > tower: Control on 8, Dodge 4-1
+07:22 Dodge 4-1 > control: Control, Dodge 4-1, at 1500 ft
 07:22   CONTROL: Dodge 4-1, Control, radar contact, climb to Angels 12.
-07:24 Dodge 4-1 > control: Climbing to Angels 12, Dodge 4
-08:18 * TOWER: Colt 1-1, Tower, wind calm, runway 25, cleared to land.
-08:30 Colt 1-1 > tower: Cleared to land runway 25, Colt 1
-08:50 * TOWER: Ford 2-1, Tower, number 2, traffic ahead on final, continue approach.
-09:04 * TOWER: Ford 2-1, Tower, go around, traffic on the runway.
+07:24 Dodge 4-1 > control: Climbing to Angels 12, Dodge 4-1
+07:36 Uzi 3-1 > tower: Uzi 3-1, in the break
+07:40 Colt 1-1 > tower: Colt 1-1, turning final
+07:40   TOWER: Colt 1-1, Tower, wind calm, runway 25, cleared to land.
+07:40 Colt 1-1 > tower: Runway 25, cleared to land, Colt 1-1
+08:12 Ford 2-1 > tower: Ford 2-1, turning final
+08:12   TOWER: Ford 2-1, Tower, number 2, traffic ahead on final, continue approach.
+08:42 Uzi 3-1 > tower: Uzi 3-1, turning final
+08:42   TOWER: Uzi 3-1, Tower, number 3, traffic ahead on final, continue approach.
+09:02 Ford 2-1 > tower: Ford 2-1 on final
+09:02   TOWER: Ford 2-1, Tower, continue approach, runway 25 is occupied.
+09:06 * TOWER: Ford 2-1, Tower, go around, traffic on the runway.
 09:08 * CONTROL: Dodge 4-1, Control, contact Stingray on channel 3.
-09:16 Ford 2-1 > tower: Going around, Ford 2
-09:20 * TOWER: Uzi 3-1, Tower, continue approach, runway 25 is occupied.
-09:34 * TOWER: Uzi 3-1, Tower, go around, traffic on the runway.
-09:46 Uzi 3-1 > tower: Going around, Uzi 3
-09:54 Colt 1-1 > tower: vacate left, Colt 1-1
-10:02 * TOWER: Colt 1-1, Tower, contact Ground on channel 6.
-10:16 Colt 1-1 > tower: Channel 6, Colt 1
-10:18 Colt 1-1 > ground: Ground, Colt 1, requesting taxi to parking
-10:18   GROUND: Colt 1-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
-10:20 Colt 1-1 > ground: cleared taxi to Ramp South via Bravo November Alpha Whiskey. Colt 1-1
-11:24 * TOWER: Ford 2-1, Tower, wind calm, runway 25, cleared to land.
-11:36 Ford 2-1 > tower: Cleared to land runway 25, Ford 2
-11:40 Dodge 4-1 > control: Channel 3, Dodge 4
-11:42 Dodge 4-1 > stingray: Stingray, Dodge 4
+09:08 Dodge 4-1 > control: Stingray on 3, Dodge 4-1
+09:18 Ford 2-1 > tower: Going around, Ford 2
+09:32 Uzi 3-1 > tower: Uzi 3-1 on final
+09:32   TOWER: Uzi 3-1, Tower, continue approach, runway 25 is occupied.
+09:36 * TOWER: Uzi 3-1, Tower, go around, traffic on the runway.
+09:48 Uzi 3-1 > tower: Going around, Uzi 3
+09:56 Colt 1-1 > tower: vacate left, Colt 1-1
+10:04 * TOWER: Colt 1-1, Tower, contact Ground on channel 6.
+10:18 Colt 1-1 > tower: Ground on 6, Colt 1-1
+10:20 Colt 1-1 > ground: Ground, Colt 1-1
+10:20   GROUND: Colt 1-1, Ground.
+10:22 Colt 1-1 > ground: Colt 1-1, runway 25 vacated, requesting taxi to parking
+10:22   GROUND: Colt 1-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
+10:24 Colt 1-1 > ground: Cleared to Ramp South via Bravo November Alpha Whiskey, Colt 1-1
+11:26 * TOWER: Ford 2-1, Tower, wind calm, runway 25, cleared to land.
+11:38 Ford 2-1 > tower: Runway 25, cleared to land, Ford 2-1
+11:42 Dodge 4-1 > stingray: Stingray, Dodge 4-1
 11:42   STINGRAY: Dodge 4-1, Stingray.
-11:54 * TOWER: Uzi 3-1, Tower, number 2, traffic ahead on final, continue approach.
-12:08 * TOWER: Uzi 3-1, Tower, go around, traffic on the runway.
-12:20 Uzi 3-1 > tower: Going around, Uzi 3
-13:00 Ford 2-1 > tower: vacate left, Ford 2-1
-13:08 * TOWER: Ford 2-1, Tower, contact Ground on channel 6.
-13:22 Ford 2-1 > tower: Channel 6, Ford 2
-13:24 Ford 2-1 > ground: Ground, Ford 2, requesting taxi to parking
-13:24   GROUND: Ford 2-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
-13:26 Ford 2-1 > ground: cleared taxi to Ramp South via Bravo November Alpha Whiskey. Ford 2-1
-14:28 * TOWER: Uzi 3-1, Tower, wind calm, runway 25, cleared to land.
-14:40 Uzi 3-1 > tower: Cleared to land runway 25, Uzi 3
-16:04 Uzi 3-1 > tower: vacate left, Uzi 3-1
-16:12 * TOWER: Uzi 3-1, Tower, contact Ground on channel 6.
-16:26 Uzi 3-1 > tower: Channel 6, Uzi 3
-16:28 Uzi 3-1 > ground: Ground, Uzi 3, requesting taxi to parking
-16:28   GROUND: Uzi 3-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
-16:30 Uzi 3-1 > ground: cleared taxi to Ramp South via Bravo November Alpha Whiskey. Uzi 3-1
-23:40 Dodge 4-1 > stingray: Stingray, Dodge 4, Miller Time, requesting RTB
-23:40   STINGRAY: Dodge 4-1, Stingray, copy, RTB.
-25:36 * STINGRAY: Dodge 4-1, Stingray, contact Control on channel 8.
-27:52 Dodge 4-1 > control: Kutaisi Control, Dodge 4, inbound 35 miles east at Angels 12
-27:52   CONTROL: Dodge 4-1, Control, radar contact, fly heading 260 to join via Entry East.
-27:54 Dodge 4-1 > control: heading 260 to join via Entry East, Dodge 4-1
-27:54   CONTROL: Dodge 4-1, Control, descend and maintain 5000 feet.
-27:56 Dodge 4-1 > control: descending 5000 feet, Dodge 4-1
-30:04 * CONTROL: Dodge 4-1, Control, descend to 1500 feet.
-30:04 Dodge 4-1 > control: descending 1500 feet, Dodge 4-1
-31:46 * CONTROL: Dodge 4-1, Control, contact Tower on channel 7.
-32:38 Dodge 4-1 > tower: Tower, Dodge 4, Entry East
-32:38   TOWER: Dodge 4-1, Tower, report runway in sight.
-33:16 Dodge 4-1 > tower: Tower, Dodge 4, runway in sight
-33:16   TOWER: Dodge 4-1, Tower, cleared for left overhead break runway 25.
-33:18 Dodge 4-1 > tower: Cleared left overhead break runway 25, Dodge 4
-35:58 * TOWER: Dodge 4-1, Tower, wind calm, runway 25, cleared to land.
-36:10 Dodge 4-1 > tower: Cleared to land runway 25, Dodge 4
-37:08 * TOWER: Dodge 4-1, Tower, vacate left.
-37:08 Dodge 4-1 > tower: vacate left, Dodge 4-1
-37:08   TOWER: Dodge 4-1, Tower, contact Ground on channel 6.
-37:54 Dodge 4-1 > tower: Channel 6, Dodge 4
-37:56 Dodge 4-1 > ground: Ground, Dodge 4, requesting taxi to parking
-37:56   GROUND: Dodge 4-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
-37:58 Dodge 4-1 > ground: cleared taxi to Ramp South via Bravo November Alpha Whiskey. Dodge 4-1
+11:46 Dodge 4-1 > stingray: Dodge 4-1, Bullseye 250 for 28, Angels 12, as fragged
+11:46   STINGRAY: Dodge 4-1, Stingray, radar contact.
+11:50 Dodge 4-1 > stingray: Dodge 4 pushing
+11:56 * TOWER: Uzi 3-1, Tower, number 2, traffic ahead on final, continue approach.
+12:10 * TOWER: Uzi 3-1, Tower, go around, traffic on the runway.
+12:22 Uzi 3-1 > tower: Going around, Uzi 3
+13:02 Ford 2-1 > tower: vacate left, Ford 2-1
+13:10 * TOWER: Ford 2-1, Tower, contact Ground on channel 6.
+13:24 Ford 2-1 > tower: Ground on 6, Ford 2-1
+13:26 Ford 2-1 > ground: Ground, Ford 2-1
+13:26   GROUND: Ford 2-1, Ground.
+13:28 Ford 2-1 > ground: Ford 2-1, runway 25 vacated, requesting taxi to parking
+13:28   GROUND: Ford 2-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
+13:30 Ford 2-1 > ground: Cleared to Ramp South via Bravo November Alpha Whiskey, Ford 2-1
+14:30 * TOWER: Uzi 3-1, Tower, wind calm, runway 25, cleared to land.
+14:42 Uzi 3-1 > tower: Runway 25, cleared to land, Uzi 3-1
+16:06 Uzi 3-1 > tower: vacate left, Uzi 3-1
+16:14 * TOWER: Uzi 3-1, Tower, contact Ground on channel 6.
+16:28 Uzi 3-1 > tower: Ground on 6, Uzi 3-1
+16:30 Uzi 3-1 > ground: Ground, Uzi 3-1
+16:30   GROUND: Uzi 3-1, Ground.
+16:32 Uzi 3-1 > ground: Uzi 3-1, runway 25 vacated, requesting taxi to parking
+16:32   GROUND: Uzi 3-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
+16:34 Uzi 3-1 > ground: Cleared to Ramp South via Bravo November Alpha Whiskey, Uzi 3-1
+23:48 Dodge 4-1 > stingray: Dodge 4-1, one away
+23:52 Dodge 4-1 > stingray: Dodge 4 Miller Time, requesting RTB
+23:52   STINGRAY: Dodge 4-1, Stingray, copy, RTB.
+25:48 * STINGRAY: Dodge 4-1, Stingray, contact Kutaisi Control on channel 8.
+25:48 Dodge 4-1 > stingray: Control on 8, Dodge 4-1
+28:04 Dodge 4-1 > control: Kutaisi Control, Dodge 4-1
+28:04   CONTROL: Dodge 4-1, Control.
+28:06 Dodge 4-1 > control: Dodge 4-1, single Hornet, inbound, 35 miles east of Kutaisi at Angels 12, lowest state 4.5
+28:06   CONTROL: Dodge 4-1, Control, radar contact, fly heading 260 to join via Entry East.
+28:08 Dodge 4-1 > control: 260 to join via Entry East, Dodge 4-1
+28:08   CONTROL: Dodge 4-1, Control, descend and maintain 5000 feet.
+28:10 Dodge 4-1 > control: Descend to 5000 feet, Dodge 4-1
+30:18 * CONTROL: Dodge 4-1, Control, descend to 1500 feet.
+30:18 Dodge 4-1 > control: Descend to 1500 feet, Dodge 4-1
+32:00 * CONTROL: Dodge 4-1, Control, contact Tower on channel 7.
+32:00 Dodge 4-1 > control: Tower on 7, Dodge 4-1
+32:52 Dodge 4-1 > tower: Tower, Dodge 4-1, Entry East
+32:52   TOWER: Dodge 4-1, Tower, report runway in sight.
+32:52 Dodge 4-1 > tower: Report runway in sight, Dodge 4-1
+33:30 Dodge 4-1 > tower: Dodge 4-1, runway in sight
+33:30   TOWER: Dodge 4-1, Tower, cleared for left overhead break runway 25.
+33:32 Dodge 4-1 > tower: Cleared for left overhead break runway 25, Dodge 4-1
+34:26 Dodge 4-1 > tower: Dodge 4-1, in the break
+35:32 Dodge 4-1 > tower: Dodge 4-1, turning final
+35:32   TOWER: Dodge 4-1, Tower, wind calm, runway 25, cleared to land.
+35:32 Dodge 4-1 > tower: Runway 25, cleared to land, Dodge 4-1
+37:22 * TOWER: Dodge 4-1, Tower, vacate left.
+37:22 Dodge 4-1 > tower: vacate left, Dodge 4-1
+37:22   TOWER: Dodge 4-1, Tower, contact Ground on channel 6.
+38:08 Dodge 4-1 > tower: Ground on 6, Dodge 4-1
+38:10 Dodge 4-1 > ground: Ground, Dodge 4-1
+38:10   GROUND: Dodge 4-1, Ground.
+38:12 Dodge 4-1 > ground: Dodge 4-1, runway 25 vacated, requesting taxi to parking
+38:12   GROUND: Dodge 4-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
+38:14 Dodge 4-1 > ground: Cleared to Ramp South via Bravo November Alpha Whiskey, Dodge 4-1

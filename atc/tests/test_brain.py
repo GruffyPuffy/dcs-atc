@@ -3305,10 +3305,13 @@ def test_ground_combined_hold_report_challenged_and_reminds_taxi_instructions(
         brain, airfield):
     brain.handle("Ground, Colt 1, requesting taxi", controller=Controller.GROUND)
     ramp = _track(airfield, *airfield.parking_areas["Ramp West"])
+    call = "Colt 1, taxi Sierra Echo, holding short runway 25"
 
-    reply = brain.handle(
-        "Colt 1, taxi Sierra Echo, holding short runway 25",
-        track=ramp, controller=Controller.GROUND)
+    # Right after the clearance this is its readback, in slightly wrong words
+    # (debrief 2026-11-28: the pilot was told "I show you on the ground").
+    assert brain.handle(call, track=ramp, controller=Controller.GROUND) == ""
+
+    reply = brain.handle(call, track=ramp, controller=Controller.GROUND)
 
     assert "negative" in reply.lower()
     assert "continue taxi via" in reply.lower()
@@ -5893,7 +5896,7 @@ def test_stingray_waits_before_rtb_push_when_already_in_range(brain,
     assert brain.check_stingray_rtb_handoff("Colt 1", near) is None
     clock[0] += 0.1
     handoff = brain.check_stingray_rtb_handoff("Colt 1", near)
-    assert handoff and "contact Control" in handoff
+    assert handoff and "contact Kutaisi Control" in handoff
     assert pilot.rtb_control_handoff_announced
 
 
@@ -5909,7 +5912,7 @@ def test_stingray_rtb_push_is_one_shot_and_a_missed_push_is_recoverable(brain):
     near = AircraftTrack(callsign="Colt 1", inside=False, lat=42.0, lon=42.0,
                          alt_ft=15000, distance_nm=49, relative="49 miles")
     reply = brain.check_stingray_rtb_handoff("Colt 1", near)
-    assert reply and "contact Control" in reply
+    assert reply and "contact Kutaisi Control" in reply
     assert pilot.pending_handoff_to == Controller.CONTROL.value
     assert pilot.phase == Phase.STINGRAY
     assert brain.check_stingray_rtb_handoff("Colt 1", near) is None

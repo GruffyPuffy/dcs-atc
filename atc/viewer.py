@@ -72,7 +72,8 @@ class _ViewerHTTPServer(ThreadingHTTPServer):
 # Read-only reuse of the map server's payload helpers and constants. Nothing
 # here mutates bot state; importing must not start servers or threads.
 from map_server import (DEBRIEF_DIR, OVERLAYS, WEB, _airspace_payload,
-                        _basemap_payload, _debrief_slug, TrackHistory)
+                        _basemap_payload, _debrief_slug, flight_label,
+                        TrackHistory)
 
 MS_TO_KT = 1.943844  # DCS weather is m/s; the map shows knots (same as bot)
 # How long the newest-debrief scan result may be reused (see newest_debrief).
@@ -145,12 +146,14 @@ def list_debriefs(debrief_dir: Path) -> list[dict]:
     out: list[dict] = []
     for path in debrief_dir.glob("tracks_*.json"):
         try:
-            if not json.loads(path.read_text()).get("tracks"):
+            data = json.loads(path.read_text())
+            if not data.get("tracks"):
                 continue
             mtime = path.stat().st_mtime
+            flown = flight_label(data)
         except (OSError, ValueError):
             continue
-        out.append({"name": path.name, "mtime": mtime})
+        out.append({"name": path.name, "mtime": mtime, "flown": flown})
     out.sort(key=lambda d: d["mtime"], reverse=True)
     for d in out:
         d["time"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(d["mtime"]))

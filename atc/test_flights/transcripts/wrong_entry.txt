@@ -14,10 +14,12 @@
 06:48   TOWER: Colt 1-1, Tower, cleared for left overhead break runway 25.
 06:50 Colt 1-1 > tower: Cleared left overhead break runway 25, Colt 1
 10:02 * TOWER: Colt 1-1, Tower, wind calm, runway 25, cleared to land.
-10:14 Colt 1-1 > tower: Cleared to land runway 25, Colt 1
+10:14 Colt 1-1 > tower: Runway 25, cleared to land, Colt 1-1
 11:38 Colt 1-1 > tower: vacate left, Colt 1-1
 11:46 * TOWER: Colt 1-1, Tower, contact Ground on channel 6.
-12:00 Colt 1-1 > tower: Channel 6, Colt 1
-12:02 Colt 1-1 > ground: Ground, Colt 1, requesting taxi to parking
-12:02   GROUND: Colt 1-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
-12:04 Colt 1-1 > ground: cleared taxi to Ramp South via Bravo November Alpha Whiskey. Colt 1-1
+12:00 Colt 1-1 > tower: Ground on 6, Colt 1-1
+12:02 Colt 1-1 > ground: Ground, Colt 1-1
+12:02   GROUND: Colt 1-1, Ground.
+12:04 Colt 1-1 > ground: Colt 1-1, runway 25 vacated, requesting taxi to parking
+12:04   GROUND: Colt 1-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
+12:06 Colt 1-1 > ground: Cleared to Ramp South via Bravo November Alpha Whiskey, Colt 1-1

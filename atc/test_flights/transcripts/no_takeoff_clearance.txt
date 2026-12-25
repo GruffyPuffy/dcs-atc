@@ -1,23 +1,25 @@
-00:02 Colt 1-1 > ground: Ground, Colt 1, single Hornet on Ramp South with information Oscar
-00:02   GROUND: Colt 1-1, Ground, runway 25 in use, QNH 2992.
-00:06 Colt 1-1 > ground: Runway 25 in use, QNH 2992, Colt 1
-00:06   GROUND: Colt 1-1, Ground, readback correct, advise when ready for clearance.
-00:10 Colt 1-1 > ground: Ground, Colt 1, ready to copy clearance
-00:10   GROUND: Colt 1-1, Ground, after departure Exit West, 1500 ft or below.
-00:14 Colt 1-1 > ground: After departure Exit West, 1500 ft or below, Colt 1
-00:18 Colt 1-1 > ground: Ground, Colt 1, requesting taxi
-00:18   GROUND: Colt 1-1, Ground, cleared taxi Sierra Echo and hold short runway 25.
-00:22 Colt 1-1 > ground: Cleared taxi Sierra Echo and hold short runway 25, Colt 1
-03:56 Colt 1-1 > ground: Colt 1, holding short runway 25
-03:56   GROUND: Colt 1-1, Ground, contact Tower on channel 7.
-03:58 Colt 1-1 > tower: Channel 7, Colt 1
-04:36 * TOWER: Colt 1-1, Tower, you are on the runway without clearance, vacate immediately.
-04:48 * TOWER: Colt 1-1, Tower, you took off without clearance. Continue to Exit West, 1500 ft or below.
-05:18 Colt 1-1 > tower: Tower, Colt 1, airborne
-06:34 * TOWER: Colt 1-1, Tower, contact Control on channel 8.
-06:34 Colt 1-1 > tower: Channel 8, Colt 1
-06:36 Colt 1-1 > control: Control, Colt 1, at 1400 ft
-06:36   CONTROL: Colt 1-1, Control, radar contact, climb to Angels 12.
-07:00 * CONTROL: Colt 1-1, read back the clearance.
-07:58 * CONTROL: Colt 1-1, Control, I show you at 1400 feet, climb to Angels 12.
-09:00 Colt 1-1 > control: Climbing to Angels 12, Colt 1
+00:02 Colt 1-1 > ground: Ground, Colt 1-1
+00:02   GROUND: Colt 1-1, Ground.
+00:06 Colt 1-1 > ground: Colt 1-1, single Hornet on Ramp South with information Oscar
+00:06   GROUND: Colt 1-1, Ground, runway 25 in use, QNH 2992.
+00:10 Colt 1-1 > ground: 25 in use, QNH 2992, Colt 1-1
+00:10   GROUND: Colt 1-1, Ground, readback correct, advise when ready for clearance.
+00:14 Colt 1-1 > ground: Colt 1-1, ready to copy clearance
+00:14   GROUND: Colt 1-1, Ground, after departure Exit West, 1500 ft or below.
+00:18 Colt 1-1 > ground: After departure Exit West, 1500 ft or below, Colt 1-1
+00:22 Colt 1-1 > ground: Colt 1-1, requesting taxi
+00:22   GROUND: Colt 1-1, Ground, cleared taxi Sierra Echo and hold short runway 25.
+00:26 Colt 1-1 > ground: Cleared taxi Sierra Echo and hold short Runway 25, Colt 1-1
+04:00 Colt 1-1 > ground: Colt 1-1 holding short, Runway 25
+04:00   GROUND: Colt 1-1, Ground, contact Tower on channel 7.
+04:02 Colt 1-1 > ground: Tower on 7, Colt 1-1
+04:40 * GROUND: Colt 1-1, Tower, you are on the runway without clearance, vacate immediately.
+04:52 * GROUND: Colt 1-1, Ground, you took off without clearance. Continue to Exit West, 1500 ft or below.
+05:22 Colt 1-1 > tower: Tower, Colt 1, airborne
+06:38 * TOWER: Colt 1-1, Tower, contact Control on channel 8.
+06:38 Colt 1-1 > tower: Control on 8, Colt 1-1
+06:40 Colt 1-1 > control: Control, Colt 1, at 1400 ft
+06:40   CONTROL: Colt 1-1, Control, radar contact, climb to Angels 12.
+07:04 * CONTROL: Colt 1-1, read back the clearance.
+08:02 * CONTROL: Colt 1-1, Control, I show you at 1400 feet, climb to Angels 12.
+09:04 Colt 1-1 > control: Climbing to Angels 12, Colt 1

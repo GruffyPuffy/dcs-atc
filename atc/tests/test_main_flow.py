@@ -142,6 +142,7 @@ FLIGHT = [
 
              "Taxi via Sierra Echo, hold short runway two five, Colt 1",
              "Sierra Echo, hold short 25, Colt 1",
+             "taxi, Sierra Echo, holding short, two, five, Colt, one, one,",
          ]),
     Call(G, "Colt 1, holding short runway 25",
          "Colt 1-1, Ground, contact Tower on channel 7.", Phase.HOLDING,
@@ -214,7 +215,8 @@ FLIGHT = [
          "Colt 1-1, Control, contact Stingray on channel 3.", Phase.AIRBORNE,
          _bullseye(65, 40, 12000.0)),
     # ---- Stingray ----
-    Call(S, "Stingray, Colt 1", "Colt 1-1, Stingray.", Phase.STINGRAY),
+    Call(S, "Stingray, Colt 1", "Colt 1-1, Stingray.", Phase.STINGRAY, also=[
+        "signal rate, Colt one one"]),
     Call(S, "Stingray, Colt 1, bullseye 065 for 40, Angels 12, as fragged",
          "Colt 1-1, Stingray, radar contact.", Phase.STINGRAY, also=[
              "Colt one one, Bulls, zero sixty-five, four forty, Angels twelve.",
@@ -226,6 +228,12 @@ FLIGHT = [
              "angels 12",
              "Colt 1, marking bulls at zero six five four forty",
              "Colt 1, bullseye at 065 for 40, angels twelve",
+             "Colt one one, marking zero, six, five, four, forty, angels, "
+             "twelve, fast,",
+             "Colt one one, marking zero, sixty five, four, forty, angels "
+             "twelve",
+             "Stingray, Colt 1, 065 for 40, Angels 12, as fragged",
+             "Colt 1, zero six five for forty, angels twelve",
          ]),
     Call(S, "Stingray, Colt 1, Miller Time, requesting RTB",
          "Colt 1-1, Stingray, copy, RTB.", Phase.STINGRAY, also=[

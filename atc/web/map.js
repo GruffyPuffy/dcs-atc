@@ -1662,7 +1662,8 @@ async function refreshDebriefs() {
     for (const d of (data.debriefs || [])) {
       const o = document.createElement('option');
       o.value = d.name;
-      o.textContent = d.name.replace(/^tracks_/, '').replace(/\.json$/, '');
+      o.textContent = d.name.replace(/^tracks_/, '').replace(/\.json$/, '')
+        + (d.flown ? ` (${d.flown})` : '');
       sel.appendChild(o);
     }
     sel.value = current;

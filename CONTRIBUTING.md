@@ -77,7 +77,7 @@ the pilots yourself, send commands from another terminal (`help` lists them):
     uv run simulator.py send "Ford 2-1 > control: Control, Ford 2, inbound" "wait 30"
 
 `go` stops the clock when ATC calls you, `wait` keeps it running. Debriefs go to
-`atc/debrief/simulated/`, marked "injected test flight". `cases.py` reads them
+`atc/debrief/simulated/`, marked "injected test flight" with the scenario name. `cases.py` reads them
 like any other.
 
 ### The test suite
@@ -165,6 +165,8 @@ working tree without committing, bind-mount it and skip the git update:
   `workers.py` (per-controller threads), `srs_client.py`, `speech.py`.
 - `atc/tests/` — offline pytest suite (`sky.py` sets up the simulated sky of
   `flying.py` for one test; `test_simulator.py` runs the suite).
+- `atc/tests/test_kneeboard.py` — says every line of the kneeboard cards
+  (`scripts/kneeboard.py`) to the bot and expects the answers on the cards.
 - `atc/suite.py` — the test suite of whole flights, see above.
 - `atc/test_cases/` — situations from real flights, replayed by the suite.
   `atc/cases.py` finds and extracts them from a debrief (see its README).
@@ -184,7 +186,7 @@ working tree without committing, bind-mount it and skip the git update:
 ## Conventions
 
 - **Phraseology is real.** Only add calls that exist in the Master Arms SOP
-  (wiki.masterarms.org) — no invented phraseology.
+  (wiki.masterarms.se) — no invented phraseology.
 - **Never block the pilot.** A fumbled call must always have a way forward
   (`say again`, `help`, `reset`, `cancel`).
 - **Keep `ATC.md` in sync** with behaviour changes, and add a test.

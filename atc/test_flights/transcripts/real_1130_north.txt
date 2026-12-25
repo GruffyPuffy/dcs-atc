@@ -35,9 +35,11 @@
 08:36   STINGRAY: Adder 1-1, Stingray, radar contact.
 09:22 Adder 1-1 > stingray: Adder one, requesting R2B
 09:22   STINGRAY: Adder 1-1, Stingray, copy, RTB.
-09:28 * STINGRAY: Adder 1-1, Stingray, contact Control on channel 8.
+09:28 * STINGRAY: Adder 1-1, Stingray, contact Kutaisi Control on channel 8.
 09:36 Adder 1-1 > stingray: Adder one, channel 8, push
 09:44 Adder 1-1 > control: Control, Adder one
+09:44   CONTROL: Adder 1-1, Control.
+09:44 Adder 1-1 > control: Adder 1-1, inbound 23 miles northeast at Angels 12
 09:44   CONTROL: Adder 1-1, Control, radar contact, turn right heading 224 to join via Entry East.
 09:54 Adder 1-1 > control: turn right heading 224, join via entry east, Adder one
 09:54   CONTROL: Adder 1-1, Control, descend and maintain 5000 feet.

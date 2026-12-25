@@ -152,7 +152,7 @@ def test_reports_are_understood(flight, text, reply):
     ("picture clean, returning to base", "copy, RTB"),
     ("request Control", "contact Control"),
     ("request Kutaisi Control", "contact Control"),
-    ("inbound for landing", "contact Control"),
+    ("inbound for landing", "contact Kutaisi Control"),
     ("request vectors for runway 25", "vectors for runway 25"),
     # A position call is still checked.
     ("on station, bulls 250 for 10", "Confirm your position"),

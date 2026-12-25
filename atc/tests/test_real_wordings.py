@@ -47,6 +47,16 @@ TO_PARKING = "Ground, Colt 1, requesting taxi to parking"
      "no radar picture."),
     (DESCENT_READBACK, C, "what altitude was that", "maintain 5000 feet."),
     (BULLSEYE, S, "Colt 1, requesting training", "training task: proceed"),
+    (BULLSEYE, S, "Stingray, Colt one, request, task", "training task: proceed"),
+    (BULLSEYE, S, "Staying right, Colt one.", "Colt 1-1, Stingray."),
+    # "Marking bulls" heard as "marking goes", and a jet that wants to climb.
+    (AIRBORNE_CALL, C, "Colt one one, marking goes 266, 4, 41, request "
+     "elevator.", "negative. I show you bullseye"),
+    (AIRBORNE_CALL, C, "Control, Colt one one, request elevation",
+     "climb to Angels 12."),
+    # No reference, but it only fits when measured from the field.
+    (BULLSEYE, S, "Colt one, marking 076 for 36, angels twelve",
+     "radar contact."),
     (BULLSEYE, S, "Colt 1, I want to report a bandit", "roger."),
     (JOIN_READBACK, C, "zero six five, for entry east, Colt one one.",
      "negative, heading 260."),

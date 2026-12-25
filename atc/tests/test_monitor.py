@@ -35,6 +35,7 @@ CHECKS = [
     ("check_departure_climb", C, RADIO_ANSWER_POLICY),
     ("check_stingray_handoff", C, RADIO_ANSWER_POLICY),
     ("check_stingray_training_task", S, RADIO_NORMAL_POLICY),
+    ("check_threat", S, RADIO_ANSWER_POLICY),
     ("check_stingray_rtb_handoff", S, RADIO_ANSWER_POLICY),
     ("check_arrival_descent", C, RADIO_ANSWER_POLICY),
     ("check_arrival_tower_handoff", C, RADIO_ANSWER_POLICY),
@@ -182,7 +183,7 @@ TAKEOFF = (T, "Colt 1-1, Tower, fly runway heading, cleared for takeoff "
 TO_CONTROL = (T, "Colt 1-1, Tower, contact Control on channel 8.")
 CLIMB = (C, "Colt 1-1, Control, radar contact, climb to Angels 12.")
 TO_STINGRAY = (C, "Colt 1-1, Control, contact Stingray on channel 3.")
-FROM_STINGRAY = (S, "Colt 1-1, Stingray, contact Control on channel 8.")
+FROM_STINGRAY = (S, "Colt 1-1, Stingray, contact Kutaisi Control on channel 8.")
 NO_READBACK = (C, "Colt 1-1, Control, no further readback needed.")
 DOWN_5000 = (C, "Colt 1-1, Control, descend and maintain 5000 feet.")
 DOWN_1500 = (C, "Colt 1-1, Control, descend to 1500 feet.")

@@ -1,0 +1,61 @@
+00:02 Colt 1-1 > stingray: Stingray, Colt 1
+00:02   STINGRAY: Colt 1-1, Stingray.
+00:08 Colt 1-1 > stingray: Stingray, Colt 1, bullseye 008 for 43, Angels 20, as fragged
+00:08   STINGRAY: Colt 1-1, Stingray, radar contact.
+03:18 * STINGRAY: Colt 1-1, Stingray, threat, bearing 007, 35 miles, Angels 22, hot, 2 aircraft.
+03:18 Colt 1-1 > stingray: Colt 1, contact, group bullseye 007 for 97, 22 thousand
+03:18   STINGRAY: Colt 1-1, Stingray, hostile.
+03:26 Colt 1-1 > stingray: Colt 1, committing
+03:34 Colt 1-1 > stingray: Colt 1, spiked
+03:34   STINGRAY: Colt 1-1, Stingray, spike is hostile, bearing 008, 31 miles, Angels 22, hot, 2 aircraft.
+03:42 Colt 1-1 > stingray: Colt 1, fox three two-ship
+03:50 Colt 1-1 > stingray: Cranking left
+03:58 Colt 1-1 > stingray: Pitbull, pumping
+04:06 Colt 1-1 > stingray: Colt 1, defending
+04:14 Colt 1-1 > stingray: Missile! Missile! Breaking right!
+04:22 Colt 1-1 > stingray: He's right behind me!
+04:30 Colt 1-1 > stingray: Colt 1, trashed, turning hot
+04:38 Colt 1-1 > stingray: Colt 1, tally two, engaging
+04:46 Colt 1-1 > stingray: Fox 2!
+04:54 Colt 1-1 > stingray: Guns, guns, guns
+05:00 Colt 1-1 > stingray: Colt 1, splash one
+05:00   STINGRAY: Colt 1-1, Stingray, roger.
+05:10 Colt 1-1 > stingray: Colt 1, splash two, winchester fox three
+05:10   STINGRAY: Colt 1-1, Stingray, roger.
+05:20 Colt 1-1 > stingray: Colt 1, knock it off, fence out
+05:20   STINGRAY: Colt 1-1, Stingray, roger.
+05:30 Colt 1-1 > stingray: Stingray, Colt 1, picture
+05:30   STINGRAY: Colt 1-1, Stingray, picture clean.
+05:40 Colt 1-1 > stingray: Stingray, Colt 1, Miller Time, requesting RTB
+05:40   STINGRAY: Colt 1-1, Stingray, copy, RTB.
+07:58 * STINGRAY: Colt 1-1, Stingray, contact Kutaisi Control on channel 8.
+07:58 Colt 1-1 > stingray: Control on 8, Colt 1-1
+14:18 Colt 1-1 > control: Kutaisi Control, Colt 1-1
+14:18   CONTROL: Colt 1-1, Control.
+14:20 Colt 1-1 > control: Colt 1-1, single Hornet, inbound, 35 miles east of Kutaisi at Angels 15, lowest state 4.5
+14:20   CONTROL: Colt 1-1, Control, radar contact, turn right heading 260 to join via Entry East.
+14:22 Colt 1-1 > control: 260 to join via Entry East, Colt 1-1
+14:22   CONTROL: Colt 1-1, Control, descend and maintain 5000 feet.
+14:24 Colt 1-1 > control: Descend to 5000 feet, Colt 1-1
+16:40 * CONTROL: Colt 1-1, Control, descend to 1500 feet.
+16:40 Colt 1-1 > control: Descend to 1500 feet, Colt 1-1
+18:22 * CONTROL: Colt 1-1, Control, contact Tower on channel 7.
+18:22 Colt 1-1 > control: Tower on 7, Colt 1-1
+19:14 Colt 1-1 > tower: Tower, Colt 1-1, Entry East
+19:14   TOWER: Colt 1-1, Tower, report runway in sight.
+19:14 Colt 1-1 > tower: Report runway in sight, Colt 1-1
+19:52 Colt 1-1 > tower: Colt 1-1, runway in sight
+19:52   TOWER: Colt 1-1, Tower, cleared for left overhead break runway 25.
+19:54 Colt 1-1 > tower: Cleared for left overhead break runway 25, Colt 1-1
+20:48 Colt 1-1 > tower: Colt 1-1, in the break
+21:54 Colt 1-1 > tower: Colt 1-1, turning final
+21:54   TOWER: Colt 1-1, Tower, wind calm, runway 25, cleared to land.
+21:54 Colt 1-1 > tower: Runway 25, cleared to land, Colt 1-1
+24:10 Colt 1-1 > tower: vacate left, Colt 1-1
+24:18 * TOWER: Colt 1-1, Tower, contact Ground on channel 6.
+24:32 Colt 1-1 > tower: Ground on 6, Colt 1-1
+24:34 Colt 1-1 > ground: Ground, Colt 1-1
+24:34   GROUND: Colt 1-1, Ground.
+24:36 Colt 1-1 > ground: Colt 1-1, runway 25 vacated, requesting taxi to parking
+24:36   GROUND: Colt 1-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
+24:38 Colt 1-1 > ground: Cleared to Ramp South via Bravo November Alpha Whiskey, Colt 1-1

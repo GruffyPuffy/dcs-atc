@@ -34,16 +34,17 @@
 09:18 Adder 1-1 > stingray: Stingray, Adder one.
 09:18   STINGRAY: Adder 1-1, Stingray.
 09:34 Adder 1-1 > stingray: Stingray, this is Adder one, I am at ninety-seven, ninety-eight, four-thirty, angels twelve.
-09:34   STINGRAY: Adder 1-1, stand by
-09:34   STINGRAY: Adder 1-1, Stingray, say again.
+09:34   STINGRAY: Adder 1-1, Stingray, say the reference again: Bulls or Kutaisi. Include bearing and range.
 09:50 Adder 1-1 > stingray: Adder one, marking bulls, 98, 4, 33, angels, 12
 09:50   STINGRAY: Adder 1-1, Stingray, radar contact.
 10:58 Adder 1-1 > stingray: Adder one, I feel it's time for me to return to the base.
 10:58   STINGRAY: Adder 1-1, Stingray, copy, RTB.
-11:04 * STINGRAY: Adder 1-1, Stingray, contact Control on channel 8.
+11:04 * STINGRAY: Adder 1-1, Stingray, contact Kutaisi Control on channel 8.
 11:14 Adder 1-1 > stingray: I think it's time for me to go home to the base, I want to return.
 11:32 Adder 1-1 > stingray: Adder one, channel 8, push
 11:44 Adder 1-1 > control: Control, Adder one
+11:44   CONTROL: Adder 1-1, Control.
+11:44 Adder 1-1 > control: Adder 1-1, inbound 12 miles southeast at Angels 12
 11:44   CONTROL: Adder 1-1, Control, radar contact, turn left heading 342 to join via Entry East.
 11:56 Adder 1-1 > control: 342, join via entry east, Adder one
 11:56   CONTROL: Adder 1-1, Control, descend and maintain 5000 feet.

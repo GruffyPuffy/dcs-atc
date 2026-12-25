@@ -70,8 +70,8 @@ def test_every_flight_leaves_a_debrief(simulate, tmp_path, name):
     sim.remove(list(sim.pilots))
     saved = [json.loads(p.read_text()) for p in tmp_path.glob("tracks_*")]
     assert len(saved) == flights
-    assert all(d["simulation"] == "injected test flight" and d["tracks"]
-               for d in saved)
+    assert all(d["simulation"] == f"injected test flight: {name}"
+               and d["tracks"] for d in saved)
     assert any(d["chatter"] and d["situations"] for d in saved) or (
         "silent" in name)
 

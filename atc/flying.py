@@ -94,11 +94,16 @@ class Pilot(Scenario):
     """One aircraft and the voice of its pilot."""
 
     turn_deg = 180.0  # how far it turns in one tick in the air, at most
+    # "In the break", "turning final": without them, radar gives the landing
+    # clearance.
+    reports_turns = False
 
     def __init__(self, sky, callsign, player, unit_name):
         super().__init__(sky.airfield, sky.brain, callsign=callsign,
                          speaker=player, traffic=sky.traffic)
         self.sky, self.unit_name, self.online = sky, unit_name, True
+        self.wing = None  # the wingman, for the lead of a flight
+        self.landing_read_back = False
         self.cleared, self.when_clear = 0.0, False
         self.closest = 99999.0  # least height above the ground, while obeying
         self.park("Ramp South").set_alt(sky.airfield.elevation_ft)
@@ -257,6 +262,13 @@ class Sky:
             map_service=map_service)
 
     # ---- what atc_bot hands to the monitor ----
+
+    def bulls(self, unit) -> str:
+        """A bullseye position as the pilot reads it off the instruments."""
+        bearing, miles = bearing_distance(*self.brain.bullseye, unit.lat,
+                                          unit.lon)
+        bearing = round(bearing + self.brain.cockpit_bearing_offset_deg) % 360
+        return f"{bearing:03} for {miles:.0f}"
 
     def speak(self, text, freq=None, controller=None, callsign="",
               radio_policy="normal", radio_wait=2.0):

@@ -39,9 +39,10 @@ _MOVING = (r"(?:heading|proceeding|moving|going|flying|turning|routing|"
 _PICTURE_RE = re.compile(
     r"\bpicture\b|\b(?:any|other)\s+(?:\w+\s+)?"
     rf"(?:{_HOSTILE}|traffic|contacts?)\b|\bbad guys\b|"
-    r"\btraffic (?:information|info|advisory|update|check|report)\b")
+    r"\btraffic (?:information|info|advisory|update|check|report)\b|"
+    r"\b(?:say|any|request\w*) (?:status|threats?|words)\b|^(?:status|words)$")
 _BOGEY_DOPE_RE = re.compile(
-    rf"\bbog(?:e?y|ie)s?\s+(?:dope|dough|dop)\b|\bsnap\b|"
+    rf"\bbog(?:e?y|ie)s?\s+(?:dope|dough|dop)\b|\bsnap\b|\bbraa?\b|"
     rf"\b(?:vectors?|steer|bearing|distance|range|where|how far|nearest|"
     rf"closest)\b.*\b{_HOSTILE}\b")
 _TANKER_RE = re.compile(r"\b(?:tanker|texaco)\b")
@@ -122,7 +123,7 @@ def parse_request(text: str) -> Request | None:
         return Request("mission", _MISSION_NAMES.get(name, name.upper()
                                                      if len(name) <= 4
                                                      else name))
-    if re.search(r"\bwhere (?:am i|are we)\b", low):
+    if re.search(r"\bwhere (?:am i|are we)\b|^(?:say |request )?posit$", low):
         return Request("own_position")
     # The field's own business (runway, entry, Control...) is not a service.
     if (asks and not moving and _HOME_RE.search(low)

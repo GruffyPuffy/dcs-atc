@@ -167,6 +167,15 @@ def debrief_filename(airfield: str, when: float | None = None,
     return "_".join(p for p in parts if p) + ".json"
 
 
+def flight_label(data: dict) -> str:
+    """When a saved flight was flown, "16:34-16:51", and which scenario."""
+    times = [point[4] for track in data.get("tracks", {}).values()
+             for point in track if len(point) > 4 and point[4]]
+    clock = [time.strftime("%H:%M", time.localtime(when))
+             for when in (min(times), max(times))] if times else []
+    return " ".join(filter(None, ("-".join(clock), data.get("simulation"))))
+
+
 class TrackHistory:
     """Per-callsign flight-path trails + comm markers for the map.
 
@@ -907,7 +916,7 @@ class MapService:
         data["player"] = player
         data["callsign"] = callsign
         if self.simulation is not None:
-            data["simulation"] = "injected test flight"
+            data["simulation"] = self.about.get("simulation", "")
         data["debug_markers"] = list(debug_markers)
         data["airfield"] = self.airfield.name
         if self.session is not None:
@@ -1233,9 +1242,10 @@ class MapService:
         out: list[dict] = []
         for path in (self.debrief_dir or DEBRIEF_DIR).glob("tracks_*.json"):
             try:
-                if not json.loads(path.read_text()).get("tracks"):
+                data = json.loads(path.read_text())
+                if not data.get("tracks"):
                     continue
-                out.append({"name": path.name,
+                out.append({"name": path.name, "flown": flight_label(data),
                             "mtime": path.stat().st_mtime})
             except (OSError, ValueError):
                 continue

@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 from brain import Controller
+from flights import where
 
 FLIGHTS = Path(__file__).with_name("test_flights")
 BEFORE_S = 20  # how long before its first call a flight begins
@@ -150,8 +151,14 @@ def flight(pilot, recorded):
          pilot.heading) = _between(a, b, max(a[0], min(b[0], now)))
         while calls and calls[0][0] <= now:
             _, agency, text = calls.pop(0)
-            pilot.say(_as_told_now(text, pilot, recorded, now),
-                      Controller(agency))
+            reply = pilot.say(_as_told_now(text, pilot, recorded, now),
+                              Controller(agency)) or ""
+            # On the day Control gave the heading at once. Now it answers as
+            # the SOP says, and waits for the position.
+            if (re.fullmatch(r"[\w -]+, Control\.", reply)
+                    and pilot.brain._pilot(pilot.callsign).rtb_requested):
+                pilot.say(f"{pilot.callsign}, inbound {where(pilot)}",
+                          Controller.CONTROL)
         if not calls and now >= track[-1][0]:
             return
         yield

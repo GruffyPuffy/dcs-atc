@@ -49,6 +49,39 @@ def call(p, text, to):
     return p.say(words(p, text), to)
 
 
+CHANNELS = {"Ground": 6, "Tower": 7, "Control": 8, "Stingray": 3}
+
+
+def push(p, agency, on):
+    """The SOP answer to "contact Tower on channel 7", on the old frequency:
+    different for a single aircraft and for a flight."""
+    channel = CHANNELS[agency]
+    if p.wing is not None:
+        return call(p, f"Colt 1, channel {channel}, push", on)
+    return p.say(f"{agency} on {channel}, {p.callsign}", on)
+
+
+def check_in(p, agency):
+    """A flight checks in on a new channel before the lead calls ATC."""
+    if p.wing is not None:
+        call(p, "Colt 1", agency)
+        p.wing.say("2", agency)
+
+
+def go_and_push(p, point, kt, alt, agency, on):
+    """Fly on to `point`; answer the handoff the moment it comes."""
+    def told():
+        return re.search(rf"contact (?:Kutaisi )?{agency}", p.last_heard())
+    yield from p.go(point, kt, alt, until=told)
+    if told():
+        push(p, agency, on)
+        yield from p.go(point, kt, alt)
+
+
+def ships(p):
+    return "two-ship Hornets" if p.wing else "single Hornet"
+
+
 def south(p):
     """Which side of the runway the southern taxiway is on."""
     return -1 if p.brain.runway == "25" else 1
@@ -86,29 +119,32 @@ def on_final(p, miles):
 def taxi_out(p, ramp="Ramp South"):
     field = p.airfield.elevation_ft
     yield  # the monitor sees the player join
-    for text in (f"Ground, Colt 1, single Hornet on {ramp} with "
-                 "information Oscar",
-                 "Runway 25 in use, QNH 2992, Colt 1",
-                 "Ground, Colt 1, ready to copy clearance"):
+    check_in(p, G)
+    for text in ("Ground, Colt 1-1",
+                 f"Colt 1-1, {ships(p)} on {ramp} with information Oscar",
+                 "25 in use, QNH 2992, Colt 1-1",
+                 "Colt 1-1, ready to copy clearance"):
         call(p, text, G)
         yield from p.wait(2)
-    p.say(f"After departure Exit {assigned_exit(p)}, 1500 ft or below, "
-          f"{p.callsign[:-2]}", G)
+    turn = re.search(r"turn (?:left|right)", p.last_heard())
+    p.say(f"After departure{f' {turn[0]},' if turn else ''} "
+          f"Exit {assigned_exit(p)}, 1500 ft or below, {p.callsign}", G)
     yield from p.wait(2)
-    for text in ("Ground, Colt 1, requesting taxi",
-                 "Cleared taxi Sierra Echo and hold short runway 25, Colt 1"):
+    for text in ("Colt 1-1, requesting taxi",
+                 "Cleared taxi Sierra Echo and hold short Runway 25, Colt 1-1"):
         call(p, text, G)
         yield from p.wait(2)
     yield from p.go(p.runway(-0.05, south(p) * 0.06), 20, field)
     p.speed = 0
-    call(p, "Colt 1, holding short runway 25", G)
+    call(p, "Colt 1-1 holding short, Runway 25", G)
     yield
-    call(p, "Channel 7, Colt 1", T)
+    push(p, "Tower", G)
     yield
+    check_in(p, T)
 
 
 def line_up(p):
-    call(p, "Line up and wait runway 25, Colt 1", T)
+    call(p, "Line up and wait 25, Colt 1-1", T)
     yield from p.go(p.runway(0.01), 10, p.airfield.elevation_ft)
     p.heading, p.speed = p.airfield.runway_heading(), 0
     yield from p.until(lambda: p.phase() == Phase.TAKEOFF)
@@ -118,9 +154,9 @@ def take_off(p, reads_back=True):
     field = p.airfield.elevation_ft
     if reads_back:
         turnout = re.search(r"(?:left|right) turnout", p.last_heard())
-        p.say(f"{turnout[0].capitalize() if turnout else 'Runway heading'}, "
-              f"cleared for takeoff runway {p.brain.runway}, "
-              f"{p.callsign[:-2]}", T)
+        turn = (turnout[0].capitalize().replace("turnout", "turn out")
+                if turnout else "Runway heading")
+        p.say(f"{turn}, cleared for take-off, {p.brain.runway}, {p.callsign}", T)
     yield from p.go(p.runway(0.3), 80, field)
     yield from p.go(p.runway(0.9), 150, field)
     yield from p.go(p.runway(3), 250, 1400)
@@ -128,7 +164,7 @@ def take_off(p, reads_back=True):
 
 def get_airborne(p):
     """Report ready, and wait as long as Tower says hold short."""
-    call(p, "Tower, Colt 1, at runway 25, ready for departure", T)
+    call(p, "Tower, Colt 1-1, at runway 25, ready for departure", T)
     yield
     yield from p.until(lambda: p.told("line up") or p.told("cleared for "
                                                            "takeoff"), 400)
@@ -136,82 +172,132 @@ def get_airborne(p):
     yield from take_off(p)
 
 
-def leave(p, talks=True):
+def leave(p, talks=True, pushes=True):
     """Out over the exit and up to where Stingray takes over."""
     bearing, miles = p.to_gate(assigned_exit(p))
     yield from p.go(p.from_field(bearing, miles + 12), 300, 1400,
                     until=lambda: p.phase() == Phase.AIRBORNE)
     if talks:
-        call(p, "Channel 8, Colt 1", T)
+        push(p, "Control", T)
         yield
-        call(p, "Control, Colt 1, at 1500 ft", C)
+        check_in(p, C)
+        call(p, "Control, Colt 1-1, at 1500 ft", C)
         yield from p.go(p.from_field(bearing, miles + 12), 300, 1400,
                         until=lambda: p.climb())
-        call(p, f"Climbing to Angels {p.angels()}, Colt 1", C)
+        if not p.climb():  # not understood
+            call(p, "Control, Colt 1-1, at 1500 ft", C)
+        if p.climb():
+            call(p, f"Climbing to Angels {p.angels()}, Colt 1-1", C)
     yield from p.go(p.from_field(bearing, miles + 12), 300, 1400,
                     until=lambda: p.climb())
-    yield from p.go(p.from_field(bearing, miles + 25), 350, p.angels() * 1000)
+    far, high = p.from_field(bearing, miles + 25), (p.angels() or 12) * 1000
+    if talks and pushes:
+        yield from go_and_push(p, far, 350, high, "Stingray", C)
+    else:
+        yield from p.go(far, 350, high)
 
 
 def mission(p, out=None):
     """Out to 60 miles and back to 35, against the landing direction or in
     the direction `out`."""
-    call(p, "Channel 3, Colt 1", C)
     yield
-    call(p, "Stingray, Colt 1", S)
+    check_in(p, S)
+    call(p, "Stingray, Colt 1-1", S)
+    yield from p.wait(2)
+    call(p, f"Colt 1-1, Bullseye {p.sky.bulls(p)}, "
+            f"Angels {p.alt / 1000:.0f}, as fragged", S)
     if out is None:
         out = 90 if p.brain.runway == "25" else 270
+    yield from p.wait(2)
+    call(p, "Colt 1 pushing", S)
     yield from p.go(p.from_field(out, 60), 480, p.alt)
-    call(p, "Stingray, Colt 1, Miller Time, requesting RTB", S)
-    yield from p.go(p.from_field(out, 35), 400, p.alt)
+    call(p, "Colt 1-1, one away", S)
+    if p.wing is not None:
+        p.wing.say(f"{p.wing.callsign}, one away", S)
+    yield from p.wait(2)
+    call(p, "Colt 1 Miller Time, requesting RTB", S)
+    yield from go_and_push(p, p.from_field(out, 35), 400, p.alt, "Control", S)
 
 
 def come_home(p, talks=True):
     """From the check-in with Control to the entry, obeying every altitude."""
     p.cleared, p.when_clear = 0.0, False
-    p.say(f"Kutaisi Control, {p.callsign[:-2]}, inbound {where(p)}", C)
+    if talks:
+        check_in(p, C)
+        p.say(f"Kutaisi Control, {p.callsign}", C)
+        yield
+        for _ in range(3):
+            miles, high = where(p).split(" at ")
+            p.say(f"{p.callsign}, {ships(p)}, inbound, {miles} of Kutaisi at "
+                  f"{high}, lowest state 4.5", C)
+            if p.brain._pilot(p.callsign).entry_gate:
+                break
+            yield from p.wait(5)
+    else:
+        p.say(f"Kutaisi Control, {p.callsign[:-2]}, inbound {where(p)}", C)
     yield
     if talks:
         pilot = p.brain._pilot(p.callsign)
-        p.say(f"heading {pilot.arrival_join_heading} to join via "
+        p.say(f"{pilot.arrival_join_heading} to join via "
               f"{pilot.entry_gate}, {p.callsign}", C)
         yield
         if p.cleared:
-            p.say(f"descending {p.cleared:.0f} feet, {p.callsign}", C)
+            p.say(f"Descend to {p.cleared:.0f} feet, {p.callsign}", C)
     else:
         p.cleared = p.alt
     gate = p.gate(p.brain._pilot(p.callsign).entry_gate)
-    last = p.cleared
+    last, pushed = p.cleared, not talks
     while bearing_distance(p.lat, p.lon, *gate)[1] > 0.3:
-        yield from p.go(gate, 350, until=lambda: p.cleared != last)
+        yield from p.go(gate, 350, until=lambda: p.cleared != last or (
+            not pushed and p.told("contact Tower")))
+        if not pushed and p.told("contact Tower"):
+            push(p, "Tower", C)
+            pushed = True
         if p.cleared != last and talks:
-            p.say(f"descending {p.cleared:.0f} feet, {p.callsign}", C)
+            p.say(f"Descend to {p.cleared:.0f} feet, {p.callsign}", C)
         last = p.cleared
 
 
 def pattern(p):
     """Entry report, overhead break, and round to a two-mile final."""
-    p.say(f"Tower, {p.callsign[:-2]}, "
+    check_in(p, T)
+    p.say(f"Tower, {p.callsign}, "
           f"{p.brain._pilot(p.callsign).entry_gate}", T)
+    if p.told("report runway in sight"):
+        p.say(f"Report runway in sight, {p.callsign}", T)
     yield from p.go(p.runway(-4), 300, 1500)
-    call(p, "Tower, Colt 1, runway in sight", T)
+    call(p, "Colt 1-1, runway in sight", T)
     yield
-    call(p, "Cleared left overhead break runway 25, Colt 1", T)
-    yield from circuit(p, 300)
+    call(p, "Cleared for left overhead break runway 25, Colt 1-1", T)
+    yield from circuit(p, 300, reports=p.reports_turns)
 
 
-def circuit(p, kt=250):
+def circuit(p, kt=250, reports=False):
     """The break, downwind and the turn to final, as real pilots flew them in
     the recorded flights: 0.7 miles radius, and rolling out a mile from the
     runway. Ends when cleared to land, or half a mile out without."""
     side = south(p)
     width = side * 2 * TURN_NM
     yield from p.go(p.runway(0.4), kt, 1500)
+    if reports:
+        call(p, "Colt 1-1, in the break", T)
     yield from half_turn(p, 0.4, side, kt, 190, 1400)
     yield from p.go(p.runway(-1.1, width), 170, 1250)
+    if reports:
+        call(p, "Colt 1-1, turning final", T)
+        if p.told("cleared to land"):
+            read_back_landing(p)
     yield from half_turn(p, -1.1, side, 185, 150, 800, to_final=True)
-    yield from p.go(p.runway(-0.5), 140, 500,
-                    until=lambda: p.told("cleared to land"))
+    if reports and not p.landing_read_back:
+        call(p, "Colt 1-1 on final", T)
+    yield from p.go(p.runway(-0.5), 140, 500, until=lambda: (
+        p.landing_read_back or p.told("cleared to land")))
+
+
+def read_back_landing(p):
+    if not p.landing_read_back:
+        call(p, "Runway 25, cleared to land, Colt 1-1", T)
+        p.landing_read_back = True
 
 
 TURN_NM = 0.72
@@ -244,7 +330,8 @@ def land(p, stops_for=0):
     Returns False if Tower sent the aircraft around before touchdown.
     """
     field = p.airfield.elevation_ft
-    call(p, "Cleared to land runway 25, Colt 1", T)
+    read_back_landing(p)
+    p.landing_read_back = False
     yield from p.go(p.runway(0.1), 140, field,
                     until=lambda: p.told("go around"))
     if p.told("go around"):
@@ -263,13 +350,18 @@ def land(p, stops_for=0):
 def vacate(p):
     field = p.airfield.elevation_ft
     yield from p.go(p.runway(1.1, south(p) * 0.08), 15, field)
-    call(p, "Channel 6, Colt 1", T)
+    push(p, "Ground", T)
+    yield
+    check_in(p, G)
+    call(p, "Ground, Colt 1-1", G)
     yield
     for _ in range(3):
-        reply = call(p, "Ground, Colt 1, requesting taxi to parking", G)
+        reply = call(p, "Colt 1-1, runway 25 vacated, requesting taxi to "
+                        "parking", G)
         yield
         if "taxi to" in reply:
-            p.say(f"{reply.split('Ground, ')[-1]} {p.callsign}", G)
+            p.say(f"Cleared to {reply.split('taxi to ')[-1].rstrip('.')}, "
+                  f"{p.callsign}", G)
             break
     yield from p.go(p.airfield.parking_areas["Ramp South"], 20, field)
 
@@ -322,9 +414,11 @@ def arrival(p, stops_for=0):
 def down(p, stops_for=0):
     """From the pattern to the ground, however many circuits it takes."""
     while True:
-        if p.told("cleared to land"):
+        if p.told("cleared to land") or (p.landing_read_back
+                                         and not p.told("go around")):
             if (yield from land(p, stops_for)):
                 break
+        p.landing_read_back = False
         if p.told("go around"):
             call(p, "Going around, Colt 1", T)
         else:
@@ -366,7 +460,7 @@ def climb_out(p, gate=None, alt=1400, kt=300, miles=12):
     bearing, distance = p.to_gate(gate or assigned_exit(p))
     away = p.from_field(bearing, distance + miles)
     yield from p.go(away, kt, alt, until=lambda: p.told("contact Control"))
-    call(p, "Channel 8, Colt 1", T)
+    push(p, "Control", T)
     yield
     p.say(f"Control, {p.callsign[:-2]}, at {alt} ft", C)
     yield from p.go(away, kt, alt)
@@ -443,7 +537,6 @@ def tasking(p):
     yield from taxi_out(p)
     yield from get_airborne(p)
     yield from leave(p)
-    call(p, "Channel 3, Colt 1", C)
     yield
     for text in ("Stingray, Colt 1",
                  "Stingray, Colt 1, as fragged",
@@ -469,9 +562,9 @@ def tasking(p):
     call(p, "Stingray, Colt 1, cancel RTB, continuing mission", S)
     yield from p.wait(5)
     call(p, "Stingray, Colt 1, Miller Time, requesting RTB", S)
-    yield from p.go(p.from_field(90 if p.brain.runway == "25" else 270, 35),
-                    400, 12000)
-    call(p, "Channel 8, Colt 1", S)
+    yield from go_and_push(
+        p, p.from_field(90 if p.brain.runway == "25" else 270, 35), 400, 12000,
+        "Control", S)
     yield from arrival(p)
 
 
@@ -501,13 +594,13 @@ def forgetful(p):
     p.speed = 0
     call(p, "Colt 1, holding short runway 25", G)
     yield from ask(G, "which channel is Tower")
-    call(p, "Channel 7, Colt 1", G)
+    push(p, "Tower", G)
     yield from get_airborne(p)
     yield from ask(T, "what is my exit", "how high can I go")
-    yield from leave(p)
+    yield from leave(p, pushes=False)
     yield from ask(C, "what altitude am I cleared to", "how far to base",
                    "which channel is Stingray")
-    call(p, "Channel 3, Colt 1", C)
+    push(p, "Stingray", C)
     call(p, "Stingray, Colt 1", S)
     out = 90 if p.brain.runway == "25" else 270
     yield from p.go(p.from_field(out, 40), 480, 12000)
@@ -515,7 +608,7 @@ def forgetful(p):
     call(p, "Stingray, Colt 1, requesting RTB", S)
     yield from ask(S, "which channel is Control")
     yield from p.go(p.from_field(out, 32), 400, 12000)
-    call(p, "Channel 8, Colt 1", S)
+    push(p, "Control", S)
     yield
     p.say(f"Kutaisi Control, {p.callsign[:-2]}, inbound {where(p)}", C)
     yield from ask(C, "say again the heading", "which entry was that")
@@ -558,6 +651,158 @@ def curious(p, flight, chance=0.02):
                   Controller(last.last_controller))
             for answer in p.sky.heard[heard:]:
                 answer.aside = True
+
+
+# ---- combat: talk that ATC must not mistake for something else ----
+
+SHOUTS = ("fox three", "Fox 2!", "fox 3 two-ship", "fox 1, bullseye 045 for 30",
+          "rifle", "magnum, SA-6", "two away", "bombs away", "guns guns guns",
+          "pitbull", "splash one", "splash one bandit, bullseye 030 for 40",
+          "defending", "defending east", "notching north", "missile inbound",
+          "missile! missile! break right!", "SAM launch, 2 o'clock",
+          "there's a missile after me", "singer SA-11 north", "trashed",
+          "mud 6, bearing 030", "spiked", "spike 030", "incoming missile")
+# Only on Stingray: at the field these words have another meaning.
+TACTICAL_SHOUTS = (
+    "going hot", "turning cold", "in hot", "off west", "in from the north",
+    "cranking left", "pumping", "committing", "engaging northern bandit",
+    "tally one", "no joy", "visual", "blind", "contact, 030 for 40, 20 thousand",
+    "bogey, 2 o'clock", "bandit bullseye 030 for 40, angels 20", "merged",
+    "judy", "sorted", "winchester fox three", "knock it off", "naked",
+    "music on", "feet dry", "fence in", "break left, bandit on your six",
+    "bugout south", "check your six", "extending east", "cleared to engage?")
+
+
+def shout(p, text, agency):
+    """Combat talk. Whatever ATC says, it may not move the flight."""
+    pilot = p.brain._pilot(p.callsign)
+    before = (pilot.phase, pilot.formation, pilot.last_clearance)
+    reply = p.say(text, agency)
+    after = (pilot.phase, pilot.formation, pilot.last_clearance)
+    if before[0] == Phase.AIRBORNE and agency == S:
+        after = before  # their first call to Stingray
+    if after != before or "say again" in reply:
+        raise RuntimeError(f"{text!r} on {agency.value}: {before} became "
+                           f"{after}, answer {reply!r}")
+    for answer in p.sky.heard[-1:] if reply else []:
+        answer.aside = True
+    return reply
+
+
+def excited(p, flight, chance=0.03):
+    """Any flight, with combat talk at any moment on whatever is tuned in."""
+    for _ in flight:
+        yield
+        last = p.brain.pilots.get(p.callsign)
+        if last and last.last_controller and random.random() < chance:
+            agency = Controller(last.last_controller)
+            shout(p, random.choice(SHOUTS + TACTICAL_SHOUTS if agency == S
+                                   else SHOUTS)
+                  + random.choice(("", f", {p.callsign[:-2]}")), agency)
+
+
+def closing(p, flight, kt=480, stop_nm=12):
+    """A flight that the enemy aircraft in the sky fly towards."""
+    for _ in flight:
+        for unit in p.sky.state.ai:
+            if unit.coalition == 1:
+                bearing, miles = bearing_distance(unit.lat, unit.lon, p.lat,
+                                                  p.lon)
+                unit.heading = bearing
+                if miles > stop_nm:
+                    unit.lat, unit.lon = bearing_range_point(
+                        unit.lat, unit.lon, bearing, kt * TICK_S / 3600)
+        yield
+
+
+def _bandits(p):
+    return [u for u in p.sky.state.ai if u.coalition == 1]
+
+
+def dogfight(p):
+    """Checks in, meets two bandits, shoots them down and goes home."""
+    yield
+    call(p, "Stingray, Colt 1", S)
+    yield from p.wait(3)
+    call(p, f"Stingray, Colt 1, bullseye {p.sky.bulls(p)}, "
+            f"Angels {p.alt / 1000:.0f}, as fragged", S)
+    station = p.go(p.from_field(20, 60), 420, p.alt)
+    yield from p.go(p.from_field(20, 60), 420, p.alt,
+                    until=lambda: p.told("threat"))
+    lead = _bandits(p)[0]
+    shout(p, f"Colt 1, contact, group bullseye {p.sky.bulls(lead)}, 22 thousand",
+          S)
+    for text in ("Colt 1, committing", "Colt 1, spiked",
+                 "Colt 1, fox three two-ship", "Cranking left",
+                 "Pitbull, pumping", "Colt 1, defending",
+                 "Missile! Missile! Breaking right!", "He's right behind me!",
+                 "Colt 1, trashed, turning hot", "Colt 1, tally two, engaging",
+                 "Fox 2!", "Guns, guns, guns"):
+        yield from _some(station, 4)
+        shout(p, text, S)
+    del p.sky.state.ai[:1]
+    yield from _some(station, 3)
+    shout(p, "Colt 1, splash one", S)
+    del p.sky.state.ai[:1]
+    yield from _some(station, 5)
+    shout(p, "Colt 1, splash two, winchester fox three", S)
+    yield from _some(station, 5)
+    shout(p, "Colt 1, knock it off, fence out", S)
+    yield from _some(station, 5)
+    call(p, "Stingray, Colt 1, picture", S)
+    yield from _some(station, 5)
+    call(p, "Stingray, Colt 1, Miller Time, requesting RTB", S)
+    yield from go_and_push(
+        p, p.from_field(90 if p.brain.runway == "25" else 270, 35), 420, 15000,
+        "Control", S)
+    yield from arrival(p)
+
+
+def _some(flight, ticks):
+    """A few ticks of a flight that goes on later."""
+    for _ in range(ticks):
+        next(flight, None)
+        yield
+
+
+def strike(p):
+    """Attacks on the ground under fire, is hit, and limps home."""
+    yield
+    call(p, "Stingray, Colt 1", S)
+    station = p.go(p.from_field(340, 70), 420, p.alt)
+    for text in ("Colt 1, pushing", "Colt 1, fence in",
+                 "Colt 1, mud SA-6, bearing 350", "Colt 1, magnum SA-6",
+                 "Colt 1, in hot", "Colt 1, rifle", "Colt 1, two away",
+                 "Colt 1, off west", "Colt 1, shack, good effect",
+                 "Colt 1, SAM launch, 2 o'clock", "Defending!",
+                 "Flares, flares, break left!", "Colt 1, cleared to engage?",
+                 "Colt 1, I'm hit"):
+        yield from _some(station, 6)
+        shout(p, text, S)
+    yield from _some(station, 5)
+    call(p, "Colt 1, returning to base", S)
+    yield from go_and_push(
+        p, p.from_field(90 if p.brain.runway == "25" else 270, 35), 350, 15000,
+        "Control", S)
+    yield from arrival(p)
+
+
+def wrong_radio(p):
+    """Fights with the wrong radio selected, on the way out and home."""
+    yield from taxi_out(p)
+    yield from get_airborne(p)
+    shout(p, "Colt 1, fox three", T)
+    shout(p, "Colt 1, missile inbound", T)
+    yield from leave(p, pushes=False)
+    for text in ("Colt 1, defending", "Missile! Missile! Break right!",
+                 "Colt 1, missile inbound", "Colt 1, fox 3 two-ship",
+                 "Colt 1, splash one bandit, bullseye 030 for 40",
+                 "Colt 1, spiked 030"):
+        shout(p, text, C)
+        yield from p.wait(3)
+    push(p, "Stingray", C)
+    yield from mission(p)
+    yield from arrival(p)
 
 
 # ---- more than one flight by the book ----

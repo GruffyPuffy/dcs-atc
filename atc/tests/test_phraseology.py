@@ -90,7 +90,7 @@ def test_render_unknown_key_raises():
 def test_every_template_renders_with_common_fields():
     """Every template must render given the fields the brain always supplies."""
     ph = Phraseology.load()
-    common = dict(callsign="Colt 1", tower="Kutaisi Tower",
+    common = dict(control_full="Kutaisi Control", callsign="Colt 1", tower="Kutaisi Tower",
                   ground="Kutaisi Ground", control="Kutaisi Control",
                   runway="25", wind="calm", squawk="4201", taxi_route="Sierra Echo",
                   downwind="left", channel="8", tower_channel="7",

@@ -1,48 +1,66 @@
-00:02 Colt 1-1 > control: Kutaisi Control, Colt 1, inbound 30 miles east at Angels 12
-00:02   CONTROL: Colt 1-1, Control, radar contact, fly heading 261 to join via Entry East.
-00:02 Ford 2-1 > control: Kutaisi Control, Ford 2, inbound 35 miles east at Angels 12
-00:02   CONTROL: Ford 2-1, Control, radar contact, fly heading 260 to join via Entry East.
-00:04 Colt 1-1 > control: heading 261 to join via Entry East, Colt 1-1
-00:04   CONTROL: Colt 1-1, Control, descend and maintain 5000 feet.
-00:04 Ford 2-1 > control: heading 260 to join via Entry East, Ford 2-1
-00:04   CONTROL: Ford 2-1, Control, descend and maintain 5000 feet.
-00:06 Colt 1-1 > control: descending 5000 feet, Colt 1-1
-00:06 Ford 2-1 > control: descending 5000 feet, Ford 2-1
-01:22 * CONTROL: Colt 1-1, Control, descend to 1500 feet.
-01:22 Colt 1-1 > control: descending 1500 feet, Colt 1-1
-02:14 * CONTROL: Ford 2-1, Control, descend to 1500 feet.
-02:14 Ford 2-1 > control: descending 1500 feet, Ford 2-1
-03:06 * CONTROL: Colt 1-1, Control, contact Tower on channel 7.
-03:56 * CONTROL: Ford 2-1, Control, contact Tower on channel 7.
-03:56 Colt 1-1 > tower: Tower, Colt 1, Entry East
-03:56   TOWER: Colt 1-1, Tower, report runway in sight.
-04:34 Colt 1-1 > tower: Tower, Colt 1, runway in sight
-04:34   TOWER: Colt 1-1, Tower, cleared for left overhead break runway 25.
-04:36 Colt 1-1 > tower: Cleared left overhead break runway 25, Colt 1
-04:48 Ford 2-1 > tower: Tower, Ford 2, Entry East
-04:48   TOWER: Ford 2-1, Tower, report runway in sight.
-05:26 Ford 2-1 > tower: Tower, Ford 2, runway in sight
-05:26   TOWER: Ford 2-1, Tower, cleared for left overhead break runway 25.
-05:28 Ford 2-1 > tower: Cleared left overhead break runway 25, Ford 2
-07:16 * TOWER: Colt 1-1, Tower, wind calm, runway 25, cleared to land.
-07:28 Colt 1-1 > tower: Cleared to land runway 25, Colt 1
-08:08 * TOWER: Ford 2-1, Tower, continue approach, runway 25 is occupied.
-08:22 * TOWER: Ford 2-1, Tower, go around, traffic on the runway.
-08:34 Ford 2-1 > tower: Going around, Ford 2
-10:42 * TOWER: Ford 2-1, Tower, continue approach, runway 25 is occupied.
-10:52 Colt 1-1 > tower: vacate left, Colt 1-1
-10:56 * TOWER: Ford 2-1, Tower, go around, traffic on the runway.
-11:00 * TOWER: Colt 1-1, Tower, contact Ground on channel 6.
-11:08 Ford 2-1 > tower: Going around, Ford 2
-11:14 Colt 1-1 > tower: Channel 6, Colt 1
-11:16 Colt 1-1 > ground: Ground, Colt 1, requesting taxi to parking
-11:16   GROUND: Colt 1-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
-11:18 Colt 1-1 > ground: cleared taxi to Ramp South via Bravo November Alpha Whiskey. Colt 1-1
-13:16 * TOWER: Ford 2-1, Tower, wind calm, runway 25, cleared to land.
-13:28 Ford 2-1 > tower: Cleared to land runway 25, Ford 2
-14:52 Ford 2-1 > tower: vacate left, Ford 2-1
-15:00 * TOWER: Ford 2-1, Tower, contact Ground on channel 6.
-15:14 Ford 2-1 > tower: Channel 6, Ford 2
-15:16 Ford 2-1 > ground: Ground, Ford 2, requesting taxi to parking
-15:16   GROUND: Ford 2-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
-15:18 Ford 2-1 > ground: cleared taxi to Ramp South via Bravo November Alpha Whiskey. Ford 2-1
+00:02 Colt 1-1 > control: Kutaisi Control, Colt 1-1
+00:02   CONTROL: Colt 1-1, Control.
+00:02 Ford 2-1 > control: Kutaisi Control, Ford 2-1
+00:02   CONTROL: Ford 2-1, Control.
+00:04 Colt 1-1 > control: Colt 1-1, single Hornet, inbound, 30 miles east of Kutaisi at Angels 12, lowest state 4.5
+00:04   CONTROL: Colt 1-1, Control, radar contact, fly heading 261 to join via Entry East.
+00:04 Ford 2-1 > control: Ford 2-1, single Hornet, inbound, 35 miles east of Kutaisi at Angels 12, lowest state 4.5
+00:04   CONTROL: Ford 2-1, Control, radar contact, fly heading 260 to join via Entry East.
+00:06 Colt 1-1 > control: 261 to join via Entry East, Colt 1-1
+00:06   CONTROL: Colt 1-1, Control, descend and maintain 5000 feet.
+00:06 Ford 2-1 > control: 260 to join via Entry East, Ford 2-1
+00:06   CONTROL: Ford 2-1, Control, descend and maintain 5000 feet.
+00:08 Colt 1-1 > control: Descend to 5000 feet, Colt 1-1
+00:08 Ford 2-1 > control: Descend to 5000 feet, Ford 2-1
+01:24 * CONTROL: Colt 1-1, Control, descend to 1500 feet.
+01:24 Colt 1-1 > control: Descend to 1500 feet, Colt 1-1
+02:16 * CONTROL: Ford 2-1, Control, descend to 1500 feet.
+02:16 Ford 2-1 > control: Descend to 1500 feet, Ford 2-1
+03:08 * CONTROL: Colt 1-1, Control, contact Tower on channel 7.
+03:08 Colt 1-1 > control: Tower on 7, Colt 1-1
+03:58 * CONTROL: Ford 2-1, Control, contact Tower on channel 7.
+03:58 Colt 1-1 > tower: Tower, Colt 1-1, Entry East
+03:58   TOWER: Colt 1-1, Tower, report runway in sight.
+03:58 Colt 1-1 > tower: Report runway in sight, Colt 1-1
+03:58 Ford 2-1 > control: Tower on 7, Ford 2-1
+04:36 Colt 1-1 > tower: Colt 1-1, runway in sight
+04:36   TOWER: Colt 1-1, Tower, cleared for left overhead break runway 25.
+04:38 Colt 1-1 > tower: Cleared for left overhead break runway 25, Colt 1-1
+04:50 Ford 2-1 > tower: Tower, Ford 2-1, Entry East
+04:50   TOWER: Ford 2-1, Tower, report runway in sight.
+04:50 Ford 2-1 > tower: Report runway in sight, Ford 2-1
+05:28 Ford 2-1 > tower: Ford 2-1, runway in sight
+05:28   TOWER: Ford 2-1, Tower, cleared for left overhead break runway 25.
+05:30 Ford 2-1 > tower: Cleared for left overhead break runway 25, Ford 2-1
+05:32 Colt 1-1 > tower: Colt 1-1, in the break
+06:24 Ford 2-1 > tower: Ford 2-1, in the break
+06:38 Colt 1-1 > tower: Colt 1-1, turning final
+06:38   TOWER: Colt 1-1, Tower, wind calm, runway 25, cleared to land.
+06:38 Colt 1-1 > tower: Runway 25, cleared to land, Colt 1-1
+07:30 Ford 2-1 > tower: Ford 2-1, turning final
+07:30   TOWER: Ford 2-1, Tower, number 2, traffic ahead on final, continue approach.
+08:20 Ford 2-1 > tower: Ford 2-1 on final
+08:20   TOWER: Ford 2-1, Tower, continue approach, runway 25 is occupied.
+08:24 * TOWER: Ford 2-1, Tower, go around, traffic on the runway.
+08:36 Ford 2-1 > tower: Going around, Ford 2
+10:44 * TOWER: Ford 2-1, Tower, continue approach, runway 25 is occupied.
+10:54 Colt 1-1 > tower: vacate left, Colt 1-1
+10:58 * TOWER: Ford 2-1, Tower, go around, traffic on the runway.
+11:02 * TOWER: Colt 1-1, Tower, contact Ground on channel 6.
+11:10 Ford 2-1 > tower: Going around, Ford 2
+11:16 Colt 1-1 > tower: Ground on 6, Colt 1-1
+11:18 Colt 1-1 > ground: Ground, Colt 1-1
+11:18   GROUND: Colt 1-1, Ground.
+11:20 Colt 1-1 > ground: Colt 1-1, runway 25 vacated, requesting taxi to parking
+11:20   GROUND: Colt 1-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
+11:22 Colt 1-1 > ground: Cleared to Ramp South via Bravo November Alpha Whiskey, Colt 1-1
+13:18 * TOWER: Ford 2-1, Tower, wind calm, runway 25, cleared to land.
+13:30 Ford 2-1 > tower: Runway 25, cleared to land, Ford 2-1
+14:54 Ford 2-1 > tower: vacate left, Ford 2-1
+15:02 * TOWER: Ford 2-1, Tower, contact Ground on channel 6.
+15:16 Ford 2-1 > tower: Ground on 6, Ford 2-1
+15:18 Ford 2-1 > ground: Ground, Ford 2-1
+15:18   GROUND: Ford 2-1, Ground.
+15:20 Ford 2-1 > ground: Ford 2-1, runway 25 vacated, requesting taxi to parking
+15:20   GROUND: Ford 2-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
+15:22 Ford 2-1 > ground: Cleared to Ramp South via Bravo November Alpha Whiskey, Ford 2-1

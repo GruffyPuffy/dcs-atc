@@ -21,6 +21,7 @@ Send `help` for all commands. Debriefs are saved in `debrief/simulated/`, marked
 from __future__ import annotations
 
 import argparse
+import contextlib
 import difflib
 import itertools
 import json
@@ -42,6 +43,7 @@ import map_server
 import recorded
 import session_log
 from airspace import Airspace
+from airtime import THINKING_S, WORDS_PER_S
 from brain import Controller
 from flying import Clock, Heard, Pilot, Sky, new_brain
 from llm.core import Interpretation
@@ -52,7 +54,6 @@ from workers import ControllerWorker, SharedState
 DEBRIEFS = Path(__file__).with_name("debrief") / "simulated"
 PORT = 8091
 SPEEDS = (1, 2, 3, 5, 10, 20, 50)
-WORDS_PER_S = 2.7  # how fast people talk on the radio
 
 HELP = """\
 scenario NAME                    start one: {scenarios}
@@ -79,6 +80,7 @@ class SimPilot(Pilot):
     """A pilot whose calls go through the bot's radio workers."""
 
     turn_deg = 12.0  # a mile of radius at 350 knots
+    reports_turns = True
 
     def __init__(self, sky, callsign, player, unit_name):
         super().__init__(sky, callsign, player, unit_name)
@@ -125,11 +127,16 @@ class Simulation(Sky):
                  debrief_dir=DEBRIEFS, speed=1.0, log=lambda line: None):
         clock = Clock(time.time())
         clock.run()
+        # All that is said in one tick happens at once. For the logs, talking
+        # takes time and one voice at a time is on a frequency.
+        self._said_at: float | None = None
+        self._quiet_from: dict[object, float] = {}  # by frequency and pilot
         # The map needs simulated time for what it stores, but real time to
         # decide how often to write its files.
         for module in (map_server, session_log):
             module.time = SimpleNamespace(
-                time=clock.time, monotonic=time.monotonic, sleep=time.sleep,
+                time=lambda: self._said_at or clock.now,
+                monotonic=time.monotonic, sleep=time.sleep,
                 localtime=clock.localtime, strftime=clock.strftime)
         brain = new_brain(airfield, runway)
         lock = threading.RLock()
@@ -193,7 +200,22 @@ class Simulation(Sky):
                     None)
 
     def _stamp(self) -> str:
-        return self.clock.strftime("%H:%M:%S")
+        return self.clock.strftime("%H:%M:%S", self.clock.localtime(
+            self._said_at or self.clock.now))
+
+    @contextlib.contextmanager
+    def _on_frequency(self, controller, callsign, text, pause):
+        """Log what happens in here at the time these words are heard."""
+        busy = (controller, callsign)
+        start = max(self.clock.now,
+                    *(self._quiet_from.get(who, 0) + pause for who in busy))
+        for who in busy:
+            self._quiet_from[who] = start + len(text.split()) / WORDS_PER_S
+        before, self._said_at = self._said_at, start
+        try:
+            yield
+        finally:
+            self._said_at = before
 
     def _note(self, line: str) -> None:
         self.radio.append(f"{self._stamp()} {line}")
@@ -214,6 +236,10 @@ class Simulation(Sky):
 
     def transmit(self, pilot, text, controller):
         """One pilot call, through the same worker as on the real radio."""
+        with self._on_frequency(controller, pilot.callsign, text, 1.0):
+            return self._transmit(pilot, text, controller)
+
+    def _transmit(self, pilot, text, controller):
         self._note(f"{pilot.callsign} > {controller.value}: {text}")
         self.on_said(pilot, text, controller)
         before, self._talking = len(self.heard), pilot.callsign
@@ -239,23 +265,18 @@ class Simulation(Sky):
 
     def _on_air(self, heard):
         self.heard.append(heard)
-        self._note(f"{'*' if heard.tick is not None else ' '} "
-                   f"{heard.agency.value.upper()}: {heard.text}")
-        if heard.callsign:
-            self.on_air(heard.callsign, heard.text)
-        self.service.log_chatter(
-            "tx", self.frequencies[heard.agency], heard.agency.value,
-            heard.text, heard.agency.value)
+        with self._on_frequency(heard.agency, heard.callsign, heard.text,
+                                THINKING_S):
+            self._note(f"{'*' if heard.tick is not None else ' '} "
+                       f"{heard.agency.value.upper()}: {heard.text}")
+            if heard.callsign:
+                self.on_air(heard.callsign, heard.text)
+            self.service.log_chatter(
+                "tx", self.frequencies[heard.agency], heard.agency.value,
+                heard.text, heard.agency.value)
         self.on_heard(heard)
 
     # ---- aircraft ----
-
-    def bulls(self, unit) -> str:
-        """A bullseye position as the pilot reads it off the instruments."""
-        bearing, miles = flights.bearing_distance(
-            *self.brain.bullseye, unit.lat, unit.lon)
-        bearing = round(bearing + self.brain.cockpit_bearing_offset_deg) % 360
-        return f"{bearing:03} for {miles:.0f}"
 
     def add(self, callsign, point, alt=None, kt=0.0, heading=0.0, unit=""):
         if any(p.callsign == callsign for p in self.pilots):
@@ -286,6 +307,8 @@ class Simulation(Sky):
         self.exits, self.targets, self.llm_answers = {}, [], {}
         self._shared.llm_assist = None
         self.scenario, self._started = name, self.clock.now
+        self._quiet_from = {}
+        self.service.about["simulation"] = f"injected test flight: {name}"
         self.wind_runway = ""
         self.transcript = []
         self._note(f"--- scenario {name}: {SCENARIOS[name].__doc__}")
@@ -763,6 +786,7 @@ def rush_hour(sim):
 def two_ship(sim):
     """A lead and a silent wingman fly together; another flight waits."""
     lead, second = _parked(sim, "Colt 1-1"), _parked(sim, "Colt 1-2")
+    lead.wing = second
     ford = _inbound(sim, "Ford 2-1", _side(sim), 48)
     return [(lead, flights.whole_flight(lead)),
             (second, flights.wingman(second, lead)),
@@ -829,6 +853,44 @@ def quits_on_final(sim):
             (dodge, flights.arrival(dodge))]
 
 
+def _bandits(sim, bearing, miles):
+    """Two enemy fighters in the air, flying towards the field."""
+    ctr = sim.airfield.ctr
+    sim.state.ai = [Aircraft(
+        f"Bandit {i + 1}", "", "MiG-29S",
+        *flights.bearing_range_point(ctr.center_lat, ctr.center_lon,
+                                     bearing + i, miles),
+        22000, (bearing + 180) % 360, 1, 0, 480) for i in range(2)]
+
+
+def dogfight(sim):
+    """An air fight on Stingray's frequency, with everything pilots shout."""
+    _bandits(sim, 20, 115)
+    colt = _inbound(sim, "Colt 1-1", 20, 35, 20000)
+    return [(colt, flights.closing(colt, flights.dogfight(colt)))]
+
+
+def strike(sim):
+    """A ground attack under fire; the pilot is hit and comes home."""
+    colt = _inbound(sim, "Colt 1-1", 340, 40, 20000)
+    return [(colt, flights.strike(colt))]
+
+
+def wrong_radio(sim):
+    """Combat talk on Tower and Control, by a pilot with the wrong radio."""
+    return _departure(sim, flights.wrong_radio)
+
+
+def random_combat(sim):
+    """Random traffic that shouts combat talk at any moment, some mumbled."""
+    traffic = random_traffic(sim)
+    _bandits(sim, random.uniform(0, 360), random.uniform(60, 100))
+    hunted = random.choice(traffic)[0]
+    return [(pilot, flights.excited(pilot, flights.closing(pilot, flight)
+                                    if pilot is hunted else flight))
+            for pilot, flight in traffic]
+
+
 def random_mumbled(sim):
     """Random traffic with bad radios: words are lost or misheard."""
     traffic = random_traffic(sim)
@@ -879,7 +941,8 @@ SCENARIOS = {scenario.__name__: scenario for scenario in
               too_low_over_mountains, silent_arrival, lands_after_go_around,
               stingray_tasking, forgetful, slow_to_answer,
               rush_hour, two_ship, touch_and_go, mayday, wind_shift, radar_lost,
-              quits_on_final, random_traffic, random_mumbled)}
+              quits_on_final, dogfight, strike, wrong_radio, random_traffic,
+              random_mumbled, random_combat)}
 SCENARIOS |= {path.stem: recorded.scenario(path)
               for path in sorted(recorded.FLIGHTS.glob("*.json"))}
 

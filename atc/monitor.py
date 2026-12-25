@@ -401,6 +401,16 @@ class Monitor:
                                controller=Controller.STINGRAY, callsign=callsign,
                                radio_policy=RADIO_NORMAL_POLICY[0],
                                radio_wait=RADIO_NORMAL_POLICY[1])
+                # An enemy group that comes close is called out once.
+                with self.lock:
+                    threat = self.brain.check_threat(callsign, tr, all_units,
+                                                     ac.player)
+                if threat:
+                    self.log(f"THREAT: {callsign} ({ac.player})")
+                    self.speak(threat, freq=self.freq_for(Controller.STINGRAY),
+                               controller=Controller.STINGRAY, callsign=callsign,
+                               radio_policy=RADIO_ANSWER_POLICY[0],
+                               radio_wait=RADIO_ANSWER_POLICY[1])
                 # After an RTB call, AWACS makes one distance-based push
                 # back to Control. A pilot who misses it can still check in
                 # directly on Control; no repeated push is needed.

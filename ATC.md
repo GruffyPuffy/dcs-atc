@@ -221,6 +221,9 @@ step on the next controller's first call. Spoken channel numbers and the
 "pushing channel three"): STT writes what it *hears*, so a digits-only match
 would reject nearly every real readback.
 
+Both SOP answers count: *"Tower on 7, Adder11"* from a single aircraft and
+*"Adder1, channel 7, push"* from a flight.
+
 A pilot **requesting** a frequency change instead ("request channel change",
 "request Stingray") *is* answered. This is a **trainer**, so a pilot may ask to
 move to **any agency from any agency** — we do not know what they want to
@@ -243,7 +246,7 @@ channel.
 
 | Pilot says (examples) | Intent | Tower replies |
 | --- | --- | --- |
-| "Colt 1" (after a frequency switch) | **flight check-in** | *(silent — a flight-internal call, not a call to the agency; each wingman answers with their number: "2", "3", "4" …)* |
+| "Colt 1" (after a frequency switch) | **flight check-in** | *(silent for a flight that said "two-ship" or more: it is flight-internal, and each wingman answers with their number: "2", "3", "4" …)* A single aircraft gets "Colt 1, Tower." |
 | "Ground, Colt 1" / "Tower, Colt 1" / "Kutaisi Tower, Colt 1" | **check-in** | "Colt 1, Ground." / "Colt 1, Tower." (all three agencies answer; the full agency name counts as part of the address) |
 | "Ground, Colt 1, two-ship Hornets on Ramp South" | **check-in + position** (no ATIS) | "Colt 1, Ground, weather is CAVOK. Wind 270, 2 knots, runway 25 in use, QNH 2992." (Ground reads out the weather when the pilot has not listened to ATIS) |
 | "…with information Charlie" | **check-in + ATIS** | "Colt 1, Ground, runway 25 in use, QNH 2992." (the pilot already has the weather from ATIS) |
@@ -1084,7 +1087,8 @@ Tactical 265.00) — the SOP's "contact Stingray on channel 3".
 ### Ground
 
 - "Colt 1" (a bare callsign, right after a frequency switch) → **flight
-  check-in**: the controller stays **silent**. Master Arms SOP has the flight
+  check-in**: the controller stays **silent** when the flight has said it is a
+  two-ship or more; a single aircraft is answered (*"Colt 1, Tower."*). Master Arms SOP has the flight
   check in *as a flight* before addressing the agency — the lead says the flight
   callsign, each wingman answers with their number ("2" for a 2-ship, "3"/"4"
   for a 3/4-ship, in digits or words). It is a flight-internal call, so the bot
@@ -1279,7 +1283,14 @@ is required before another: a request is a check-in too.
 | "vector to tanker" | The nearest friendly tanker, or "no tanker on radar" |
 | "where is Colt 2" / "where's my wingman" | Heading, distance and Angels to that aircraft |
 | "on station", "fuel state 6.5", "splash one", "heading to Bulls 090 for 30" | "roger" |
-| "tally", "no joy", "engaged", "defending" … | *(silent: talk within the flight)* |
+| "fox three", "rifle", "magnum", "pitbull", "defending", "missile inbound", "tally", "no joy", "going hot" … | *(silent: talk within the flight)* |
+| "bogey, Bulls 030 for 40" / "bogey, 2 o'clock" / "contact 347 for 40" | "hostile", "friendly", "neutral", "furball" or "clean", as for "declare" |
+| "spiked" / "spiked 030" | Whose radar it can be: "spike is hostile, bearing 347, 40 miles …", "friendly on that bearing", or "no aircraft on that bearing, possible ground threat" |
+| "bandit on my six" | Bearing, range, Angels and aspect of the nearest enemy group |
+| "I'm hit" | "copy hit. Kutaisi, heading 256, 36 miles." |
+| "ejecting" | "copy, marking your position." |
+| "cleared to engage?" | "follow the briefed rules of engagement. …" |
+| *(nothing)* | "threat, bearing 007, 35 miles, Angels 22, hot, 2 aircraft": once for an enemy group within 35 NM that comes at the pilot (15 NM whatever its heading), not to a pilot who is fighting |
 | "cancel RTB" / "continuing mission" | "roger". A later RTB starts from the top. |
 | "request CAP" / "request CAS" … | "unable CAP for now. Training tasking is available." |
 
@@ -1288,7 +1299,12 @@ masking. Aircraft within 5 NM of each other are one group. Parked aircraft and
 ground units are left out. Going home always wins: "splash one, RTB" is an RTB.
 On another frequency, "picture", "bogey dope", "declare" and "snap" get "Ask
 Stingray on channel 3", and the flight stays where it is. The parsing and
-geometry are in `atc/tactical.py`.
+geometry are in `atc/tactical.py`, combat talk in `atc/combat.py`.
+
+**Combat talk never moves a flight.** "Fox three" on Control or Tower (the wrong
+radio) is ignored and changes nothing; only a pilot who is hit or ejects is
+answered there. For 90 seconds after a combat call, words Stingray does not
+understand are not answered with "say again", unless Stingray is called by name.
 
 - **Check-in** (optional): *"Stingray, Adder11"* → *"Adder11, Stingray"*.
 - **Bullseye picture**: *"Stingray, Adder11, bullseye 065 for 40, Angels 15, as

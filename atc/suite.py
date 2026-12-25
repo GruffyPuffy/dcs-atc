@@ -254,8 +254,9 @@ def jobs_for(names, runways=RUNWAYS):
 
 
 def random_jobs(seeds, runway=None):
-    """Random traffic; every third one with bad radios."""
-    return [("random_traffic" if seed % 3 else "random_mumbled",
+    """Random traffic; every third with bad radios, every third in a fight."""
+    kinds = ("random_mumbled", "random_traffic", "random_combat")
+    return [(kinds[seed % 3],
              runway or RUNWAYS[seed % 2], seed) for seed in seeds]
 
 
