@@ -4,6 +4,8 @@
     uv run cases.py scan debrief/tracks_....json          # suspicious calls
     uv run cases.py try  debrief/tracks_....json 16:20:32 --set phase=Takeoff
     uv run cases.py extract debrief/tracks_....json 16:20:32 --name exit-west
+    uv run cases.py auto debrief/tracks_....json          # calls ATC made itself
+    uv run cases.py session debrief/session_....jsonl     # everyone, in order
     uv run cases.py run [name ...]                        # run saved cases
 
 A case never replays a whole flight. It puts a fresh bot in one situation,
@@ -20,15 +22,21 @@ import dataclasses
 import json
 import re
 import sys
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import brain as brain_module
+import session_log
 from airspace import bearing_distance
 from brain import AtcBrain, Controller, Phraseology, PilotState
+from ctr import CtrTracker
+from monitor import Monitor
 from situation import (apply_pilot, check_fields, make_track, make_traffic,
                        pilot_to_dict, restore)
+from state_client import Aircraft
 
 CASES_DIR = Path(__file__).with_name("test_cases")
 SPEAKER = "Pilot"  # stands in for the real player name in saved cases
@@ -205,6 +213,7 @@ class Call:
     logged: list[str]  # what the bot answered at the time
     situation: dict
     exact: bool  # True when the bot recorded the situation itself
+    speech: dict | None = None  # how well it was heard
 
 
 def _agency(event: dict) -> str:
@@ -436,6 +445,8 @@ def load_calls(path: Path) -> list[Call]:
     recorded = list(data.get("situations") or [])
     meta = AtcBrain(phraseology=Phraseology.load())._is_meta_reply
     inferred, phase, calls = _Inferred(), "Idle", []
+    speech = {e.get("ts"): e["speech"] for e in data.get("chatter") or []
+              if e.get("speech")}
     for index, event in enumerate(events):
         kind, text, agency = event["kind"], event["text"], _agency(event)
         if kind == "state":
@@ -471,7 +482,8 @@ def load_calls(path: Path) -> list[Call]:
                     if getattr(inferred, name):
                         situation[name] = getattr(inferred, name)
             calls.append(Call(index, event.get("t") or "", event["ts"], agency,
-                              text, logged, situation, exact is not None))
+                              text, logged, situation, exact is not None,
+                              speech.get(event["ts"])))
             inferred.pilot_spoke(agency)
     return calls
 
@@ -533,6 +545,65 @@ def anonymise(situation: dict) -> dict:
     return situation
 
 
+# ---------- calls ATC made by itself ----------
+
+def replay_automatic(entry: dict) -> list[str]:
+    """What the radar monitor says now in a recorded situation."""
+    brain = restore(entry)
+    callsign, player = entry["callsign"], entry["speaker"]
+    track = entry["track"]
+    me = Aircraft(callsign=entry.get("unit") or callsign, player=player,
+                  type="", lat=track["lat"], lon=track["lon"],
+                  alt_ft=track["alt_ft"], heading=track["heading"],
+                  coalition=2, category=0, speed_kt=track["speed_kt"])
+    units = [u for u in make_traffic(entry) if u.player != player] + [me]
+    # Everyone's state is already restored: nobody joins or leaves here.
+    brain.sync_speakers = brain.set_active_pilots = lambda *_args: None
+    said: list[str] = []
+    tracker = CtrTracker(brain.airfield)
+    if entry.get("was_inside") is not None:
+        tracker._inside[callsign] = entry["was_inside"]
+    monitor = Monitor(
+        brain=brain, lock=threading.RLock(),
+        state=SimpleNamespace(aircraft=lambda: [me], all_units=lambda: units),
+        airfield=brain.airfield, tracker=tracker, log=lambda _line: None,
+        speak=lambda text, **_kw: said.append(text),
+        speak_to_pilot=lambda _cs, text, *_args: said.append(text),
+        freq_for=lambda role: role,
+        working_controller=brain.working_controller, play_wav=None,
+        trainer_info_to_player=lambda *_args: None,
+        radio_setup_lines=lambda: [])
+    monitor.seen_players.add(player)
+    monitor.seen_units[player] = me.callsign
+    monitor.greeted.add(player)
+    monitor.tick()
+    return said
+
+
+def cmd_auto(args) -> int:
+    data = json.loads(args.debrief.read_text(encoding="utf-8"))
+    entries = data.get("automatic")
+    if entries is None:
+        print("this debrief is from before automatic calls were recorded")
+        return 0
+    print(f"{args.debrief.name}: {len(entries)} automatic calls, "
+          f"bot {data.get('bot')}")
+    changed = 0
+    for entry in entries:
+        now = replay_automatic(entry)
+        same = entry["reply"] in now
+        changed += not same
+        track, pilot = entry["track"], entry["pilots"].get(entry["callsign"], {})
+        print(f"\n{entry['t']}  {pilot.get('phase', 'Idle')}  "
+              f"{track['alt_ft']:.0f} ft  {track['speed_kt']:.0f} kt"
+              + ("" if same else "  [different now]"))
+        print(f"  logged: {entry['reply']}")
+        if not same:
+            print(f"  now:    {' | '.join(now) or '<silent>'}")
+    print(f"\n{changed} different now")
+    return 0
+
+
 # ---------- commands ----------
 
 def _show(value: str | None) -> str:
@@ -579,9 +650,89 @@ def cmd_scan(args) -> int:
               f"{pilot.get('phase', 'Idle')}"
               + (f"  [{concern}]" if concern else ""))
         print(f"  pilot:  {call.text}")
+        if call.speech:
+            heard = call.speech
+            print(f"  heard:  {heard['seconds']} s, peak "
+                  f"{heard['peak_dbfs']} dBFS, confidence "
+                  + (f"{heard['confidence']}%" if heard["confidence"]
+                     is not None else "unknown"))
         print(f"  logged: {' | '.join(call.logged) or '<silent>'}")
         print(f"  now:    {_show(outcome.reply)}")
     print(f"\n{shown} shown" + ("" if args.all else "; --all lists every call"))
+    return 0
+
+
+LONG_WAIT_S = 5.0  # an ATC call held this long before it got on the air
+
+
+def session_lines(events: list[dict]) -> list[tuple[str, str]]:
+    """(line, why it deserves a look or "") for every event of a session."""
+    heard = [e for e in events if e["event"] == "heard"]
+    sent = [e for e in events if e["event"] == "sent"]
+    lines = []
+    for event in events:
+        kind, look = event["event"], ""
+        if kind == "heard":
+            over = sorted({other["who"] for other in heard
+                           if other is not event
+                           and other["freq"] == event["freq"]
+                           and other["ts"] < event["ts"] + event["seconds"]
+                           and event["ts"] < other["ts"] + other["seconds"]})
+            if event["dropped"]:
+                look = f"not used: {event['dropped']}"
+            elif over:
+                look = f"talked over {', '.join(over)}"
+            else:
+                continue  # its words follow as a radio event
+            text = f"{event['freq']:.3f}  {event['who']}: {event['seconds']} s"
+        elif kind == "sent":
+            continue  # shown with the call it belongs to
+        elif kind == "radio":
+            who = "ATC" if event["kind"] == "tx" else event["who"]
+            if event["kind"] == "rx" and event["callsign"]:
+                who += f" ({event['callsign']})"
+            text = (f"{event['freq']:.3f}  {event['controller']}  "
+                    f"{who}: {event['text']}")
+            if event["kind"] not in ("rx", "tx"):
+                text = f"[{event['kind']}] {who}: {event['text']}"
+            elif event["kind"] == "rx" and not event["callsign"]:
+                look = "callsign not known"
+            elif event["kind"] == "tx" and event["controller"] != "atis":
+                on_air = next((s for s in sent if s["freq"] == event["freq"]
+                               and s["ts"] > event["ts"] - 2
+                               and s["text"]
+                               and event["text"].endswith(s["text"])), None)
+                if on_air is None:
+                    look = "never went on the air"
+                else:
+                    sent.remove(on_air)
+                    if on_air["waited"] >= LONG_WAIT_S:
+                        look = f"waited {on_air['waited']} s"
+        else:
+            text = kind.upper() + "  " + ", ".join(
+                f"{key}={value}" for key, value in event.items()
+                if key not in ("ts", "t", "event"))
+            if kind == "problem":
+                look = "bot error"
+            elif kind == "state":
+                look = "; ".join(
+                    f"{key[len('speaker '):]} matches no aircraft"
+                    for key, value in event.items()
+                    if key.startswith("speaker ") and value == "no aircraft")
+                if event.get("bridge") == "down":
+                    look = "no contact with DCS"
+        lines.append((f"{event['t']}  {text}", look))
+    return lines
+
+
+def cmd_session(args) -> int:
+    lines = session_lines(session_log.read(args.session))
+    looks = 0
+    for line, look in lines:
+        looks += bool(look)
+        if look or not args.short:
+            print(line + (f"   << {look}" if look else ""))
+    print(f"\n{len(lines)} events, {looks} to look at (<<)")
     return 0
 
 
@@ -684,6 +835,17 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("at", help="log time (16:20:32) or number (#54)")
         command.add_argument("--set", nargs="+", default=[], metavar="F=V",
                              help="correct the state, e.g. phase=Takeoff")
+
+    auto = sub.add_parser("auto", help="replay the calls ATC made by itself")
+    auto.add_argument("debrief", type=Path)
+    auto.set_defaults(func=cmd_auto)
+
+    session = sub.add_parser("session",
+                             help="show what happened to everyone, in order")
+    session.add_argument("session", type=Path)
+    session.add_argument("--short", action="store_true",
+                         help="only the events that deserve a look")
+    session.set_defaults(func=cmd_session)
 
     attempt = sub.add_parser("try", help="replay one situation, save nothing")
     add_situation(attempt)

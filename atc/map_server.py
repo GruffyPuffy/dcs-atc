@@ -31,6 +31,7 @@ from urllib.parse import urlsplit
 
 from airspace import Airfield
 from brain import AtcBrain
+from session_log import SessionLog
 from state_client import StateClient
 from topgun import BUST_RADIUS_M
 
@@ -51,6 +52,10 @@ AI_RADIUS_NM = 150.0
 
 # How many chatter-log entries to keep for the map's log drawer.
 CHATTER_LIMIT = 200
+# How many radio events, pilot calls and automatic calls to hold for the
+# debrief files, for all pilots together. Those from before the oldest open
+# flight are dropped, so this is only reached if something is very wrong.
+SAVED_MAX = 20000
 
 # Flight-path trails. Keep about three hours at the observed rate of roughly
 # one recorded point per second. Nothing is time-expired — the trail stays
@@ -412,8 +417,10 @@ class TrackHistory:
 
 
 # Keep at most this many debrief files (one file per pilot spawn, so a
-# multi-ship session writes several). Oldest are pruned after a save.
+# multi-ship session writes several). Oldest are pruned after a save, but never
+# those of the last day: a big evening must not delete its own first flights.
 DEBRIEF_KEEP = 40
+DEBRIEF_KEEP_S = 24 * 3600.0
 
 
 def prune_debriefs(keep: int = DEBRIEF_KEEP, directory: Path | None = None) -> None:
@@ -426,7 +433,8 @@ def prune_debriefs(keep: int = DEBRIEF_KEEP, directory: Path | None = None) -> N
         return
     for path in files[keep:]:
         try:
-            path.unlink()
+            if time.time() - path.stat().st_mtime > DEBRIEF_KEEP_S:
+                path.unlink()
         except OSError:
             pass
 
@@ -637,6 +645,8 @@ class MapService:
         # Chatter log: recent radio traffic (rx + tx) for the map's log drawer.
         self._chatter: deque[dict] = deque(maxlen=CHATTER_LIMIT)
         self._chatter_lock = threading.Lock()
+        # The same for the debrief files, long enough for a full evening.
+        self._saved_chatter: deque[dict] = deque(maxlen=SAVED_MAX)
         # Flight-path trails (per callsign), for the map's path overlay.
         self.tracks = TrackHistory(log=self.log)
         # A selected debrief is only a display source. Live data continues to
@@ -655,21 +665,30 @@ class MapService:
         self._spawn_callsigns: dict[str, str] = {}
         self._spawn_started_at: dict[str, float] = {}
         self._spawn_debug_markers: dict[str, list[dict]] = {}
+        # SRS name -> DCS player, for those who use different names.
+        self._speaker_players: dict[str, str] = {}
+        self._heard_speakers: set[str] = set()  # every SRS name that called
         self._debug_markers: list[dict] = []
         # The state each pilot call was judged in, for `cases.py`. Saved with
         # the debrief only; deliberately not part of the live map payload.
-        self._situations: deque[dict] = deque(maxlen=COMM_MAX)
+        self._situations: deque[dict] = deque(maxlen=SAVED_MAX)
+        # The same for every call ATC made by itself, from radar.
+        self._automatic: deque[dict] = deque(maxlen=SAVED_MAX)
         # Live view only shows markers recorded since its most recent return
         # from replay. The full list remains available for debrief saving.
         self._live_debug_marker_start = 0
         self._replay_debug_markers: list[dict] = []
         self._last_saved = 0.0
+        # Held while files are written; always taken before `lock`.
+        self._save_lock = threading.RLock()
         existed = self.tracks_file is not None and self.tracks_file.is_file()
         if existed:
             self.tracks.load(self.tracks_file)
             # Restore the saved radio log too, so the chatter window mirrors a
             # replayed sortie (older files simply have none).
-            self._chatter.extend(TrackHistory.read_chatter(self.tracks_file))
+            self._saved_chatter.extend(
+                TrackHistory.read_chatter(self.tracks_file))
+            self._chatter.extend(self._saved_chatter)
             self._debug_markers = TrackHistory.read_debug_markers(self.tracks_file)
             self._replay_stingray_training_tasks = (
                 TrackHistory.read_stingray_training(self.tracks_file))
@@ -682,8 +701,17 @@ class MapService:
         self._replay_path = self.tracks_file if self.replay else None
         if self.replay:
             self._replay_tracks = self.tracks
-            self._replay_chatter = self.chatter()
+            self._replay_chatter = list(self._saved_chatter)
             self._replay_debug_markers = list(self._debug_markers)
+        # What happened to the bot and to everyone (see session_log.py).
+        self.about: dict = {}  # more about this bot, from atc_bot
+        self.srs_clients: Callable[[], dict] = dict  # who is on SRS, and where
+        self._session_pilots: set[str] = set()
+        self.session = (
+            SessionLog(self.debrief_dir, airfield.name, self.log,
+                       lambda: {**self._bot_info(), **self.about})
+            if self.debrief_dir is not None and self._recording_enabled
+            else None)
         # Last seen phase per callsign, to record phase transitions on the path.
         self._last_phase: dict[str, str] = {}
         # Live DCS tower/dispatcher lat/lon (TopGun uses the same bridge op).
@@ -698,56 +726,141 @@ class MapService:
         """
         if not self._recording_enabled:
             return
-        if self._spawn_files:
+        self._last_saved = time.monotonic()
+        # Only collecting needs the lock that the radio uses; turning hours of
+        # flying into files is slow and must not hold up a reply.
+        with self._save_lock:
             with self.lock:
-                for player, path in list(self._spawn_files.items()):
-                    self._write_spawn(player, path)
+                pending = [(path, self._spawn_data(player))
+                           for player, path in self._spawn_files.items()]
+                if (not pending and self.tracks_file is not None
+                        and not self.tracks.is_empty()):
+                    pending = [(self.tracks_file, self._session_data())]
+            for path, data in pending:
+                if data is not None:
+                    self.tracks.save_json(data, path)
+        if pending:
             prune_debriefs(directory=self.debrief_dir)
-            return
-        if self.tracks_file is not None:
-            with self.lock:
-                if self.tracks.is_empty():
-                    return
-                data = self.tracks.to_json()
-                # Include the radio log, so a replay restores the chatter
-                # window too (not just the trails).
-                with self._chatter_lock:
-                    data["chatter"] = list(self._chatter)
-                if self.brain.bullseye:
-                    data["bullseye"] = list(self.brain.bullseye)
-                data["debug_markers"] = list(self._debug_markers)
-                data["airfield"] = self.airfield.name
-                data["situations"] = list(self._situations)
-                data["stingray_training_tasks"] = (
-                    self._stingray_training_tasks(include_inactive=True))
-                self.tracks.save_json(data, self.tracks_file)
-            # Debriefs are saved every session now; keep the newest few only.
-            prune_debriefs()
+
+    def _session_data(self) -> dict:
+        """Everything of this run, for a single `tracks_file`."""
+        data = self.tracks.to_json()
+        # Include the radio log, so a replay restores the chatter
+        # window too (not just the trails).
+        with self._chatter_lock:
+            data["chatter"] = list(self._saved_chatter)
+        if self.brain.bullseye:
+            data["bullseye"] = list(self.brain.bullseye)
+        data["debug_markers"] = list(self._debug_markers)
+        data["airfield"] = self.airfield.name
+        data["situations"] = list(self._situations)
+        data["automatic"] = list(self._automatic)
+        data["bot"] = self._bot_info()
+        data["stingray_training_tasks"] = (
+            self._stingray_training_tasks(include_inactive=True))
+        return data
 
     def _spawn_track_keys(self, player: str) -> set[str]:
         """Callsigns (and raw player name) whose trail belongs to this spawn."""
-        known = self.brain.callsign_for_speaker(player)
-        if known and known != player:
-            self._spawn_callsigns[player] = known
-        keys = {player}
+        speakers = self._speakers(player)
+        for name in speakers:
+            known = self.brain.callsign_for_speaker(name)
+            if known and known != name:
+                self._spawn_callsigns[player] = known
+                break
+        keys = set(speakers)
         cs = self._spawn_callsigns.get(player) or ""
         if cs:
             keys.add(cs)
         return keys
 
-    def _filter_chatter(self, player: str, callsign: str) -> list[dict]:
-        names = {player.lower()}
+    def _speakers(self, player: str) -> list[str]:
+        """Everyone who talks for this aircraft, the DCS player first.
+
+        That is the player under another SRS name, or a second crew member: an
+        SRS name bound to the same callsign that flies no aircraft itself.
+        """
+        callsign = self.brain.callsign_for_speaker(player)
+        if callsign == player:
+            callsign = self._spawn_callsigns.get(player) or ""
+        return [player] + [
+            who for who in sorted(self._heard_speakers)
+            if who != player and who not in self._spawn_files
+            and (self._speaker_players.get(who) == player
+                 or (callsign and who not in self._speaker_players
+                     and self.brain.callsign_for_speaker(who) == callsign))]
+
+    def speaker_matched(self, who: str, player: str) -> None:
+        """Note which DCS player an SRS name belongs to ("" if unknown)."""
+        if not self._recording_enabled or not who:
+            return
+        if player and player != who:
+            with self.lock:
+                self._speaker_players[who] = player
+        self.session_state(**{f"speaker {who}": player or "no aircraft"})
+
+    def session_note(self, event: str, **data) -> None:
+        """Add an event to the session file, if there is one."""
+        if self.session is not None:
+            self.session.note(event, **data)
+
+    def session_state(self, **values) -> None:
+        """Add changes of the general state to the session file."""
+        if self.session is not None:
+            self.session.state(**values)
+
+    def _general_state(self, players) -> dict:
+        """What the bot believes right now. Call with the lock held."""
+        brain = self.brain
+        pilots = {callsign: {
+            "phase": pilot.phase.value, "agency": pilot.last_controller,
+            "handoff_to": pilot.pending_handoff_to,
+            "readback_owed": pilot.readback_pending,
+            "entry": pilot.entry_gate, "exit": pilot.exit_gate,
+            "cleared_to_land": pilot.cleared_landing}
+            for callsign, pilot in brain.pilots.items()}
+        gone = self._session_pilots - set(pilots)
+        self._session_pilots = set(pilots)
+        return {
+            "bridge": "up", "online": sorted(ac.player for ac in players),
+            "runway": brain.runway, "wind": brain.wind, "qnh": brain.qnh,
+            "weather": brain.weather,
+            "bullseye": list(brain.bullseye) if brain.bullseye else None,
+            "mode": brain.mode, "solo": brain.solo_mode,
+            "terrain_from_dcs": brain.terrain.dcs,
+            "callsigns": dict(brain.speaker_callsigns),
+            **{f"pilot {callsign}": None for callsign in gone},
+            **{f"pilot {callsign}": state
+               for callsign, state in pilots.items()}}
+
+    def _drop_finished(self) -> None:
+        """Forget events from before the oldest open flight."""
+        if self.debrief_dir is None:
+            return
+        oldest = min(self._spawn_started_at.values(), default=time.time())
+        with self._chatter_lock:
+            for events in (self._saved_chatter, self._situations,
+                           self._automatic):
+                while events and events[0]["ts"] < oldest:
+                    events.popleft()
+
+    def _filter_chatter(self, player: str, callsign: str,
+                        since: float = 0.0) -> list[dict]:
+        speakers = {name.lower() for name in self._speakers(player)}
+        names = set(speakers)
         if callsign:
             names.add(callsign.lower())
         result = []
-        for event in self._chatter:
+        for event in self._saved_chatter:
+            if event["ts"] < since:
+                continue
             who = (event.get("who") or "").lower()
             event_callsign = (event.get("callsign") or "").lower()
             if event.get("kind") == "rx" and who:
                 # Incoming audio belongs to the SRS transmitter. Its spoken
                 # callsign may name another flight and must not copy the call
                 # into that flight's debrief.
-                if who == player.lower():
+                if who in speakers:
                     result.append(event)
             elif who in names or event_callsign in names:
                 result.append(event)
@@ -773,6 +886,12 @@ class MapService:
         return result
 
     def _write_spawn(self, player: str, path: Path) -> None:
+        data = self._spawn_data(player)
+        if data is not None:
+            self.tracks.save_json(data, path)
+
+    def _spawn_data(self, player: str) -> dict | None:
+        """The debrief of one flight, or None if there is nothing to save."""
         keys = self._spawn_track_keys(player)
         data = self.tracks.to_json(keys)
         debug_markers = self._spawn_debug_markers.get(player, [])
@@ -781,23 +900,29 @@ class MapService:
             {callsign}, since=self._spawn_started_at.get(player),
             include_inactive=True)
         if not data.get("tracks") and not debug_markers and not training_tasks:
-            return
+            return None
         data["player"] = player
         data["callsign"] = callsign
         data["debug_markers"] = list(debug_markers)
         data["airfield"] = self.airfield.name
+        if self.session is not None:
+            data["session"] = self.session.name
         started = self._spawn_started_at.get(player, 0.0)
+        speakers = self._speakers(player)
         data["situations"] = [
             s for s in self._situations
             if s["ts"] >= started
-            and (s["speaker"] == player
+            and (s["speaker"] in speakers
                  or (callsign and s["callsign"] == callsign))]
+        data["automatic"] = [a for a in self._automatic if a["ts"] >= started
+                             and a["speaker"] == player]
+        data["bot"] = self._bot_info()
         data["stingray_training_tasks"] = training_tasks
         with self._chatter_lock:
-            data["chatter"] = self._filter_chatter(player, callsign)
+            data["chatter"] = self._filter_chatter(player, callsign, started)
         if self.brain.bullseye:
             data["bullseye"] = list(self.brain.bullseye)
-        self.tracks.save_json(data, path)
+        return data
 
     def begin_spawn(self, player: str, callsign: str = "",
                     unit: str = "") -> None:
@@ -816,13 +941,16 @@ class MapService:
                     break
                 n += 1
         extra = f" unit={unit!r}" if unit else ""
-        with self.lock:
+        with self._save_lock, self.lock:
             if player in self._spawn_files:
                 self._end_spawn_locked(player)
             self._spawn_files[player] = path
             self._spawn_callsigns[player] = cs
             self._spawn_started_at[player] = time.time()
             self._spawn_debug_markers[player] = []
+            self._drop_finished()
+        self.session_note("join", player=player, unit=unit, callsign=cs,
+                          debrief=path.name)
         self.log(f"[*] Debrief spawn: {path.name}  player={player}"
                  f"  callsign={cs or '-'}{extra}")
 
@@ -830,8 +958,12 @@ class MapService:
         """Flush and close this player's current spawn debrief."""
         if not player:
             return
-        with self.lock:
+        with self._save_lock, self.lock:
+            known = player in self._spawn_files
             self._end_spawn_locked(player)
+            self._drop_finished()
+        if known:
+            self.session_note("leave", player=player)
 
     def _end_spawn_locked(self, player: str) -> None:
         path = self._spawn_files.pop(player, None)
@@ -841,6 +973,9 @@ class MapService:
             for key in keys:
                 self.tracks.forget(key)
                 self._last_phase.pop(key, None)
+        for who in [who for who, name in self._speaker_players.items()
+                    if name == player]:
+            del self._speaker_players[who]
         self._spawn_callsigns.pop(player, None)
         self._spawn_started_at.pop(player, None)
         self._spawn_debug_markers.pop(player, None)
@@ -855,9 +990,26 @@ class MapService:
                 **situation, "ts": now,
                 "t": time.strftime("%H:%M:%S", time.localtime(now))})
 
+    def record_automatic(self, situation: dict) -> None:
+        """Keep the situation behind one unprompted ATC call."""
+        if not self._recording_enabled:
+            return
+        with self.lock:
+            now = time.time()
+            self._automatic.append({
+                **situation, "ts": now,
+                "t": time.strftime("%H:%M:%S", time.localtime(now))})
+
+    def _bot_info(self) -> dict:
+        """Which bot flew this sortie."""
+        return {"version": os.environ.get("ATC_VERSION") or "dev",
+                "commit": os.environ.get("ATC_GIT_SHA") or "unknown",
+                "terrain": self.airfield.terrain_file or "none",
+                "terrain_from_dcs": self.brain.terrain.dcs}
+
     def record_debug_marker(self, marker: dict) -> None:
         """Attach one GUID marker to every currently active pilot debrief."""
-        with self.lock:
+        with self._save_lock, self.lock:
             self._debug_markers.append(dict(marker))
             positions = marker.get("positions") or {}
             for player, path in list(self._spawn_files.items()):
@@ -901,7 +1053,6 @@ class MapService:
         now = time.monotonic()
         if now - self._last_saved < TRACKS_SAVE_INTERVAL:
             return
-        self._last_saved = now
         self.save_tracks()
 
     def start_autosave(self, interval: float = TRACKS_SAVE_INTERVAL) -> None:
@@ -958,16 +1109,25 @@ class MapService:
                         ts=time.time())
             self.tracks.set_active(
                 {self.brain.callsign_for_speaker(ac.player) for ac in players})
+            state = (self._general_state(players)
+                     if players and self.session is not None else None)
+        if state is not None:
+            self.session_state(srs=self.srs_clients(), **state)
         self._maybe_save_tracks()
 
     def log_chatter(self, kind: str, freq_mhz: float, who: str,
-                    text: str, controller: str = "") -> None:
-        """Record one radio event (kind: 'rx' pilot, 'tx' ATC, 'coach' note)."""
+                    text: str, controller: str = "",
+                    speech: dict | None = None) -> None:
+        """Record one radio event (kind: 'rx' pilot, 'tx' ATC, 'coach' note).
+
+        `speech` tells how well a pilot call was heard.
+        """
         # Resolve the flight callsign only from the SRS/DCS speaker binding.
         # Transcript content cannot assign a call to another pilot's log.
         callsign = ""
         if kind == "rx" and who:
             with self.lock:
+                self._heard_speakers.add(who)
                 callsign = self.brain.callsign_for_speaker(who)
                 if callsign == who:
                     callsign = ""
@@ -992,8 +1152,15 @@ class MapService:
             "controller": controller,
             "ts": event_ts,
         }
+        if speech:
+            entry["speech"] = speech
         with self._chatter_lock:
             self._chatter.append(entry)
+            self._saved_chatter.append(entry)
+        if self._recording_enabled:
+            self.session_note("radio", by_bot=kind == "tx",
+                              **{key: value for key, value in entry.items()
+                                 if key != "t"})
         # Attach the call to the aircraft's path, so the map can show *where*
         # the pilot called and *where* the reply came. ATC replies (tx) are
         # pinned to the pilot's last known position.
@@ -1025,6 +1192,8 @@ class MapService:
             pos = self.tracks.last_position(key)
             if pos is None and who and who != key:
                 pos = self.tracks.last_position(who)
+            if pos is None and who in self._speaker_players:
+                pos = self._live_position(self._speaker_players[who])
             if pos is None:
                 # No recorded position yet (e.g. the very first exchange, before
                 # the trail has a point): ask the live state for it, so no call

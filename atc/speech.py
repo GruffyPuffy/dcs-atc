@@ -20,6 +20,7 @@ synthesis, alongside the PRONUNCIATION map.
 
 from __future__ import annotations
 
+import math
 import re
 
 # How each digit is spoken. ICAO uses "niner" for 9 to avoid confusion over a
@@ -80,6 +81,15 @@ def is_probably_non_speech(segments) -> bool:
         getattr(s, "no_speech_prob", 0.0) > NO_SPEECH_PROB
         and getattr(s, "avg_logprob", 0.0) < NO_SPEECH_LOGPROB
         for s in segments)
+
+
+def speech_confidence(segments) -> int | None:
+    """How sure the recogniser was of its words, in percent, if it says."""
+    scores = [s.avg_logprob for s in segments
+              if isinstance(getattr(s, "avg_logprob", None), (int, float))]
+    if not scores:
+        return None
+    return round(100 * math.exp(min(0.0, sum(scores) / len(scores))))
 
 
 def spell_atc_numbers(text: str) -> str:

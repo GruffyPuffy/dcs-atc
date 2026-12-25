@@ -121,17 +121,20 @@ def newest_debrief(debrief_dir: Path, _cache: dict = {}) -> Path | None:
     cached, at = _cache.get("value"), _cache.get("at", 0.0)
     if cached is not None and now - at < _NEWEST_CACHE_S:
         return cached
-    best: tuple[float, Path] | None = None
+    dated = []
     for path in debrief_dir.glob("tracks_*.json"):
         try:
-            mtime = path.stat().st_mtime
-            if not json.loads(path.read_text()).get("tracks"):
-                continue
+            dated.append((path.stat().st_mtime, path))
+        except OSError:
+            continue
+    result = None
+    for _mtime, path in sorted(dated, reverse=True):
+        try:
+            if json.loads(path.read_text()).get("tracks"):
+                result = path
+                break
         except (OSError, ValueError):
             continue
-        if best is None or mtime > best[0]:
-            best = (mtime, path)
-    result = best[1] if best else None
     if result != cached:
         _cache["value"], _cache["at"] = result, now
     return result

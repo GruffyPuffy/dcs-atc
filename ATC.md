@@ -750,7 +750,7 @@ being asked. Each fires **once per event** and re-arms when the condition clears
 | **CTR entry** | Enters the CTR without having called inbound | "…entering controlled airspace without clearance. Squawk 4201 and state intentions." |
 | **Go-around** | On final and the runway is occupied | "…go around, runway 25 is occupied." |
 | **Altitude bust** | Above the CTR ceiling while still under Tower/Ground control (not handed to Control) | "…you are leaving the control zone, contact Control on channel 8." |
-| **Runway incursion** | On the runway without a takeoff/landing clearance | "…you are on the runway without clearance, vacate immediately." |
+| **Runway incursion** | On the runway (below 50 ft) without a takeoff/landing clearance | "…you are on the runway without clearance, vacate immediately." |
 | **Departure handoff** | A departure is past the runway (Tower phase) | "…contact Control on channel 8." (Tower initiates, unprompted — the pilot need not report "airborne") |
 | **Departure climb** | A departure that checked in with Control while still inside the CTR has now left the zone | "…radar contact, climb to Angels {assigned 12–18}." (Control watches on radar; no report needed) |
 | **Stingray handoff** | A departure that has reached its assigned climb target | "…contact Stingray on channel 3." (Stingray is a real controller — see §11) |
@@ -1103,6 +1103,10 @@ never broadcast their arrival; pilots call them). Disable it with
   → *"descend and maintain 5000 feet"*; within 15 NM of the entry → *"descend to
   1500 feet"*. After the far-out step-down, Control issues the final descent
   unprompted once the aircraft reaches the entry area (`check_arrival_descent`).
+  Control waits for the readback of the join before the descent, but never for
+  long: after 20 seconds without a radio call it says *"no further readback
+  needed"* and gives the descent, also when the last call was a wrong readback,
+  "say again" or something else.
   High ground on the straight line to the entry changes the altitudes: see
   **Terrain** below.
   An **inbound** call wins over the departure keywords, so *"inbound 35 miles
@@ -1593,6 +1597,28 @@ standalone `map_server.py` accepts `--debug` and `--tracks-file` too.
 > (`atc/map_server.py`), and the page is plain HTML/JS in `atc/web/`. If the
 > state bridge is down the map still renders the airspace and shows a
 > "DCS offline" note.
+
+For debugging, the file also holds data that the map does not show: the exact
+situation of every pilot call (`situations`) and of every call ATC made by itself
+(`automatic`), how well each pilot call was heard (`speech` in the chatter), and
+the bot version and terrain source (`bot`). `atc/cases.py scan` and
+`atc/cases.py auto` replay them.
+
+A pilot's file only tells that pilot's story. For a flight with several pilots
+there is also one **session file** (`debrief/session_<airfield>_<time>.jsonl`,
+one line per event, a new file after an hour without anyone). It holds:
+
+- all radio in order, also from people on SRS who match no aircraft;
+- transmissions that were not used and why, and how long each ATC call waited
+  before it got on the air;
+- joins and leaves, with the name of each pilot's debrief file;
+- every change of the bot's general state: runway, wind, solo mode, who has
+  which callsign, each pilot's phase, who is on SRS and on which frequencies,
+  and whether the DCS bridge answers;
+- errors in the radar monitor or in a radio worker.
+
+Read it with `atc/cases.py session <file>`; `--short` shows only what deserves a
+look. The map and the viewer do not use it.
 
 ### Chart overlay (georeferenced kneeboard)
 

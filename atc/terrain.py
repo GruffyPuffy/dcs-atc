@@ -31,6 +31,7 @@ class Terrain:
         self.south, self.west = south, west
         self.cells = cells_per_degree
         self.rows = rows  # hundreds of feet, south row first
+        self.dcs = "not read"  # for the debrief: what `read_from_dcs` did
 
     @classmethod
     def load(cls, path: Path | str) -> "Terrain":
@@ -100,6 +101,7 @@ class Terrain:
                         self.rows[r][c + n] = feet
                         raised += 1
                 time.sleep(pause_s)
+        self.dcs = f"read, {raised} cells raised"
         return raised
 
 

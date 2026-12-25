@@ -133,6 +133,8 @@ class SharedState:
     # Store the situation each pilot call was judged in (see situation.py), so
     # it can be replayed from the debrief. None = not recording.
     record_situation: Callable[[str, dict], None] | None = None
+    # Report an error that lost a call. None = only log it.
+    problem: Callable[[str], None] | None = None
 
 
 class ControllerWorker:
@@ -167,7 +169,8 @@ class ControllerWorker:
             try:
                 self._handle(*item)
             except Exception as error:  # keep the worker alive
-                self.shared.log(f"{self.controller.value} worker error: {error}")
+                (self.shared.problem or self.shared.log)(
+                    f"{self.controller.value} worker error: {error}")
             finally:
                 self.queue.task_done()
 

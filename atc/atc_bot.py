@@ -23,6 +23,7 @@ import os
 import re
 import threading
 import time
+import traceback
 import uuid
 import wave
 from pathlib import Path
@@ -40,7 +41,8 @@ from debug_marks import (DebugMarkWriter, aircraft_snapshot,
 from monitor import TICK_S, Monitor
 from phonetics import stt_hint
 from srs_client import SrsClient
-from speech import is_probably_non_speech, spell_atc_numbers
+from speech import (is_probably_non_speech, speech_confidence,
+                    spell_atc_numbers)
 from state_client import StateClient, norm_identity, resolve_player_unit, slot_callsign
 import topgun
 from workers import ControllerWorker, SharedState
@@ -553,7 +555,7 @@ def main() -> None:
             raise ValueError(f"{path}: expected mono, got {channels} channels")
         pcm48k = frames if rate == SAMPLE_RATE else resample_to_48k(frames, rate)
         with tts_lock:
-            client_for(controller, freq).transmit(pcm48k, freq)
+            client_for(controller, freq).transmit(pcm48k, freq, label=text)
         tag = f"[{controller.value}] " if controller else ""
         log(f"{tag}ATC (tx wav): {Path(path).name}")
         line = text or Path(path).name
@@ -598,6 +600,9 @@ def main() -> None:
             text = ""
         latency = (time.monotonic() - started) * 1000
         wav_note = f", wav {wav_path.name}" if wav_path else ""
+        speech = {"seconds": round(duration, 1), "stt_ms": round(latency),
+                  "peak_dbfs": round(peak),
+                  "confidence": speech_confidence(segments)}
         if text:
             marker_note = parse_debug_mark(text)
             if marker_note is not None:
@@ -607,11 +612,13 @@ def main() -> None:
         if not text:
             log(f"[{controller.value}] {who}: <unclear>  "
                 f"({duration:.1f} s, peak {peak:.0f} dBFS{wav_note})")
-            chatter("rx", freq_for(controller), who, "<unclear>", controller)
+            chatter("rx", freq_for(controller), who, "<unclear>", controller,
+                    speech=speech)
             return ""
         log(f"[{controller.value}] {who}: \"{text}\"  (stt {latency:.0f} ms, "
             f"{duration:.1f} s, peak {peak:.0f} dBFS{wav_note})")
-        chatter("rx", freq_for(controller), who, text, controller)
+        chatter("rx", freq_for(controller), who, text, controller,
+                speech=speech)
         return text
 
     warned_ambiguous = set()  # speakers already warned about multiple matches
@@ -656,6 +663,8 @@ def main() -> None:
                 warned_ambiguous.add(key)
                 log(f"radar: could not uniquely resolve speaker {who!r} to a "
                     f"live unit ({len(units)} player units online)")
+        if map_service is not None:
+            map_service.speaker_matched(who, unit.player if unit else "")
         return unit
 
     def _ambiguity_would_help(who: str, units) -> bool:
@@ -740,14 +749,16 @@ def main() -> None:
     _debug_reply_to = [""]
 
     def chatter(kind: str, freq_hz: float, who: str, text: str,
-                controller: Controller | str | None = None) -> None:
+                controller: Controller | str | None = None,
+                speech: dict | None = None) -> None:
         """Push one radio event to the map's chatter log (if the map is on)."""
         if map_service is not None:
             if isinstance(controller, Controller):
                 agency = controller.value
             else:
                 agency = controller or ""
-            map_service.log_chatter(kind, freq_hz / 1e6, who, text, agency)
+            map_service.log_chatter(kind, freq_hz / 1e6, who, text, agency,
+                                    speech=speech)
         # Legacy in-game chat mirror is a debug aid only. Normal pilot echo is
         # written separately to the DCS mission log when enabled with echo on.
         # This chat side channel never feeds the brain.
@@ -930,8 +941,19 @@ def main() -> None:
             log(f"DEBUG MARK could not resolve {who!r} to a DCS player; "
                 "snapshot was saved without an in-game notice")
 
+    def problem(line: str) -> None:
+        """Log an error, and note it in the session file."""
+        log(f"[!] {line}")
+        if map_service is not None:
+            map_service.session_note("problem", text=line)
+
     if map_service is not None:
         shared.record_situation = map_service.record_situation
+        shared.problem = problem
+        map_service.about = {
+            "agencies": {controller.value: round(hz / 1e6, 3)
+                         for hz, controller in controller_by_freq.items()},
+            "stt": f"{stt_backend} {stt_device}"}
         map_service.debug_marker_callback = lambda: capture_debug_mark(
             "map", "", None, source="map")
 
@@ -1012,6 +1034,15 @@ def main() -> None:
         with start_tracks_lock:
             start_track = _start_tracks.pop((round(freq), who), None)
         worker = workers.get(round(freq))
+        if map_service is not None:
+            dropped = ("nobody listens on this frequency" if worker is None
+                       else "no audio" if len(pcm) <= 9600
+                       else "too short"
+                       if duration < MIN_TRANSMISSION_SECONDS else "")
+            map_service.session_note(
+                "heard", ts=time.time() - duration, who=who,
+                freq=round(freq / 1e6, 3), seconds=round(duration, 1),
+                dropped=dropped)
         if worker is None:
             debug(f"SRS RX drop: {who} on {freq / 1_000_000:.3f} MHz; no controller worker; "
                   f"{duration:.2f}s, {len(pcm)} bytes")
@@ -1068,7 +1099,11 @@ def main() -> None:
         """Run the radar monitor (see monitor.py) for as long as the bot runs."""
         while True:
             time.sleep(TICK_S)
-            monitor.tick()
+            try:
+                monitor.tick()
+            except Exception as error:  # noqa: BLE001 - keep radar running
+                problem(f"radar monitor error: {type(error).__name__}: {error}"
+                        f"\n{traceback.format_exc()}")
 
     def refresh_weather() -> "AtisReport | None":
         """Fetch live weather, update the active runway, return the ATIS report."""
@@ -1216,6 +1251,7 @@ def main() -> None:
                                 [freq_hz] + ([atis_hz] if atis_hz else []),
                                 eam_password=args.eam, coalition=2)
     all_clients = list(clients.values()) + ([atis_client] if atis_client else [])
+    tx_waits: dict[str, float] = {}  # agency -> how long its call was held
     for controller, tx_client in clients.items():
         def log_tx_event(event: str, frequency: float, label: str,
                          elapsed: float, agency=controller.value) -> None:
@@ -1224,6 +1260,15 @@ def main() -> None:
                 f"{label!r}" +
                 (f" queue_wait={elapsed:.2f}s" if event == "start" else
                  f" duration={elapsed:.2f}s" if event == "end" else ""))
+            if map_service is not None:
+                if event == "start":
+                    tx_waits[agency] = elapsed
+                elif event == "end":
+                    map_service.session_note(
+                        "sent", ts=time.time() - elapsed, by_bot=True,
+                        agency=agency, freq=round(frequency / 1e6, 3),
+                        text=label, waited=round(tx_waits.pop(agency, 0.0), 1),
+                        seconds=round(elapsed, 1))
         tx_client.on_tx_event = log_tx_event
     if atis_client is not None:
         def log_atis_tx_event(event: str, frequency: float, label: str,
@@ -1244,6 +1289,8 @@ def main() -> None:
     clients[Controller.TOWER].on_transmission_end = on_end
     clients[Controller.TOWER].on_transmission_start = on_start
     client = clients[Controller.TOWER]  # SRS roster (positions) is shared
+    if map_service is not None:
+        map_service.srs_clients = client.tuned
     for c in all_clients:
         c.start()
     for worker in workers.values():

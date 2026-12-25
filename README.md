@@ -199,6 +199,10 @@ The map page has a **debrief** dropdown — pick one to load it and review a
 sortie after the fact (green trail, comm clusters, chatter), on any machine that
 can reach the map. Playback is visual only: it never re-synthesises TTS.
 
+Next to these, `session_<airfield>_<time>.jsonl` tells what happened to everyone
+in one timeline, for finding problems with several pilots online. Read it with
+`uv run cases.py session <file>` (see `ATC.md`).
+
 ### Restart / airfield switch from the map
 
 The map can **restart the bot** or **switch airfield** without touching the

@@ -17,6 +17,7 @@ import topgun
 from airspace import bearing_distance
 from brain import (Controller, RADIO_ANSWER_POLICY, RADIO_EMERGENCY_POLICY,
                    RADIO_NORMAL_POLICY)
+from situation import capture as capture_situation
 from state_client import slot_callsign
 
 TICK_S = 2.0
@@ -58,8 +59,10 @@ class Monitor:
         self.airfield = airfield
         self.tracker = tracker
         self.log = log
-        self.speak = speak
-        self.speak_to_pilot = speak_to_pilot
+        self.speak = self._noting(speak, 0)
+        self.speak_to_pilot = self._noting(speak_to_pilot, 1)
+        # What the checks of the current player looked at, for the debrief.
+        self._seen: dict | None = None
         self.freq_for = freq_for
         self.working_controller = working_controller
         self.play_wav = play_wav
@@ -76,8 +79,41 @@ class Monitor:
         self.seen_players: set[str] = set()
         self.seen_units: dict[str, str] = {}
 
+    def _noting(self, speak, text_at: int):
+        """`speak`, that also saves why the call was made (for the debrief).
+
+        `text_at` is the position of the spoken text in its arguments.
+        """
+        def noted(*args, **kwargs):
+            seen = self._seen
+            speak(*args, **kwargs)
+            if seen is not None:
+                self.map_service.record_automatic(
+                    {**seen, "reply": args[text_at]})
+        return noted
+
+    def _look(self, ac, callsign: str, all_units) -> None:
+        """Remember the situation before the checks; never disturb them."""
+        self._seen = None
+        if self.map_service is None:
+            return
+        try:
+            self._seen = {
+                **capture_situation(
+                    self.brain, ac.player, "",
+                    self.brain.working_controller(callsign),
+                    self.tracker.track(callsign, ac.lat, ac.lon, ac.alt_ft,
+                                       ac.heading,
+                                       getattr(ac, "speed_kt", 0.0)),
+                    all_units),
+                "callsign": callsign, "unit": ac.callsign,
+                "was_inside": self.tracker.is_inside(callsign)}
+        except Exception as error:  # noqa: BLE001 - a debrief aid only
+            self.log(f"situation snapshot failed for {callsign!r}: {error}")
+
     def tick(self) -> None:
         """Run every check once, for every player."""
+        self._seen = None
         with self.lock:
             due_reminders = self.brain.pop_due_readback_reminders()
             reminders = [(callsign, self.brain.readback_reminder(callsign))
@@ -187,6 +223,7 @@ class Monitor:
                 # their transmissions), not the raw DCS unit name.
                 with self.lock:
                     callsign = self.brain.callsign_for_speaker(ac.player)
+                    self._look(ac, callsign, all_units)
                     event, tr = self.tracker.update(callsign, ac.lat, ac.lon,
                                                     ac.alt_ft, ac.heading,
                                                     getattr(ac, "speed_kt", 0.0))
@@ -268,9 +305,10 @@ class Monitor:
                     self.log(f"ALTITUDE BUST: {callsign} ({ac.player})")
                     self.speak_to_pilot(callsign, alt_call,
                                         *RADIO_EMERGENCY_POLICY)
-                # Runway incursion: on the runway without a clearance.
+                # Runway incursion: on the runway without a clearance. Only on
+                # the ground: a low go-around cannot "vacate".
                 on_rwy = self.airfield.runway_occupied(
-                    [ac], exclude=None, on_runway=True)
+                    [ac], exclude=None, on_runway=True, max_alt_ft_agl=50.0)
                 with self.lock:
                     inc_call = self.brain.check_incursion(callsign, on_rwy)
                 if inc_call:
@@ -408,4 +446,6 @@ class Monitor:
                 if changed_info:
                     self.trainer_info_to_player(ac.player, changed_info)
         except (OSError, RuntimeError):
-            pass  # bridge down or mission not running; retry next tick
+            # Bridge down or mission not running; retry next tick.
+            if self.map_service is not None:
+                self.map_service.session_state(bridge="down")

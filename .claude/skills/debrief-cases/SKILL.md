@@ -36,6 +36,20 @@ from `atc/`. Follow `AGENTS.md`: no git commands unless Stefan asks.
    `tests/test_main_flow.py`, where the state is exact. If the reply is right
    there, the log was incomplete and the bot is fine. If it is wrong, write the
    test there instead of extracting a case.
+   **Calls ATC made by itself** (climb, descent, handoffs, takeoff clearance):
+   `uv run cases.py auto <debrief>` replays each one through the real radar loop
+   in its recorded situation and marks the ones that differ now. Debriefs from
+   25 December 2026 have these. A call that never came is not in the list: look
+   at the state in the nearest `situations` or `automatic` entry.
+   `scan` also shows how well a call was heard. Low confidence or a very short
+   or weak call points at speech recognition, not at the bot's rules. `bot` in
+   the file says which version flew and whether terrain came from DCS.
+   **Several pilots online**, or a call that is missing or came late: run
+   `uv run cases.py session --short debrief/session_....jsonl`. The pilot's
+   debrief names its file in `session`. It shows everyone in one timeline: who
+   talked over whom, unused transmissions, ATC calls that waited, speakers who
+   match no aircraft, and bot errors. Session files hold player names; never
+   copy those into a case.
 5. **Extract:** `uv run cases.py extract <file> <time> --name <what-should-hold>
    --why "<what went wrong>"`.
 6. **Write `expect`** from `ATC.md` and real procedure, never by copying what

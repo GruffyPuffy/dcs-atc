@@ -1631,7 +1631,9 @@ class AtcBrain:
             # STT. Keep the individual identity if the lead uses the flight
             # callsign (Adder 1), drops it, or STT garbles it.
             return own
-        if len(self.active_pilots) == 1:
+        # Alone, it can only be them. With others online the rest may simply not
+        # be identified yet, and must be heard under their own callsign.
+        if self.solo_mode and len(self.active_pilots) == 1:
             return self.callsigns.extract(text, focus=self.active_pilots)
         found = self.callsigns.extract_all(text)
         if not found:
@@ -1934,13 +1936,24 @@ class AtcBrain:
         pilot.readback_replay = ""
         pilot.readback_pending = False
 
+    @staticmethod
+    def _join_readback_owed(pilot: PilotState) -> bool:
+        """True while Control waits for the join readback before a descent.
+
+        Nothing else moves such an arrival on, so its reminder may be put off
+        by other radio calls but never dropped.
+        """
+        return (pilot.phase == Phase.INBOUND and pilot.arrival_join_issued
+                and not pilot.arrival_join_readback_complete)
+
     def mark_transmission_spoken(self, callsign: str, text: str,
                                  audio_duration: float = 0.0) -> None:
         """Start a clearance reminder timer after its TTS is queued."""
         pilot = self.pilots.get(callsign)
         if pilot is None:
             return
-        if pilot.readback_reminder_expected == text:
+        if (pilot.readback_reminder_expected == text
+                or self._join_readback_owed(pilot)):
             pilot.readback_reminder_expected = ""
             pilot.readback_reminder_deadline = (
                 time.monotonic() + max(0.0, audio_duration)
@@ -1954,7 +1967,9 @@ class AtcBrain:
         pilot = self.pilots.get(callsign)
         if pilot:
             pilot.readback_reminder_expected = ""
-            pilot.readback_reminder_deadline = None
+            pilot.readback_reminder_deadline = (
+                time.monotonic() + READBACK_REMINDER_DELAY_SEC
+                if self._join_readback_owed(pilot) else None)
 
     def pop_due_readback_reminders(self, now: float | None = None) -> list[str]:
         """Consume reminders that became due; each clearance fires once."""
@@ -1970,8 +1985,7 @@ class AtcBrain:
     def readback_reminder(self, callsign: str) -> str:
         """Render the one-shot, non-blocking reminder for a pilot."""
         pilot = self.pilots.get(callsign)
-        if (pilot is not None and pilot.arrival_join_issued
-                and not pilot.arrival_join_readback_complete):
+        if pilot is not None and self._join_readback_owed(pilot):
             return self.phraseology.render(
                 "join_readback_timeout", callsign=callsign,
                 control=self.control_short)
@@ -1980,8 +1994,7 @@ class AtcBrain:
     def complete_join_readback_timeout(self, callsign: str) -> bool:
         """Release a silent join readback after its final reminder is queued."""
         pilot = self.pilots.get(callsign)
-        if (pilot is None or not pilot.arrival_join_issued
-                or pilot.arrival_join_readback_complete):
+        if pilot is None or not self._join_readback_owed(pilot):
             return False
         pilot.arrival_join_readback_complete = True
         pilot.arrival_join_readback_fails = 0

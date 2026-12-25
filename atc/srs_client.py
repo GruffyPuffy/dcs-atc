@@ -88,6 +88,7 @@ class SrsClient:
         self._rx_lock = threading.Lock()
         self._frequencies = {round(freq) for freq in freqs_hz}
         self.clients: dict[str, dict] = {}
+        self._tuned: dict[str, list[float]] = {}  # last known, see tuned()
         self.on_transmission_start = None  # callable(freq, client_name)
         self.on_transmission_end = None  # callable(freq, client_name, pcm, duration)
         self.on_tx_event = None  # callable(event, freq, label, elapsed_seconds)
@@ -303,6 +304,23 @@ class SrsClient:
             except Exception:
                 print("[srs] error flushing RX streams; watchdog continuing")
                 traceback.print_exc()
+
+    def tuned(self) -> dict[str, list[float]]:
+        """Everyone else on SRS and the frequencies (MHz) they have set."""
+        result = {}
+        for guid, client in list(self.clients.items()):
+            name = client.get("Name")
+            if not name or guid == self.guid or guid in self.ignore_guids:
+                continue
+            radios = (client.get("RadioInfo") or {}).get("radios")
+            if radios is None:
+                result[name] = self._tuned.get(guid, [])
+                continue
+            # Unused radios report a frequency of a few Hz; 2 is the intercom.
+            result[name] = self._tuned[guid] = sorted({
+                round(radio["freq"] / 1e6, 3) for radio in radios
+                if radio.get("freq", 0) > 1e6 and radio.get("modulation") != 2})
+        return result
 
     def client_position(self, name: str) -> tuple[float, float] | None:
         """Position (lat, lng) of an SRS client by name, or None.

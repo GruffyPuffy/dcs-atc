@@ -329,7 +329,7 @@ def test_a_pilot_on_the_runway_does_not_block_themselves(
     pilot.speed, pilot.alt = speed, sky.airfield.elevation_ft + height
     sky.tick()
     knows = told(ran)
-    assert knows["check_incursion"] == ([True], {})
+    assert knows["check_incursion"] == ([height == 0], {})
     assert knows["check_runway_clear"] == ([False], {})
     assert knows["check_landing_handoff"] == ([True], {"rollout": rollout})
 
@@ -721,3 +721,59 @@ def test_the_greeting_is_retried_until_it_arrives(airfield, monkeypatch):
     for _ in range(5):
         sky.tick()
     assert len(sent) == 3
+
+
+# ---- a join readback that is never completed ----
+
+@pytest.mark.parametrize("words", [
+    "Left heading 190 to join via Entry East, Colt 1",  # wrong heading
+    "Heading 260, Colt 1", "Colt 1, say again", "Control, Colt 1, radio check",
+    "Colt 1, wind check", "Descend to 1500 feet, Colt 1", "Colt 1",
+    "uh, stand by, Colt 1", "blah blah",
+    "Never mind, Colt 1"])  # answered with silence
+@pytest.mark.parametrize("bearing", [0, 90])
+def test_an_arrival_always_gets_its_descent(airfield, monkeypatch, words,
+                                            bearing):
+    """One unfinished answer to the join, then silence all the way home."""
+    sky = Sky(airfield, monkeypatch)
+    colt, = sky.pilots
+
+    def fly(p):
+        yield
+        p.lat, p.lon = p.from_field(bearing, 40)
+        p.alt = p.cleared = 15000.0
+        yield
+        assert "to join via Entry East" in p.say(
+            "Control, Colt 1, inbound 40 miles, angels 15", C)
+        yield from p.wait(3)
+        p.say(words, C)
+        yield from p.go(p.gate("East"), 350)
+    sky.run(fly(colt))
+    down = [h.text for h in sky.heard if "descend" in h.text]
+    assert down and "1500 feet" in down[-1]
+    assert colt.closest >= 500
+    assert colt.alt < 6000
+    assert sum("no further readback" in h.text for h in sky.heard) <= 1
+    assert "contact Tower" in sky.heard[-1].text or colt.told("Did you copy")
+    assert_never_two_at_once(sky)
+
+
+# ---- low over the runway ----
+
+@pytest.mark.parametrize("height", [30, 100, 300])
+def test_a_late_go_around_is_not_on_the_runway(airfield, monkeypatch, height):
+    sky = Sky(airfield, monkeypatch)
+    colt, = sky.pilots
+
+    def fly(p):
+        yield
+        p.brain._pilot("Colt 1-1").phase = Phase.LANDING
+        p.lat, p.lon = p.runway(-1)
+        p.alt = airfield.elevation_ft + 300
+        yield
+        yield from p.go(p.runway(0), 140, airfield.elevation_ft + height)
+        p.say("Colt 1, going around", T)
+        yield from p.go(p.runway(0.4), 140, airfield.elevation_ft + height + 60)
+        yield from p.go(p.runway(3), 140, airfield.elevation_ft + height + 60)
+    sky.run(fly(colt))
+    assert not [h for h in sky.heard if "without clearance" in h.text]

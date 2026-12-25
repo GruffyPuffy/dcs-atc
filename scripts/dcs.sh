@@ -612,7 +612,7 @@ case "$command" in
   debriefs)
     require_docker
     docker exec dcs-atc-bot sh -c \
-      'find /data/atc/src/atc/debrief -maxdepth 1 -type f \( -name "*.json" -o -name "debug_marks_*.jsonl" \) -printf "%f\n" 2>/dev/null | sort' \
+      'find /data/atc/src/atc/debrief -maxdepth 1 -type f \( -name "*.json" -o -name "*.jsonl" \) -printf "%f\n" 2>/dev/null | sort' \
       | sed 's#.*/##' || true
     ;;
   debrief)

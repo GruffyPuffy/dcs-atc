@@ -112,6 +112,7 @@ def capture(brain: AtcBrain, speaker: str, text: str, controller: Controller,
         "qnh": brain.qnh,
         "weather": brain.weather,
         "bullseye": list(brain.bullseye) if brain.bullseye else None,
+        "next_climb_angels": brain._next_departure_climb_angels,
         "mode": brain.mode,
         "solo": brain.solo_mode,
         "active_pilots": list(brain.active_pilots),
@@ -149,6 +150,9 @@ def restore(situation: dict) -> AtcBrain:
     brain.wind = situation.get("wind") or brain.wind
     brain.qnh = situation.get("qnh") or brain.qnh
     brain.weather = situation.get("weather") or ""
+    brain._next_departure_climb_angels = (
+        situation.get("next_climb_angels")
+        or brain._next_departure_climb_angels)
     brain.mode = situation.get("mode") or brain.mode
     brain.solo_mode = bool(situation.get("solo", True))
     brain.set_active_pilots(

@@ -131,3 +131,29 @@ def test_a_landing_clearance_covers_only_the_own_flight(airfield, other,
     _final(sc)
     assert "cleared to land" in sc.say("Tower, Colt 1, on final", T)
     assert second.cleared_landing is covered
+
+
+@pytest.mark.parametrize("speaker", ["[MA] Frefeh", "Backseater"])
+@pytest.mark.parametrize("alone", [True, False])
+def test_one_identified_pilot_does_not_silence_the_others(speaker, alone):
+    """A dynamic slot has no callsign in its name; the pilot must say it."""
+    from brain import AtcBrain, Controller
+    from callsigns import CallsignRegistry
+    brain = AtcBrain(callsigns=CallsignRegistry(["Savage", "Ford"]))
+    online = [("Al", "Ford11")]
+    if not alone:
+        online.append(("[MA] Frefeh", "Kutaisi_F-4E_2- 1"))
+    brain.sync_speakers(online)
+    brain.set_pilot_count(len(online))
+    brain.set_active_pilots(brain.known_callsigns([p for p, _ in online]))
+    assert brain.active_pilots == ["Ford 1-1"]
+    text = "Kutaisi Ground, Savage 1-1, radio check"
+    reply = brain.handle(text, None, controller=Controller.GROUND,
+                         speaker=speaker)
+    if alone:  # as before: a lone pilot's garbled call is not someone else
+        assert "Savage" not in (reply or "")
+    else:
+        assert reply == "Savage 1-1, Ground."
+        assert brain.extract_callsign(text, speaker) == "Savage 1-1"
+    # The identified pilot stays who they are, whatever was heard.
+    assert brain.extract_callsign(text, "Al") == "Ford 1-1"
