@@ -279,3 +279,14 @@ def test_on_the_way_out_the_word_entry_makes_no_arrival(colt, airfield):
     assert colt.pilot.phase == Phase.AIRBORNE
     assert "climb to Angels" in colt("Control, Colt 1, at 1500 ft", to=C,
                                      at=out)
+
+
+def test_a_used_landing_clearance_is_not_said_again(colt, airfield):
+    """Random flight 302: down and vacating, while the next one lines up."""
+    colt.pilot.phase, colt.pilot.cleared_landing = Phase.LANDING, True
+    colt.pilot.last_clearance = ("Colt 1-1, Tower, wind calm, runway 25, "
+                                 "cleared to land.")
+    final = unit(airfield, "Colt11", -3, alt=1200, kt=150)
+    assert "cleared to land" in colt("say again, Colt 1", at=final)
+    colt.pilot.landing_rollout_seen = True
+    assert "cleared to land" not in (colt("say again, Colt 1") or "")

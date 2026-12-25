@@ -1371,6 +1371,16 @@ understand are not answered with "say again", unless Stingray is called by name.
   not repeated; a pilot can request Control at any time or check in directly if
   the push was missed. Control accepts that check-in and continues the inbound
   flow.
+- **Check-in on Control after the RTB**: *"Kutaisi Control, Adder11"* →
+  *"Adder11, Control."*, and the position call gets the turn: *"radar contact,
+  turn left heading 150 to join via Entry East"*. The position may be from the
+  field ("12 miles south", with or without "of Kutaisi") or from bullseye. A
+  pilot who says no more gets the turn from radar after about 10 s, but Control
+  never talks over a call that has begun. **The turn always goes before the
+  descent.**
+- **A readback without any words** (an open microphone, no voice) gets *"say
+  again"* once from the controller waiting for it. Other empty calls stay
+  unanswered.
 - **Optional training task**: an airborne pilot may say *"request training
   tasking"* at any time. No position call is needed first. Kutaisi assigns a random point in the
   configured 20–40 NM annulus around the field, spoken as **Bulls bearing for

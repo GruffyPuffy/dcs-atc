@@ -230,7 +230,8 @@ RTB_CONTROL_HANDOFF_DELAY_SEC = 5.0
 # STT mangles numbers, so a call is only "off" when it is clearly wrong; an off
 # call is coached, never blocked (the flight continues either way).
 BULLSEYE_TOLERANCE_DEG = 10.0
-FIRST_CONTACT_S = 20.0  # how long Control waits after "Adder 1-1, Control"
+FIRST_CONTACT_S = 10.0  # how long Control waits after "Adder 1-1, Control"
+MIC_OPEN_MAX_S = 45.0  # a call that never ended is forgotten after this
 BULLSEYE_TOLERANCE_NM = 3.0
 # Angels tolerance for a picture call, in whole Angels either side of the
 # rounded actual altitude (e.g. actual Angels 16 accepts a report of 15–17).
@@ -1488,6 +1489,8 @@ class AtcBrain:
         # when ATC last called them.
         self._watched: dict[str, deviations.Watch] = {}
         self._called_at: dict[str, float] = {}
+        self._mic_open: dict[str, float] = {}  # who is talking, since when
+        self._asked_again: set[str] = set()  # after a call without words
         self._runway_change_since: float | None = None
         # Wrong readbacks: callsign -> (what was corrected, how often, when).
         self._corrected: dict[str, tuple[str, int, float]] = {}
@@ -2092,6 +2095,7 @@ class AtcBrain:
              **fields: object) -> str:
         self._radio_policy = radio_policy_for_key(key)
         self._called_at[callsign] = time.monotonic()
+        self._asked_again.discard(callsign)
         # The radio address is configurable per airfield. MA currently wants
         # the lead's individual element callsign (Adder 1-1) for both solo and
         # multi-ship flights. Legacy airfields can retain the formation-based
@@ -4110,7 +4114,8 @@ class AtcBrain:
             taking_off = pilot.phase in (Phase.LINEUP, Phase.TAKEOFF) and (
                 track is None or self._on_the_ground(track))
             landing = (pilot.phase in (Phase.INBOUND, Phase.LANDING)
-                       and pilot.cleared_landing)
+                       and pilot.cleared_landing
+                       and not pilot.landing_rollout_seen)
             others = {self.ground_short, self.tower_short, self.control_short,
                       self.stingray_short} - {self._agency(controller)}
 
@@ -5894,30 +5899,7 @@ class AtcBrain:
                               agency=self.control_short)
             if self._is_bare_checkin(low) and pilot.last_reply != hello:
                 return hello
-            self._apply_phase_intent(
-                pilot, _PhaseIntent.ARRIVAL)
-            pilot.cleared_inbound = True
-            pilot.rtb_requested = False
-            pilot.arrival_previous_range_nm = None
-            pilot.arrival_previous_bearing_deg = None
-            pilot.arrival_previous_gate_range_nm = None
-            gate = self._pick_entry_gate(track, low, pilot)
-            pilot.entry_gate = gate
-            heading = None
-            if track is not None and self.airfield is not None:
-                heading = self.airfield.join_heading(track.lat, track.lon,
-                                                     gate)
-            if heading is None:
-                self._remember_arrival_join(pilot, None)
-                pilot.arrival_join_issued = True
-                return self._say("control_join_nohdg", callsign, gate=gate)
-            turn = self._join_turn(track, heading)
-            self._remember_arrival_join(pilot, heading, turn)
-            key = "control_join" if turn else "control_join_straight"
-            pilot.arrival_join_issued = True
-            return self._say(key, callsign, gate=gate,
-                             heading=self._format_cockpit_bearing(heading),
-                             turn=turn)
+            return self._join_after_rtb(callsign, pilot, track, low)
         # Readback of the join clearance ("150 to join via Entry East") ->
         # Control issues the descent to 1500 ft (once). Tower handoff is
         # position-driven at the assigned entry's outward-facing lead-in zone,
@@ -6237,11 +6219,68 @@ class AtcBrain:
                              agency=self.control_short)
         return None
 
-    def _just_answered(self, callsign: str, pilot: PilotState) -> bool:
-        """Control said only "Adder 1-1, Control" and waits for the rest."""
-        return (pilot.last_reply.endswith(f", {self.control_short}.")
-                and time.monotonic() - self._called_at.get(callsign, 0.0)
+    def _join_after_rtb(self, callsign: str, pilot: PilotState,
+                        track: AircraftTrack | None,
+                        low: str | None = None) -> str:
+        """The turn and the entry for a flight Stingray sent home."""
+        self._apply_phase_intent(
+            pilot, _PhaseIntent.ARRIVAL)
+        pilot.cleared_inbound = True
+        pilot.rtb_requested = False
+        pilot.arrival_previous_range_nm = None
+        pilot.arrival_previous_bearing_deg = None
+        pilot.arrival_previous_gate_range_nm = None
+        gate = self._pick_entry_gate(track, low, pilot)
+        pilot.entry_gate = gate
+        heading = None
+        if track is not None and self.airfield is not None:
+            heading = self.airfield.join_heading(track.lat, track.lon,
+                                                 gate)
+        if heading is None:
+            self._remember_arrival_join(pilot, None)
+            pilot.arrival_join_issued = True
+            return self._say("control_join_nohdg", callsign, gate=gate)
+        turn = self._join_turn(track, heading)
+        self._remember_arrival_join(pilot, heading, turn)
+        key = "control_join" if turn else "control_join_straight"
+        pilot.arrival_join_issued = True
+        return self._say(key, callsign, gate=gate,
+                         heading=self._format_cockpit_bearing(heading),
+                         turn=turn)
+
+    def _may_still_report(self, callsign: str) -> bool:
+        """The pilot is talking, or has just been answered and may go on."""
+        now = time.monotonic()
+        return (now - self._mic_open.get(callsign, -1e9) < MIC_OPEN_MAX_S
+                or now - self._called_at.get(callsign, -1e9)
                 < FIRST_CONTACT_S)
+
+    def mic_open(self, speaker: str) -> None:
+        """This pilot started to talk; what they say is not known yet."""
+        self._mic_open[self.callsign_for_speaker(speaker)] = time.monotonic()
+
+    def mic_closed(self, speaker: str) -> None:
+        """What this pilot said has been dealt with, or was dropped."""
+        self._mic_open.pop(self.callsign_for_speaker(speaker), None)
+
+    def unheard(self, speaker: str, controller: Controller) -> str:
+        """Answer a call without any words in it.
+
+        Only a pilot who owes a readback is asked, and only once: anyone else
+        may just have touched the switch.
+        """
+        callsign = self.callsign_for_speaker(speaker)
+        pilot = self.pilots.get(callsign)
+        if (pilot is None or callsign in self._asked_again
+                or self.working_controller(callsign) != controller
+                or not (self._join_readback_owed(pilot)
+                        or pilot.readback_reminder_deadline is not None)):
+            return ""
+        reply = self._say("say_again", callsign,
+                          agency=self._agency(controller))
+        self._asked_again.add(callsign)
+        pilot.readback_reminder_expected = reply  # and wait once more
+        return reply
 
     def _sounds_inbound(self, pilot: PilotState, low: str,
                         track: AircraftTrack | None) -> bool:
@@ -7976,8 +8015,12 @@ class AtcBrain:
                     and not pilot.arrival_join_readback_complete)):
             return None
         if (pilot.rtb_requested and not pilot.arrival_join_issued
-                and self._just_answered(callsign, pilot)):
-            return None  # let them say where they are first
+                and pilot.checked_in_at == Controller.CONTROL.value):
+            # The turn always goes before the descent. Let them say where they
+            # are first; if they do not, radar knows (debrief 2026-12-25).
+            if self._may_still_report(callsign):
+                return None
+            return self._join_after_rtb(callsign, pilot, track)
         if pilot.arrival_join_readback_timed_out:
             # The final no-readback reminder releases the serial voice flow.
             # Run the same distance-based descent step the successful join

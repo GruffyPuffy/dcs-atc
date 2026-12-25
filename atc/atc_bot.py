@@ -46,7 +46,7 @@ from speech import (is_probably_non_speech, speech_confidence,
 from state_client import (LastKnownTraffic, StateClient, norm_identity,
                           resolve_player_unit, slot_callsign)
 import topgun
-from workers import ControllerWorker, SharedState
+from workers import UNHEARD, ControllerWorker, SharedState
 from llm import LLMSettings
 from llm.providers.codex import CodexProvider
 from llm.runtime import TimedProvider
@@ -625,9 +625,9 @@ def main() -> None:
         if not text:
             log(f"[{controller.value}] {who}: <unclear>  "
                 f"({duration:.1f} s, peak {peak:.0f} dBFS{wav_note})")
-            chatter("rx", freq_for(controller), who, "<unclear>", controller,
+            chatter("rx", freq_for(controller), who, UNHEARD, controller,
                     speech=speech)
-            return ""
+            return UNHEARD
         log(f"[{controller.value}] {who}: \"{text}\"  (stt {latency:.0f} ms, "
             f"{duration:.1f} s, peak {peak:.0f} dBFS{wav_note})")
         chatter("rx", freq_for(controller), who, text, controller,
@@ -1032,6 +1032,9 @@ def main() -> None:
         with start_tracks_lock:
             if track is not None:
                 _start_tracks[(round(freq), who)] = track
+        if round(freq) in workers:
+            with lock:
+                brain.mic_open(who)
 
     def on_end(freq: float, who: str, pcm: bytes, duration: float) -> None:
         """SRS rx callback: enqueue to the right controller worker (never blocks)."""
@@ -1057,10 +1060,14 @@ def main() -> None:
         if len(pcm) <= 9600:
             debug(f"SRS RX drop: {who} on {freq / 1_000_000:.3f} MHz; decoded audio too short; "
                   f"{duration:.2f}s, {len(pcm)} bytes")
+            with lock:
+                brain.mic_closed(who)
             return
         if duration < MIN_TRANSMISSION_SECONDS:
             debug(f"SRS RX drop: {who} on {freq / 1_000_000:.3f} MHz; duration below "
                   f"{MIN_TRANSMISSION_SECONDS:.1f}s; {duration:.2f}s, {len(pcm)} bytes")
+            with lock:
+                brain.mic_closed(who)
             return
         debug(f"SRS RX queued: {who} on {freq / 1_000_000:.3f} MHz; "
               f"{duration:.2f}s, {len(pcm)} bytes")

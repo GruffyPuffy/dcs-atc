@@ -34,6 +34,8 @@ from situation import capture as capture_situation
 
 
 COMMAND_ASSIST_MIN_CONFIDENCE = 0.50
+UNHEARD = "<unclear>"  # what `transcribe` returns for a call without words
+UNHEARD_MIN_S = 1.5  # shorter ones are a touch on the switch
 
 
 # PilotState fields worth watching for a debug state-change trail, and a short
@@ -169,6 +171,8 @@ class ControllerWorker:
                 (self.shared.problem or self.shared.log)(
                     f"{self.controller.value} worker error: {error}")
             finally:
+                with self.shared.lock:
+                    self.shared.brain.mic_closed(item[0])
                 self.queue.task_done()
 
     def _record_situation(self, who: str, text: str, track, traffic) -> None:
@@ -181,10 +185,26 @@ class ControllerWorker:
         except Exception as error:  # noqa: BLE001 - a debrief aid only
             self.shared.log(f"situation snapshot failed for {who!r}: {error}")
 
+    def _unheard(self, who: str, duration: float) -> None:
+        """Ask for a readback that came through without any words."""
+        if duration < UNHEARD_MIN_S:
+            return
+        with self.shared.lock:
+            reply = self.shared.brain.unheard(who, self.controller)
+            radio_policy, radio_wait = self.shared.brain.take_radio_policy()
+            callsign = self.shared.brain.callsign_for_speaker(who)
+        if reply:
+            self.shared.speak(reply, self.freq_hz, self.voice, self.controller,
+                              callsign=callsign, radio_policy=radio_policy,
+                              radio_wait=radio_wait)
+
     def _handle(self, who: str, pcm: bytes, duration: float,
                 start_track: object = None) -> None:
         tag = f"{self.controller.value}@{self.freq_hz / 1e6:.3f}"
         text = self.shared.transcribe(pcm, who, duration, self.controller)
+        if text == UNHEARD:
+            self._unheard(who, duration)
+            return
         if not text:
             return
         track = start_track if start_track is not None \
