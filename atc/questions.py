@@ -25,7 +25,7 @@ class Question:
 
 # Different ways to say the same, so that the patterns below stay readable.
 _SAME = [(re.compile(rf"\b(?:{old})\b"), new) for old, new in (
-    (r"what's|whats|what're|what are", "what is"),
+    (r"what's|whats|what're|what are|what was", "what is"),
     (r"how's|hows", "how is"), (r"where's|wheres", "where is"),
     (r"who's|whos", "who is"), (r"there's", "there is"),
     (r"we'd like|i'd like|we would like", "i would like"),
@@ -46,7 +46,8 @@ _LEAD_RE = re.compile(
     r"(?:just )?(?:wondering|asking|curious)|tell me|let me know) ?)+")
 _TAIL_RE = re.compile(
     r"(?: (?:please|thanks|thank you|again|right now|now|currently|today|"
-    r"at the moment|at this time|over|sir|for me|there|then))+$")
+    r"at the moment|at this time|over|sir|for me|there|then|was that|was it|"
+    r"is that))+$")
 
 # "Say the current", "what is your", "request a", "can I get the".
 _ASK = (r"(?:(?:say|request(?:ing)?|confirm|check|give(?: me)?|tell(?: me)?|"
@@ -87,20 +88,21 @@ _PATTERNS: tuple[tuple[str, str], ...] = (
     ("sequence",
      r"(?:what|which) (?:is my )?(?:number|sequence|position)"
      r"(?: (?:am i|in line))?"
-     r"(?: (?:for|to|in) (?:the )?(?:landing|land|sequence|queue|pattern|line))?"
+     r"(?: (?:for|to|in) (?:the )?(?:landing|land|sequence|queue|pattern|line|"
+     r"departure|takeoff))?"
      r"|say my (?:number|sequence|landing sequence)"
      r"|(?:can i (?:get|have)|request(?:ing)?|give me) (?:a|my) number"
      r"(?: (?:for|to) (?:landing|land|departure|takeoff))?"
      r"|am i (?:number (?:\w+)|next|first)"
-     r"(?: (?:for|to) (?:landing|land|the runway))?"
+     r"(?: (?:for|to) (?:landing|land|the runway|departure|takeoff|depart))?"
      r"|(?:who|what|how many|anyone|is there anyone|is anyone)(?: is| aircraft)*"
      r"(?: are)? (?:ahead of|in front of|before) me"
-     r"(?: (?:for landing|to land))?"),
+     r"(?: (?:for (?:landing|departure|takeoff)|to (?:land|depart)))?"),
     ("pattern",
      rf"(?:how many)(?: {_TRAFFIC}| others?)?(?: (?:are|is))?(?: there)?"
      rf" {_PATTERN}"
-     rf"|(?:is there |is |do you have |any |confirm )?"
-     rf"(?:anyone|any {_TRAFFIC}|{_TRAFFIC}|other {_TRAFFIC})(?: else)?"
+     rf"|(?:is there |are there |is |do you have |any |confirm )?"
+     rf"(?:any )?(?:anyone|others?|any {_TRAFFIC}|{_TRAFFIC}|other {_TRAFFIC})(?: else)?"
      rf"(?: (?:is|are))? (?:{_PATTERN}|landing|inbound|departing)"
      r"|(?:is|confirm) (?:the )?(?:pattern|circuit) (?:is )?"
      r"(?:clear|empty|full|busy|open|free)"
@@ -140,7 +142,8 @@ _PATTERNS: tuple[tuple[str, str], ...] = (
     ("altitude",
      rf"{_ASK}(?:assigned |departure |cleared )?(?:altitude|level|angels)"
      r"(?: (?:restriction|limit))?(?: (?:do i (?:use|keep|fly)|"
-     r"for departure|am i cleared (?:to|for)))?"),
+     r"for departure|am i cleared (?:to|for)))?"
+     r"|how (?:high|low) (?:can i (?:go|climb|descend|fly)|am i cleared)"),
     ("break",
      r"(?:which|what) (?:way|side|direction) (?:is|for) (?:the )?"
      r"(?:overhead )?(?:break|pattern|circuit|downwind)"
@@ -155,7 +158,9 @@ _PATTERNS: tuple[tuple[str, str], ...] = (
      r"|what is my (?:current )?(?:position|location|distance)"
      r"(?: (?:from|to) field)?"
      r"|how far (?:(?:out )?am i|out am i|is field|is it to field|to field|"
-     r"from field)(?: out)?(?: (?:from|to) field)?"),
+     r"from field)(?: out)?(?: (?:from|to) field)?"
+     r"|how far (?:is it |am i )?(?:to|from) (?:the )?"
+     r"(?:base|home(?: ?(?:base|plate))?)"),
     ("zone",
      r"am i (?:still )?(?:in|inside|out of|outside|clear of|within|leaving)"
      r"(?: of)? (?:the |your )?(?:control )?(?:zone|ctr|airspace)"

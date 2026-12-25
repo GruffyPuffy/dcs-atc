@@ -1,0 +1,68 @@
+00:02 Colt 1-1 > control: Kutaisi Control, Colt 1, inbound 30 miles east at Angels 12
+00:02   CONTROL: Colt 1-1, Control, radar contact, fly heading 261 to join via Entry East.
+00:02 Ford 2-1 > ground: Ground, Ford 2, single Hornet on Ramp South with information Oscar
+00:02   GROUND: Ford 2-1, Ground, runway 25 in use, QNH 2992.
+00:02 Uzi 3-1 > control: Kutaisi Control, Uzi 3, inbound 60 miles east at Angels 12
+00:02   CONTROL: Uzi 3-1, Control, radar contact, fly heading 259 to join via Entry East.
+00:04 Colt 1-1 > control: heading 261 to join via Entry East, Colt 1-1
+00:04   CONTROL: Colt 1-1, Control, descend and maintain 5000 feet.
+00:04 Uzi 3-1 > control: heading 259 to join via Entry East, Uzi 3-1
+00:04   CONTROL: Uzi 3-1, Control, descend and maintain 6000 feet due to terrain.
+00:06 Colt 1-1 > control: descending 5000 feet, Colt 1-1
+00:06 Ford 2-1 > ground: Runway 25 in use, QNH 2992, Ford 2
+00:06   GROUND: Ford 2-1, Ground, readback correct, advise when ready for clearance.
+00:06 Uzi 3-1 > control: descending 6000 feet, Uzi 3-1
+00:10 Ford 2-1 > ground: Ground, Ford 2, ready to copy clearance
+00:10   GROUND: Ford 2-1, Ground, after departure Exit West, 1500 ft or below.
+00:14 Ford 2-1 > ground: After departure Exit West, 1500 ft or below, Ford 2
+00:18 Ford 2-1 > ground: Ground, Ford 2, requesting taxi
+00:18   GROUND: Ford 2-1, Ground, cleared taxi Sierra Echo and hold short runway 25.
+00:22 Ford 2-1 > ground: Cleared taxi Sierra Echo and hold short runway 25, Ford 2
+01:22 * CONTROL: Colt 1-1, Control, descend to 1500 feet.
+01:22 Colt 1-1 > control: descending 1500 feet, Colt 1-1
+03:06 * CONTROL: Colt 1-1, Control, contact Tower on channel 7.
+03:56 Colt 1-1 > tower: Tower, Colt 1, Entry East
+03:56   TOWER: Colt 1-1, Tower, report runway in sight.
+03:56 Ford 2-1 > ground: Ford 2, holding short runway 25
+03:56   GROUND: Ford 2-1, Ground, contact Tower on channel 7.
+03:58 Ford 2-1 > tower: Channel 7, Ford 2
+04:34 Colt 1-1 > tower: Tower, Colt 1, runway in sight
+04:34   TOWER: Colt 1-1, Tower, cleared for left overhead break runway 25.
+04:36 Colt 1-1 > tower: Cleared left overhead break runway 25, Colt 1
+06:30 * CONTROL: Uzi 3-1, Control, descend to 1500 feet.
+06:30 Uzi 3-1 > control: descending 1500 feet, Uzi 3-1
+07:10 Ford 2-1 > tower: Tower, Ford 2, at runway 25, ready for departure
+07:10   TOWER: Ford 2-1, Tower, hold short runway 25, traffic on final.
+07:16 * TOWER: Colt 1-1, Tower, wind calm, runway 25, cleared to land.
+07:28 Colt 1-1 > tower: Cleared to land runway 25, Colt 1
+08:14 * CONTROL: Uzi 3-1, Control, contact Tower on channel 7.
+08:52 Colt 1-1 > tower: vacate left, Colt 1-1
+09:00 * TOWER: Colt 1-1, Tower, contact Ground on channel 6.
+09:00 * TOWER: Ford 2-1, Tower, line up and wait runway 25.
+09:00 Ford 2-1 > tower: Line up and wait runway 25, Ford 2
+09:06 Uzi 3-1 > tower: Tower, Uzi 3, Entry East
+09:06   TOWER: Uzi 3-1, Tower, report runway in sight.
+09:14 Colt 1-1 > tower: Channel 6, Colt 1
+09:16 Colt 1-1 > ground: Ground, Colt 1, requesting taxi to parking
+09:16   GROUND: Colt 1-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
+09:18 Colt 1-1 > ground: cleared taxi to Ramp South via Bravo November Alpha Whiskey. Colt 1-1
+09:34 * TOWER: Ford 2-1, Tower, fly runway heading, cleared for takeoff runway 25.
+09:34 Ford 2-1 > tower: Runway heading, cleared for takeoff runway 25, Ford 2
+09:44 Uzi 3-1 > tower: Tower, Uzi 3, runway in sight
+09:44   TOWER: Uzi 3-1, Tower, cleared for left overhead break runway 25.
+09:46 Uzi 3-1 > tower: Cleared left overhead break runway 25, Uzi 3
+11:52 * TOWER: Ford 2-1, Tower, contact Control on channel 8.
+11:52 Ford 2-1 > tower: Channel 8, Ford 2
+11:54 Ford 2-1 > control: Control, Ford 2, at 1500 ft
+11:54   CONTROL: Ford 2-1, Control, radar contact, climb to Angels 12.
+11:56 Ford 2-1 > control: Climbing to Angels 12, Ford 2
+12:26 * TOWER: Uzi 3-1, Tower, wind 070, 9 knots, runway 25, cleared to land.
+12:38 Uzi 3-1 > tower: Cleared to land runway 25, Uzi 3
+13:40 * CONTROL: Ford 2-1, Control, contact Stingray on channel 3.
+14:02 Uzi 3-1 > tower: vacate left, Uzi 3-1
+14:10 * TOWER: Uzi 3-1, Tower, contact Ground on channel 6.
+14:24 Uzi 3-1 > tower: Channel 6, Uzi 3
+14:26 Uzi 3-1 > ground: Ground, Uzi 3, requesting taxi to parking
+14:26   GROUND: Uzi 3-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
+14:28 Uzi 3-1 > ground: cleared taxi to Ramp South via Bravo November Alpha Whiskey. Uzi 3-1
+15:00 --- runway 07 in use

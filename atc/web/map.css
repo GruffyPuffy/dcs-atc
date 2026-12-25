@@ -33,6 +33,7 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden;
 
 /* Web-driven restart / airfield switch (only shown when run via run_server.sh). */
 .control { display: flex; align-items: center; gap: 6px; }
+.control[hidden] { display: none; }
 .control select { background: var(--panel); color: var(--muted);
   border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px;
   font: inherit; }
@@ -122,3 +123,14 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden;
 .chat-row.tower .who { color: var(--tower); }
 .chat-row.control .who { color: var(--control); }
 .chat-row.atis .who { color: #a371f7; }
+
+/* The simulator: nobody may take this for the real server. */
+.topbar:has(.simulation:not([hidden])) { flex-wrap: wrap; row-gap: 6px; }
+.simulation { display: flex; align-items: center; gap: 12px;
+  order: 1; flex: 0 0 100%;  /* a row of its own, below the rest */
+  padding: 4px 12px; background: #9e6a03; color: #fff; border-radius: 4px; }
+.simulation[hidden] { display: none; }
+.simulation strong { letter-spacing: .12em; }
+.simulation select, .simulation button { background: var(--panel);
+  color: var(--text); border: 1px solid var(--line); border-radius: 4px;
+  padding: 2px 8px; font: inherit; }

@@ -712,6 +712,9 @@ class MapService:
                        lambda: {**self._bot_info(), **self.about})
             if self.debrief_dir is not None and self._recording_enabled
             else None)
+        # The simulator, when this map shows one (see simulator.py): it has
+        # `payload()` for the page and `commands(lines)` for its controls.
+        self.simulation = None
         # Last seen phase per callsign, to record phase transitions on the path.
         self._last_phase: dict[str, str] = {}
         # Live DCS tower/dispatcher lat/lon (TopGun uses the same bridge op).
@@ -903,6 +906,8 @@ class MapService:
             return None
         data["player"] = player
         data["callsign"] = callsign
+        if self.simulation is not None:
+            data["simulation"] = "injected test flight"
         data["debug_markers"] = list(debug_markers)
         data["airfield"] = self.airfield.name
         if self.session is not None:
@@ -1226,7 +1231,7 @@ class MapService:
         replay and would only clutter the map's load dropdown.
         """
         out: list[dict] = []
-        for path in DEBRIEF_DIR.glob("tracks_*.json"):
+        for path in (self.debrief_dir or DEBRIEF_DIR).glob("tracks_*.json"):
             try:
                 if not json.loads(path.read_text()).get("tracks"):
                     continue
@@ -1243,7 +1248,7 @@ class MapService:
     def load_debrief(self, name: str) -> dict:
         """Load a saved debrief by filename and switch to read-only replay.
 
-        Only a bare filename inside `DEBRIEF_DIR` is accepted (no path
+        Only a bare filename inside the debrief folder is accepted (no path
         traversal), so the web endpoint can never read an arbitrary file.
         Returns a small status dict; on error, `ok` is False and nothing
         changes.
@@ -1251,8 +1256,9 @@ class MapService:
         base = Path(name).name  # strip any directory components
         if not base or base != name or not base.endswith(".json"):
             return {"ok": False, "error": "invalid name"}
-        path = (DEBRIEF_DIR / base).resolve()
-        if path.parent != DEBRIEF_DIR.resolve() or not path.is_file():
+        folder = (self.debrief_dir or DEBRIEF_DIR).resolve()
+        path = (folder / base).resolve()
+        if path.parent != folder or not path.is_file():
             return {"ok": False, "error": "not found"}
         loaded = TrackHistory(log=self.log)
         loaded.load(path)
@@ -1471,6 +1477,8 @@ class MapService:
                             if self.replay and self._replay_path else ""),
             # Web-driven restart/airfield selection (None when not wired).
             "control": self.control.payload() if self.control else None,
+            "simulation": (self.simulation.payload()
+                           if self.simulation is not None else None),
         }
 
 
@@ -1541,6 +1549,13 @@ def make_handler(service: MapService):
                 service.control.stop()
                 result = {"ok": True, "stopping": True}
                 restart = True  # exit now; the wrapper stops on the sentinel
+            elif path == "/api/simulation":
+                if service.simulation is None:
+                    self.send_error(404)
+                    return
+                lines = self._json_body().get("commands") or []
+                result = {"ok": True, "output": service.simulation.commands(
+                    [str(line) for line in lines])}
             elif path == "/api/debug/mark":
                 if service.replay or service.debug_marker_callback is None:
                     result = {"ok": False, "error": "DEBUG marking is unavailable in replay mode"}
@@ -1591,6 +1606,14 @@ def make_handler(service: MapService):
     return Handler
 
 
+def serve(service: MapService, host: str, port: int) -> ThreadingHTTPServer:
+    """Serve the map page on a daemon thread. Raises OSError if in use."""
+    server = ThreadingHTTPServer((host, port), make_handler(service))
+    threading.Thread(target=server.serve_forever, daemon=True,
+                     name="atc-map").start()
+    return server
+
+
 def start_map_server(airfield: Airfield, brain: AtcBrain,
                      state: StateClient | None, port: int,
                      host: str = "0.0.0.0",
@@ -1631,13 +1654,10 @@ def start_map_server(airfield: Airfield, brain: AtcBrain,
                 f"(one file per pilot spawn, "
                 f"autosave every {TRACKS_SAVE_INTERVAL:.0f}s)")
     try:
-        server = ThreadingHTTPServer((host, port), make_handler(service))
+        server = serve(service, host, port)
     except OSError as error:
         log(f"[!] Map view disabled: cannot bind {host}:{port} ({error})")
         return None, service
-    thread = threading.Thread(target=server.serve_forever, daemon=True,
-                              name="atc-map")
-    thread.start()
     log(f"[*] Map view on http://{host}:{port}/  (airfield {airfield.name})")
     return server, service
 

@@ -1,0 +1,69 @@
+00:20 Adder 1-1 > ground: Ground, Adder one
+00:20   GROUND: Adder 1-1, Ground.
+00:28 Adder 1-1 > ground: Adder one, one ship Hornet, on ramp south, with information, Oscar
+00:28   GROUND: Adder 1-1, Ground, runway 25 in use, QNH 2996.
+00:38 Adder 1-1 > ground: 2-5 in use, QNH 2-909-06, Adder one
+00:38   GROUND: Adder 1-1, Ground, readback correct, advise when ready for clearance.
+00:46 Adder 1-1 > ground: Adder one, ready to copy clearance
+00:46   GROUND: Adder 1-1, Ground, after departure turn right Exit North, 1500 ft or below. High terrain beyond the exit, expect immediate climb.
+00:58 Adder 1-1 > ground: after departure, turn right, exit north, 1500 feet or below, Adder one
+01:02 Adder 1-1 > ground: Adder one, requesting taxi
+01:02   GROUND: Adder 1-1, Ground, cleared taxi Sierra Echo and hold short runway 25.
+01:14 Adder 1-1 > ground: cleared taxi, Sierra Echo, and hold short, runway 25, Adder one
+03:40 Adder 1-1 > ground: trainer, Adder one, help
+03:40   GROUND: Adder 1-1, Apollo suggests: taxi to runway 25 via Sierra Echo, then report holding short of runway 25. Say reset to start over, or cancel to undo a clearance.
+04:14 Adder 1-1 > ground: Adder one holding short, runway two five
+04:14   GROUND: Adder 1-1, Ground, contact Tower on channel 7.
+04:22 Adder 1-1 > ground: Adder one, channel seven, push
+04:30 Adder 1-1 > tower: Tower, Adder one, at runway 25, ready for departure
+04:30   TOWER: Adder 1-1, Tower, line up and wait runway 25.
+04:38 Adder 1-1 > tower: line up and wait, runway 25, Adder one
+04:52 * TOWER: Adder 1-1, Tower, right turnout, cleared for takeoff runway 25.
+05:02 Adder 1-1 > tower: right, turn out, cleared for takeoff, runway 25, Adder one
+05:32 Adder 1-1 > tower: Adder one, airborne
+05:54 * TOWER: Adder 1-1, Tower, reduce speed, 300 knots or less inside the control zone.
+06:40 * TOWER: Adder 1-1, Tower, high terrain ahead, climb when clear of the zone, contact Control on channel 8.
+06:46 Adder 1-1 > tower: Adder one, channel 8, push
+06:56 Adder 1-1 > control: Adder one at entry north
+06:56   CONTROL: Adder 1-1, Control, radar contact, climb to Angels 12.
+07:04 Adder 1-1 > control: climbing to angels 12, Adder one
+08:04 * CONTROL: Adder 1-1, Control, contact Stingray on channel 3.
+08:14 Adder 1-1 > control: Adder one, Channel 3, push.
+08:26 Adder 1-1 > stingray: Stingray, Adder one.
+08:26   STINGRAY: Adder 1-1, Stingray.
+08:36 Adder 1-1 > stingray: Adder one, marking Bulls, 64, 448, Angels 12, as flagged
+08:36   STINGRAY: Adder 1-1, Stingray, radar contact.
+09:22 Adder 1-1 > stingray: Adder one, requesting R2B
+09:22   STINGRAY: Adder 1-1, Stingray, copy, RTB.
+09:28 * STINGRAY: Adder 1-1, Stingray, contact Control on channel 8.
+09:36 Adder 1-1 > stingray: Adder one, channel 8, push
+09:44 Adder 1-1 > control: Control, Adder one
+09:44   CONTROL: Adder 1-1, Control, radar contact, turn right heading 224 to join via Entry East.
+09:54 Adder 1-1 > control: turn right heading 224, join via entry east, Adder one
+09:54   CONTROL: Adder 1-1, Control, descend and maintain 5000 feet.
+10:04 Adder 1-1 > control: descend 1500 feet, Adder one
+10:04   CONTROL: Adder 1-1, Control, negative, descend to 5000 feet.
+12:36 * CONTROL: Adder 1-1, Control, descend to 1500 feet when clear of high terrain.
+13:00 * CONTROL: Adder 1-1, read back the clearance.
+13:00 * CONTROL: Adder 1-1, Control, contact Tower on channel 7.
+13:08 Adder 1-1 > control: Adder one, channel seven, push
+13:18 Adder 1-1 > tower: Tower, Adder one, at entry east
+13:18   TOWER: Adder 1-1, Tower, report runway in sight.
+13:26 Adder 1-1 > tower: report runway in sight, Adder one
+13:34 Adder 1-1 > tower: runway in sight, Adder one
+13:34   TOWER: Adder 1-1, Tower, cleared for left overhead break runway 25.
+13:44 Adder 1-1 > tower: cleared left overhead brake, runway 25, Adder one
+15:34 Adder 1-1 > tower: Adder one in the brake.
+16:32 Adder 1-1 > tower: Adder one, turning base
+16:32   TOWER: Adder 1-1, Tower, wind 210, 8 knots, runway 25, cleared to land.
+16:42 Adder 1-1 > tower: runway two-five, cleared to land, Adder one
+17:18 Adder 1-1 > tower: Adder one short final
+18:14 * TOWER: Adder 1-1, Tower, vacate left.
+18:20 Adder 1-1 > tower: vacate left, Adder one
+18:20   TOWER: Adder 1-1, Tower, contact Ground on channel 6.
+18:28 Adder 1-1 > tower: Adder one, channel six, push
+18:38 Adder 1-1 > ground: Ground, Adder one
+18:38   GROUND: Adder 1-1, Ground.
+19:20 Adder 1-1 > ground: Adder one, runway two five vacated.
+19:20   GROUND: Adder 1-1, Ground, cleared taxi to Ramp South via Whiskey.
+19:28 Adder 1-1 > ground: cleared taxi to ramp south via Whiskey, Adder one

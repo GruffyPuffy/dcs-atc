@@ -11,192 +11,12 @@ from types import SimpleNamespace
 import pytest
 
 import topgun
-from airspace import bearing_distance
 from brain import (Phase, RADIO_ANSWER_POLICY, RADIO_EMERGENCY_POLICY,
                    RADIO_NORMAL_POLICY)
+from flights import (C, G, S, T, call, circuit, come_home, from_north, land,
+                     leave, line_up, pattern, silent_flight, take_off,
+                     taxi_out, vacate, whole_flight, words)
 from sky import Sky
-from test_main_flow import C, G, S, T, _on_07
-
-
-def words(p, text):
-    """The SOP wording for this pilot's name and the runway in use."""
-    text = text.replace("Colt 1", p.callsign[:-2])
-    return _on_07(text) if p.brain.runway == "07" else text
-
-
-def call(p, text, to):
-    return p.say(words(p, text), to)
-
-
-def south(p):
-    """Which side of the runway the southern taxiway is on."""
-    return -1 if p.brain.runway == "25" else 1
-
-
-# ---- the parts of a flight ----
-
-def taxi_out(p):
-    field = p.airfield.elevation_ft
-    yield  # the monitor sees the player join
-    for text in ("Ground, Colt 1, single Hornet on Ramp South with "
-                 "information Oscar",
-                 "Runway 25 in use, QNH 2992, Colt 1",
-                 "Ground, Colt 1, ready to copy clearance",
-                 "After departure Exit West, 1500 ft or below, Colt 1",
-                 "Ground, Colt 1, requesting taxi",
-                 "Cleared taxi Sierra Echo and hold short runway 25, Colt 1"):
-        call(p, text, G)
-        yield from p.wait(2)
-    yield from p.go(p.runway(-0.05, south(p) * 0.06), 20, field)
-    p.speed = 0
-    call(p, "Colt 1, holding short runway 25", G)
-    yield
-    call(p, "Channel 7, Colt 1", T)
-    yield
-
-
-def line_up(p):
-    call(p, "Line up and wait runway 25, Colt 1", T)
-    yield from p.go(p.runway(0.01), 10, p.airfield.elevation_ft)
-    p.heading, p.speed = p.airfield.runway_heading(), 0
-    yield from p.until(lambda: p.phase() == Phase.TAKEOFF)
-
-
-def take_off(p, reads_back=True):
-    field = p.airfield.elevation_ft
-    if reads_back:
-        call(p, "Runway heading, cleared for takeoff runway 25, Colt 1", T)
-    yield from p.go(p.runway(0.3), 80, field)
-    yield from p.go(p.runway(0.9), 150, field)
-    yield from p.go(p.runway(3), 250, 1400)
-
-
-def leave(p, talks=True):
-    """Out over the exit and up to where Stingray takes over."""
-    bearing, miles = p.to_gate(words(p, "West"))
-    yield from p.go(p.from_field(bearing, miles + 12), 300, 1400,
-                    until=lambda: p.phase() == Phase.AIRBORNE)
-    if talks:
-        call(p, "Channel 8, Colt 1", T)
-        yield
-        call(p, "Control, Colt 1, at 1500 ft", C)
-        yield from p.go(p.from_field(bearing, miles + 12), 300, 1400,
-                        until=lambda: p.climb())
-        call(p, f"Climbing to Angels {p.angels()}, Colt 1", C)
-    yield from p.go(p.from_field(bearing, miles + 12), 300, 1400,
-                    until=lambda: p.climb())
-    yield from p.go(p.from_field(bearing, miles + 25), 350, p.angels() * 1000)
-
-
-def mission(p):
-    call(p, "Channel 3, Colt 1", C)
-    yield
-    call(p, "Stingray, Colt 1", S)
-    out = 90 if p.brain.runway == "25" else 270
-    yield from p.go(p.from_field(out, 60), 480, p.alt)
-    call(p, "Stingray, Colt 1, Miller Time, requesting RTB", S)
-    yield from p.go(p.from_field(out, 35), 400, p.alt)
-
-
-def come_home(p, talks=True, at="35 miles east at Angels 12"):
-    """From the check-in with Control to the entry, obeying every altitude."""
-    call(p, f"Kutaisi Control, Colt 1, inbound {at}", C)
-    yield
-    if talks:
-        pilot = p.brain._pilot(p.callsign)
-        p.say(f"heading {pilot.arrival_join_heading} to join via "
-              f"{pilot.entry_gate}, {p.callsign}", C)
-        yield
-        p.say(f"descending {p.cleared:.0f} feet, {p.callsign}", C)
-    else:
-        p.cleared = p.alt
-    gate = p.gate(p.brain._pilot(p.callsign).entry_gate)
-    last = p.cleared
-    while bearing_distance(p.lat, p.lon, *gate)[1] > 0.3:
-        yield from p.go(gate, 350, until=lambda: p.cleared != last)
-        if p.cleared != last and talks:
-            p.say(f"descending {p.cleared:.0f} feet, {p.callsign}", C)
-        last = p.cleared
-
-
-def pattern(p):
-    """Entry report, overhead break, and round to a two-mile final."""
-    call(p, "Tower, Colt 1, Entry East", T)
-    yield from p.go(p.runway(-4), 300, 1500)
-    call(p, "Tower, Colt 1, runway in sight", T)
-    yield
-    call(p, "Cleared left overhead break runway 25, Colt 1", T)
-    yield from circuit(p, 300)
-
-
-def circuit(p, kt=250):
-    side = south(p) * 1.2
-    yield from p.go(p.runway(0.5), kt, 1500)
-    yield from p.go(p.runway(0.5, side), 250, 1500)
-    yield from p.go(p.runway(-1.8, side), 180, 1100)
-    yield from p.go(p.runway(-1.8), 150, 900)
-    yield from p.go(p.runway(-0.8), 140, 700,
-                    until=lambda: p.told("cleared to land"))
-
-
-def land(p):
-    field = p.airfield.elevation_ft
-    call(p, "Cleared to land runway 25, Colt 1", T)
-    yield from p.go(p.runway(0.1), 140, field)
-    yield from p.go(p.runway(0.8), 100, field)
-    yield from p.go(p.runway(1.1), 40, field, until=lambda: p.told("vacate"))
-    side = p.airfield.landing_exit_side(p.brain.runway, "Ramp South")
-    p.say(f"vacate {side}, {p.callsign}", T)
-    yield from p.go(p.runway(1.1), 40, field)
-
-
-def vacate(p):
-    field = p.airfield.elevation_ft
-    yield from p.go(p.runway(1.1, south(p) * 0.08), 15, field)
-    call(p, "Channel 6, Colt 1", T)
-    yield
-    reply = call(p, "Ground, Colt 1, requesting taxi to parking", G)
-    yield
-    p.say(f"{reply.split('Ground, ')[1]} {p.callsign}", G)
-    yield from p.go(p.airfield.parking_areas["Ramp South"], 20, field)
-
-
-def whole_flight(p):
-    yield from taxi_out(p)
-    call(p, "Tower, Colt 1, at runway 25, ready for departure", T)
-    yield
-    yield from line_up(p)
-    yield from take_off(p)
-    yield from leave(p)
-    yield from mission(p)
-    yield from come_home(p)
-    yield from pattern(p)
-    yield from land(p)
-    yield from vacate(p)
-
-
-def silent_flight(p):
-    """A pilot who flies it right but misses every handoff and readback."""
-    yield from taxi_out(p)
-    call(p, "Tower, Colt 1, at runway 25, ready for departure", T)
-    yield
-    yield from line_up(p)
-    yield from take_off(p, reads_back=False)
-    yield from leave(p, talks=False)
-    out = 90 if p.brain.runway == "25" else 270
-    yield from p.go(p.from_field(out, 35), 480, 12000)
-    yield from come_home(p, talks=False)
-    yield from pattern(p)
-    yield from land(p)
-    yield from vacate(p)
-
-
-def from_north(p, talks=True):
-    yield
-    p.lat, p.lon = p.from_field(0, 42)
-    p.alt = 15000
-    yield
-    yield from come_home(p, talks, "42 miles north, angels 15")
 
 
 # ---- the wiring: which checks run, in what order, on which frequency ----
@@ -219,6 +39,7 @@ CHECKS = [
     ("check_arrival_descent", C, RADIO_ANSWER_POLICY),
     ("check_arrival_tower_handoff", C, RADIO_ANSWER_POLICY),
     ("check_lineup", T, RADIO_ANSWER_POLICY),
+    ("check_deviation", G, RADIO_NORMAL_POLICY),
 ]
 NAMES = [name for name, _, _ in CHECKS]
 # With the two that say nothing on the radio by themselves.
@@ -264,12 +85,25 @@ def test_no_check_is_left_out_of_the_list(airfield, monkeypatch):
                                     "check_arrival_tower_handoff"])
 def test_each_call_goes_out_once_on_its_own_frequency(airfield, monkeypatch,
                                                       silent):
-    """All at once; only the descent holds back the handoff to Tower."""
+    """All at once; only the descent holds back the handoff to Tower, and the
+    handoff to Control the climb."""
+    held = {silent, "check_departure_climb"}
     sky, _ = scripted(airfield, monkeypatch, set(NAMES) - {silent})
     sky.tick()
     assert [(h.text, h.agency, (h.policy, h.wait)) for h in sky.heard] == \
-        [check for check in CHECKS if check[0] != silent]
+        [check for check in CHECKS if check[0] not in held]
     assert {h.callsign for h in sky.heard} == {"Colt 1-1"}
+
+
+def test_the_climb_waits_for_a_check_in_after_the_handoff(airfield,
+                                                          monkeypatch):
+    sky, ran = scripted(airfield, monkeypatch, {"check_departure_climb"})
+    sky.monitor._sent_to_control["Colt 1-1"] = sky.clock.now
+    for _ in range(5):
+        sky.tick()
+        assert len(sky.heard) == (sky.clock.now
+                                  - sky.monitor._sent_to_control["Colt 1-1"]
+                                  >= 10)
 
 
 def test_a_descent_goes_before_the_handoff_to_tower(airfield, monkeypatch):
@@ -304,6 +138,7 @@ def told(ran):
 def test_ai_on_the_runway_counts_as_traffic_for_a_pilot_on_final(
         airfield, monkeypatch):
     sky, ran = scripted(airfield, monkeypatch)
+    sky.pilots[0].on_final("25", 0.9)  # at 3 miles there is still time
     truck = sky.pilots[0].unit()
     truck.callsign, truck.player, truck.speed_kt = "Truck", "", 0
     truck.lat, truck.lon = sky.pilots[0].runway(0.6)
@@ -533,8 +368,9 @@ def test_go_around_and_warning_when_someone_blocks_the_runway(
         yield from vacate(p)
     sky.run(arrive(colt), ford.wait(1))
     around = (T, "Colt 1-1, Tower, go around, traffic on the runway.")
+    wait = (T, "Colt 1-1, Tower, continue approach, runway 25 is occupied.")
     before = [DOWN_1500] if runway == "25" else []
-    assert_heard(colt, before + [TO_TOWER, around, LAND, VACATE])
+    assert_heard(colt, before + [TO_TOWER, wait, around, LAND, VACATE])
     warned = [h for h in sky.heard if h.callsign == "Ford 2-1"]
     assert [h.text for h in warned] == [
         "Ford 2-1, Tower, you are on the runway without clearance, vacate "

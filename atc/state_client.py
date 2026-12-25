@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import re
 import socket
+import time
 import uuid
 from dataclasses import dataclass
 
@@ -301,3 +302,27 @@ class StateClient:
         if player and (reply.get("result") or {}).get("sent") != "player":
             return False
         return True
+
+
+class LastKnownTraffic:
+    """Every live unit, called for each clearance. When DCS does not answer it
+    serves the last known positions for a minute: with no traffic at all, the
+    brain would take the runway for free."""
+
+    KEEP_S = 60.0
+
+    def __init__(self, state, clock=time):
+        self.state, self.clock = state, clock
+        self._units: list = []
+        self._seen_at = float("-inf")
+
+    def __call__(self) -> list:
+        if self.state is None:
+            return []
+        try:
+            units = self.state.all_units()
+        except (OSError, RuntimeError):
+            fresh = self.clock.monotonic() - self._seen_at < self.KEEP_S
+            return self._units if fresh else []
+        self._units, self._seen_at = units, self.clock.monotonic()
+        return units

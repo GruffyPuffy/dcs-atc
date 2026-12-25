@@ -183,6 +183,7 @@ after an answer repeats the answer.
 | "am I cleared to land / for takeoff?" | "affirm, ..." or "negative, ...", without saying "takeoff" or "cleared" when it is not so |
 | "which exit / entry do I use?", "what's my assigned altitude?", "which way is the break?" | what was assigned |
 | "where am I?", "how far out are we?", "are we inside the control zone?" | from radar |
+| "how high can I go?", "how far to base?", "are there others inbound?" | the cleared altitude, from radar, how many |
 | "minimum safe altitude?", "any high terrain?" | highest ground within 5 miles plus at least 1000 feet, in whole thousands |
 | "where is my wingman?", "where is Colt 2?" | distance and direction from the field |
 | "what channel is Tower on?", "who am I talking to?", "what's my callsign?" | the plain answer |
@@ -773,7 +774,9 @@ Runway heading is computed from the actual threshold-to-threshold bearing when
 both runway ends are defined in `airspace.json` (accurate), falling back to the
 runway number otherwise.
 
-**Wind-based runway.** The active runway follows the wind (see §10): the bot
+**Wind-based runway.** The active runway follows the wind (see §10). It does not
+change while anyone is taxiing out, departing, or in the pattern for the old one,
+for at most 15 minutes (`brain.change_runway`). The bot
 calls `Airfield.set_active_runway()` whenever the weather refreshes, so the
 final-approach, occupancy and go-around checks use the **same** runway (07 or
 25) as the clearances and the ATIS. Without this the checks would keep using the
@@ -803,6 +806,29 @@ being asked. Each fires **once per event** and re-arms when the condition clears
 | **Departure climb** | A departure that checked in with Control while still inside the CTR has now left the zone | "…radar contact, climb to Angels {assigned 12–18}." (Control watches on radar; no report needed) |
 | **Stingray handoff** | A departure that has reached its assigned climb target | "…contact Stingray on channel 3." (Stingray is a real controller — see §11) |
 
+**Deviations** (`deviations.py`). When a pilot does something else than cleared,
+the controller says so once, not on top of another call:
+
+| Deviation | Call |
+| --- | --- |
+| Took off without a clearance | "…you took off without clearance…", then the normal departure |
+| High ground ahead on the way home (at most twice) | "…terrain ahead, climb to 6000 feet immediately." |
+| Flies to another entry than assigned | "…you were assigned Entry East. Continue, report runway in sight." |
+| A climb or descent does not begin within 75 s | "…I show you at 1400 feet, climb to Angels 12." |
+| 50 kt over the speed limit of the control zone | the limit |
+| Much too high for the break or the landing | is not cleared, and told why |
+
+**Wrong readbacks** (`wrong_readbacks.py`). A readback that plainly states
+another value, or claims a clearance nobody gave, is corrected: "negative, hold
+short runway 25". Something left out or garbled is never treated as wrong.
+
+**Misheard words.** One word such as "inbound", "entry" or "base" does not turn a
+departing aircraft into an arrival. A first call to Control from more than 20 NM
+out, flying towards the field, is an arrival also without the word "inbound".
+
+**Formations.** The lead's calls count for the flight: a wingman is not warned
+for the runway or the control zone while the lead is cleared for it.
+
 The altitude-bust check uses a **horizontal-only** containment test
 (`ControlZone.contains_horizontal`) so an aircraft inside the CTR footprint but
 above the ceiling is caught; pilots already talking to Control
@@ -820,17 +846,25 @@ formation can take off together. `Colt 1-1` and `Colt 1-2` are one flight;
 `Colt 2-1` is another, and is not covered by Colt 1's landing clearance.
 
 The bot sequences clearances against **all live traffic** — players *and* AI
-aircraft (`state.all_units()`), not just the pilot it is talking to:
+aircraft (`state.all_units()`), not just the pilot it is talking to. One rule
+stands behind every line-up, takeoff and landing clearance
+(`brain._runway_traffic`):
 
-| Pilot asks | Runway occupied? | Tower replies |
+| Who has the runway | "ready for departure" | On final |
 | --- | --- | --- |
-| "ready for departure" | yes | "hold short, runway 25 is occupied." (stays `Holding`) |
-| "ready for departure" | no | "line up and wait runway 25." |
-| "on final" | yes | "continue approach, traffic on the runway." (stays `Inbound`) |
-| "on final" | no | "cleared to land." |
+| Nobody | "line up and wait runway 25." | "cleared to land." |
+| Somebody is on it | "hold short, runway 25 is occupied." | "continue approach, runway 25 is occupied." |
+| Somebody is in the last turn or on final | "hold short runway 25, traffic on final." | "number 2, traffic ahead on final, continue approach." |
+| Somebody may line up, or asked first | "hold short runway 25, number 2 for departure." | "continue approach, traffic departing." |
 
-So an AI aircraft on the runway blocks a line-up, and one on final ahead of you
-is sequenced. The aircraft being cleared is excluded so it never blocks itself.
+"Line up and wait" that is not used within 2 minutes is taken back when somebody
+else needs the runway. An aircraft without a clearance is sent around a mile out
+when the runway is occupied, and half a mile out when somebody else has it. An
+old clearance never comes back: "say again" repeats a takeoff clearance only on
+the ground, and a landing clearance only before landing.
+
+When DCS does not answer, the last known traffic counts for one minute
+(`LastKnownTraffic`). The aircraft being cleared is excluded so it never blocks itself.
 Without live traffic the bot trusts the pilot (offline behaviour unchanged).
 
 **Callback when the runway clears.** A held pilot is not left hanging: once the
@@ -1623,6 +1657,12 @@ live debugging ("did the bot hear me? what did it reply?").
 Each agency has a **checkbox filter** (Ground / Tower / Control / ATIS), so you
 can hide the ATIS spam and watch just the controller you care about. The log
 keeps the last 200 events.
+
+### Simulation
+
+`simulator.py` shows its test flights on the same page, on port 8091, with an
+orange SIMULATION bar for scenario, pause and speed (see `CONTRIBUTING.md`). A
+live bot never shows it: the bar and `POST /api/simulation` exist only there.
 
 ### Debrief / after-action review
 

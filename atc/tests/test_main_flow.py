@@ -12,14 +12,14 @@ wording can widen the road but never move it.
 To support a new wording, add it to `also` first and watch it fail.
 """
 
-import copy
-import re
 from dataclasses import dataclass, field, replace
 
 import pytest
 
-from brain import AtcBrain, Controller, Phase, Phraseology
+from brain import Controller, Phase
 from callsigns import CallsignRegistry
+from flights import on_07 as _on_07
+from flying import new_brain
 from scenario import Scenario, _bearing_range_point, live_unit
 
 G, T, C, S = (Controller.GROUND, Controller.TOWER, Controller.CONTROL,
@@ -322,26 +322,6 @@ FLIGHT = [
 ]
 
 
-# The same flight on runway 07: out through the east, home from the west.
-_ON_07 = [("25", "07"), ("two five", "zero seven"),
-          ("two, five", "zero, seven"), ("Sierra Echo", "Whiskey"),
-          ("Sierra, Echo", "Whiskey"), ("260", "083"),
-          ("two six zero", "zero eight three"),
-          ("two, six, zero", "zero, eight, three")]
-_SWAP = {"east": "west", "west": "east", "left": "right", "right": "left"}
-
-
-def _on_07(text: str) -> str:
-    for old, new in _ON_07:
-        text = re.sub(re.escape(old), new, text, flags=re.IGNORECASE)
-
-    def swap(match):
-        word = _SWAP[match[0].lower()]
-        return word.capitalize() if match[0][0].isupper() else word
-    return re.sub(r"\b(?:east|west|left|right)\b", swap, text,
-                  flags=re.IGNORECASE)
-
-
 def _step_on_07(step):
     at = {"inbound": _from_field(270, 35, 12000.0, 30.0),
           "Entry": _from_field(248, 8, 1500.0, 70.0),
@@ -359,17 +339,10 @@ SCRIPTS = {"25": FLIGHT, "07": [_step_on_07(step) for step in FLIGHT]}
 
 
 def _new_flight(airfield, runway="25"):
-    airfield = copy.copy(airfield)
-    airfield.set_active_runway(runway)
-    brain = AtcBrain(
-        tower=airfield.tower, runway=runway, phraseology=Phraseology.load(),
-        callsigns=CallsignRegistry(["Colt", "Ford"]), ground=airfield.ground,
-        control=airfield.control, stingray=airfield.stingray,
-        gates=list(airfield.gates), gate_locator=airfield.nearest_gate,
-        airfield=airfield)
-    brain.set_bullseye(42.05, 42.40)
+    brain = new_brain(airfield, runway, CallsignRegistry(["Colt", "Ford"]))
     brain.remember_speaker("Pilot", "Colt 1-1")
-    return Scenario(airfield, brain, callsign="Colt 1-1", speaker="Pilot")
+    return Scenario(brain.airfield, brain, callsign="Colt 1-1",
+                    speaker="Pilot")
 
 
 def _fly(airfield, swap=None, wording="", runway="25"):

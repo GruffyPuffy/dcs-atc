@@ -1368,7 +1368,7 @@ def test_departure_exit_uses_weighted_random_valid_candidates(
 
 def test_departure_exit_variation_is_independent_of_live_traffic(
         monkeypatch, brain, airfield):
-    from tests.scenario import Unit
+    from scenario import Unit
     calls = []
 
     def choose(population, weights, k):
@@ -3952,6 +3952,9 @@ def test_radar_clearance_waits_for_a_free_runway(brain, airfield):
     thr = airfield.runway_threshold(airfield.active_runway)
     blocker = _Unit("AI-1", thr[0], thr[1], airfield.elevation_ft + 10)
     t = _track_on(airfield, inbound, 2.9)
+    # Told once why there is no clearance yet, then left alone.
+    assert "continue approach, runway" in \
+        brain.check_landing_clearance("Colt 1", t, traffic=[blocker])
     assert brain.check_landing_clearance("Colt 1", t, traffic=[blocker]) is None
     assert not brain.pilots["Colt 1"].cleared_landing
     reply = brain.check_landing_clearance("Colt 1", t, traffic=[])

@@ -1447,6 +1447,10 @@ async function tick() {
     drawChatter(data.chatter || [], data.airfield.agencies || []);
     drawDebugMarkers(data.debug_markers || []);
     drawControl(data.control);
+    drawSimulation(data.simulation);
+    if (data.simulation && !data.replay) {
+      fitSimulation(data.aircraft, data.airfield.center);
+    }
     drawDebugMarker(Boolean(data.debug_mark_enabled));
     const err = document.getElementById('error');
     if (data.error) { err.hidden = false; err.textContent = `DCS: ${data.error}`; }
@@ -1499,6 +1503,72 @@ function drawControl(control) {
 function drawDebugMarker(enabled) {
   const button = document.getElementById('debug-mark-btn');
   if (button) button.hidden = !enabled;
+}
+
+// ---- the simulator (simulator.py): banner and controls ----
+
+let simulationTimer = null;
+let simulatedFlights = '';
+
+// Zoom to everyone when aircraft appear, so nobody has to go and look for them.
+function fitSimulation(aircraft, center) {
+  const active = aircraft.filter(a => a.active);
+  const names = active.map(a => a.callsign).sort().join();
+  if (names === simulatedFlights) return;
+  const joined = active.some(a => !simulatedFlights.split(',').includes(a.callsign));
+  simulatedFlights = names;
+  if (!joined) return;
+  map.fitBounds(L.latLngBounds([center, ...active.map(a => [a.lat, a.lon])]),
+                { padding: [60, 60], maxZoom: 14 });
+}
+
+async function sendSimulation(command) {
+  try {
+    await fetch('/api/simulation', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ commands: [command] }),
+    });
+  } catch (e) { /* tick() will surface the state */ }
+  tick();
+}
+
+function fillSelect(select, values, label) {
+  if (select.options.length) return;
+  for (const value of values) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label(value);
+    select.appendChild(option);
+  }
+}
+
+function drawSimulation(sim) {
+  const box = document.getElementById('simulation');
+  if (!box) return;
+  box.hidden = !sim;
+  if (!sim) return;
+  const pause = document.getElementById('simulation-pause');
+  const speed = document.getElementById('simulation-speed');
+  const scenario = document.getElementById('simulation-scenario');
+  fillSelect(speed, sim.speeds, v => `${v}×`);
+  fillSelect(scenario, ['', ...sim.scenarios], v => v || 'start a scenario…');
+  document.getElementById('simulation-info').textContent =
+    `${sim.time} · ${sim.scenario || 'flown by hand'}`;
+  pause.textContent = sim.paused ? 'Run' : 'Pause';
+  if (document.activeElement !== speed) speed.value = String(sim.speed);
+  if (!simulationTimer) {
+    pause.addEventListener('click',
+      () => sendSimulation(pause.textContent === 'Run' ? 'run' : 'pause'));
+    speed.addEventListener('change',
+      () => { sendSimulation(`speed ${speed.value}`); speed.blur(); });
+    scenario.addEventListener('change', () => {
+      if (scenario.value) sendSimulation(`scenario ${scenario.value}`);
+      scenario.value = '';
+    });
+    // Time may run fast here, so look more often than on a real server.
+    simulationTimer = setInterval(tick, 500);
+  }
 }
 
 async function markDebugPoint() {

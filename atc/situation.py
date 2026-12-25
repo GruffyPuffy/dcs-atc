@@ -50,13 +50,19 @@ class Unit:
     category: int = 0
 
 
+# Every tick writes every pilot's state: the defaults are worked out once.
+_DEFAULTS = sorted((name, value)
+                   for name, value in vars(PilotState(callsign="")).items()
+                   if name in _PILOT_FIELDS)
+
+
 def pilot_to_dict(pilot: PilotState) -> dict:
     """The pilot's state as JSON-ready values, leaving out defaults."""
-    fresh = PilotState(callsign=pilot.callsign)
     result = {}
-    for name in sorted(_PILOT_FIELDS):
-        value = getattr(pilot, name)
-        if value == getattr(fresh, name):
+    values = vars(pilot)
+    for name, default in _DEFAULTS:
+        value = values[name]
+        if value == default:
             continue
         if isinstance(value, Phase):
             value = value.value

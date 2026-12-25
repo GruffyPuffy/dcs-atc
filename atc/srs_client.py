@@ -7,6 +7,7 @@ Protocol references:
 """
 
 import json
+import re
 import socket
 import struct
 import threading
@@ -36,6 +37,10 @@ MODULATION_DISABLED = 3
 
 # Minimum quiet interval requested after an ATC transmission. The answer
 # interval is a single bounded turn-taking pause; it is not added to 2s.
+_RUNWAY_CLEARANCE = re.compile(
+    r"\bcleared (?:to land|touch and go|for takeoff)|\bline up and wait")
+_ENDS_CLEARANCE = re.compile(r"\bgo around\b|\bvacate immediately\b")
+OVERTAKEN_S = 5.0  # the longest it takes to make a call into audio
 NORMAL_TX_GAP_SECONDS = 2.0
 
 
@@ -76,6 +81,7 @@ class SrsClient:
         self._tx_metadata: dict[int, tuple[str, float]] = {}
         self._tx_lock = threading.Lock()
         self._tx_not_before: dict[float, float] = {}
+        self._clearance_ended: dict[str, float] = {}  # callsign -> when
         self._tx_thread = None
         self._udp_ready = threading.Event()
         self._running = False
@@ -345,7 +351,8 @@ class SrsClient:
 
     def transmit(self, pcm_48k: bytes, freq_hz: float,
                  wait_after: float = NORMAL_TX_GAP_SECONDS,
-                 emergency: bool = False, label: str = "") -> None:
+                 emergency: bool = False, label: str = "",
+                 to: str = "") -> None:
         """Queue 48 kHz s16 mono PCM for transmission on freq_hz (AM).
         Encodes to 40 ms opus frames (3840 bytes PCM each, like the SRS
         ExternalAudioClient); the TX thread paces them at 40 ms.
@@ -376,10 +383,33 @@ class SrsClient:
         packets += [bytes(p) for p in encoder.encode(None)]
         queued_at = time.monotonic()
         with self._tx_lock:
+            if self._overtaken(label, to, queued_at):
+                return
             self._tx_queue.append((freq_hz, packets, max(0.0, wait_after),
                                    emergency))
             self._tx_metadata[id(packets)] = (label, queued_at)
         self._notify_tx_event("queued", freq_hz, label, 0.0)
+
+    def _overtaken(self, label: str, to: str, now: float) -> bool:
+        """ "Go around" goes first on the air. A runway clearance to the same
+        pilot that was decided before it must then not be spoken any more: not
+        when it is still in the queue, nor when its audio is ready only now
+        (True). Call with the lock held."""
+        if not to:
+            return False
+        if _RUNWAY_CLEARANCE.search(label):
+            return now - self._clearance_ended.get(to, -1e9) < OVERTAKEN_S
+        if _ENDS_CLEARANCE.search(label):
+            self._clearance_ended[to] = now
+            keep = []
+            for item in self._tx_queue:
+                queued = self._tx_metadata.get(id(item[1]), ("", 0.0))[0]
+                if to in queued and _RUNWAY_CLEARANCE.search(queued):
+                    self._tx_metadata.pop(id(item[1]))
+                else:
+                    keep.append(item)
+            self._tx_queue[:] = keep
+        return False
 
     def _notify_tx_event(self, event: str, freq_hz: float, label: str,
                          elapsed: float) -> None:

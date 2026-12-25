@@ -1,0 +1,46 @@
+00:20 Adder 1-1 > ground: Ground, Adder one
+00:20   GROUND: Adder 1-1, Ground.
+00:30 Adder 1-1 > ground: trainer, Adder one, info on
+00:38 Adder 1-1 > ground: Adder one, one ship hornet, on ramp south, with information, November
+00:38   GROUND: Adder 1-1, Ground, runway 25 in use, QNH 2996.
+00:48 Adder 1-1 > ground: 25 in use, QNH 2996, Adder one
+00:48   GROUND: Adder 1-1, Ground, readback correct, advise when ready for clearance.
+00:56 Adder 1-1 > ground: Adder one, ready to copy clearance
+00:56   GROUND: Adder 1-1, Ground, after departure turn left Exit South, 1500 ft or below. High terrain beyond the exit, expect immediate climb.
+01:10 Adder 1-1 > ground: after departure, turn left, exit south, 1,500 feet or below, Adder one
+01:16 Adder 1-1 > ground: Adder one, requesting taxi
+01:16   GROUND: Adder 1-1, Ground, cleared taxi Sierra Echo and hold short runway 25.
+01:26 Adder 1-1 > ground: cleared taxi, CRA, go and hold short, runway 25
+01:38 Adder 1-1 > ground: cleared taxi, Sierra Echo, and hold short, runway 25, Adder one one
+04:30 Adder 1-1 > ground: Adder one, holding short, runway to five.
+04:30   GROUND: Adder 1-1, Ground, contact Tower on channel 7.
+04:38 Adder 1-1 > ground: Adder one, channel seven, push
+04:46 Adder 1-1 > tower: Tower, Adder one, at runway 25, ready for departure
+04:46   TOWER: Adder 1-1, Tower, line up and wait runway 25.
+04:54 Adder 1-1 > tower: line up and wait, runway 25, Adder one
+05:08 * TOWER: Adder 1-1, Tower, left turnout, cleared for takeoff runway 25.
+05:20 Adder 1-1 > tower: left, turn out, cleared for takeoff, runway 25, Adder one
+06:00 Adder 1-1 > tower: Adder one airborne
+07:06 * TOWER: Adder 1-1, Tower, high terrain ahead, climb when clear of the zone, contact Control on channel 8.
+07:12 Adder 1-1 > tower: Adder one, channel 8, push
+07:24 Adder 1-1 > control: Control, Adder one, at 1,300 feet
+07:24   CONTROL: Adder 1-1, Control, radar contact, climb to Angels 12.
+07:32 Adder 1-1 > control: Climbing to Angel 12, Adder one
+08:40 * CONTROL: Adder 1-1, Control, contact Stingray on channel 3.
+08:50 Adder 1-1 > control: Adder one, channel three, push
+09:02 Adder 1-1 > stingray: Staying right, Adder one.
+09:02   STINGRAY: Adder 1-1, Stingray, say again.
+09:12 Adder 1-1 > stingray: Stingray, Adder one
+09:12   STINGRAY: Adder 1-1, Stingray.
+09:32 Adder 1-1 > stingray: Adder one, marking Bulls, 88, 453, Angels, 12, as fragged
+09:32   STINGRAY: Adder 1-1, Stingray, radar contact.
+09:46 Adder 1-1 > stingray: Adder one requesting RTB
+09:46   STINGRAY: Adder 1-1, Stingray, copy, RTB.
+09:52 * STINGRAY: Adder 1-1, Stingray, contact Control on channel 8.
+10:00 Adder 1-1 > stingray: Adder one, channel 8, push
+10:20 Adder 1-1 > control: Control, Adder one
+10:20   CONTROL: Adder 1-1, Control, radar contact, turn left heading 297 to join via Entry East.
+10:32 Adder 1-1 > control: turn left to Niner Niner, join via entry east, Adder one
+10:32   CONTROL: Adder 1-1, Control, negative, heading 297.
+10:44 Adder 1-1 > control: turn heading to Niner Niner, Adder one
+10:44   CONTROL: Adder 1-1, Control, negative, heading 297. No further readback needed. Adder 1-1, Control, descend and maintain 5000 feet.

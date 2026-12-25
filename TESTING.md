@@ -12,7 +12,8 @@ check the log together.
 
 ## 0. Before you fly
 
-- [ ] Offline suite is green: `cd atc && uv run pytest` → **237 passed**
+- [ ] Offline suite is green: `cd atc && uv run pytest`
+- [ ] Whole flights are green: `cd atc && uv run suite.py --random 300`
 - [ ] Start the bot: `./start_bot.sh --debug`
 - [ ] You see the controller table + `[*] Ready.`
 - [ ] Second terminal: `tail -f /tmp/atc_log.txt`

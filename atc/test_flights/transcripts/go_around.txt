@@ -1,0 +1,41 @@
+00:02 Colt 1-1 > control: Kutaisi Control, Colt 1, inbound 30 miles east at Angels 12
+00:02   CONTROL: Colt 1-1, Control, radar contact, fly heading 261 to join via Entry East.
+00:02 Ford 2-1 > ground: Ground, Ford 2, single Hornet on Ramp South with information Oscar
+00:02   GROUND: Ford 2-1, Ground, runway 25 in use, QNH 2992.
+00:04 Colt 1-1 > control: heading 261 to join via Entry East, Colt 1-1
+00:04   CONTROL: Colt 1-1, Control, descend and maintain 5000 feet.
+00:06 Colt 1-1 > control: descending 5000 feet, Colt 1-1
+00:06 Ford 2-1 > ground: Runway 25 in use, QNH 2992, Ford 2
+00:06   GROUND: Ford 2-1, Ground, readback correct, advise when ready for clearance.
+00:10 Ford 2-1 > ground: Ground, Ford 2, ready to copy clearance
+00:10   GROUND: Ford 2-1, Ground, after departure Exit West, 1500 ft or below.
+00:14 Ford 2-1 > ground: After departure Exit West, 1500 ft or below, Ford 2
+00:18 Ford 2-1 > ground: Ground, Ford 2, requesting taxi
+00:18   GROUND: Ford 2-1, Ground, cleared taxi Sierra Echo and hold short runway 25.
+00:22 Ford 2-1 > ground: Cleared taxi Sierra Echo and hold short runway 25, Ford 2
+01:22 * CONTROL: Colt 1-1, Control, descend to 1500 feet.
+01:22 Colt 1-1 > control: descending 1500 feet, Colt 1-1
+03:06 * CONTROL: Colt 1-1, Control, contact Tower on channel 7.
+03:56 Colt 1-1 > tower: Tower, Colt 1, Entry East
+03:56   TOWER: Colt 1-1, Tower, report runway in sight.
+03:56 Ford 2-1 > ground: Ford 2, holding short runway 25
+03:56   GROUND: Ford 2-1, Ground, contact Tower on channel 7.
+03:58 Ford 2-1 > tower: Channel 7, Ford 2
+04:34 Colt 1-1 > tower: Tower, Colt 1, runway in sight
+04:34   TOWER: Colt 1-1, Tower, cleared for left overhead break runway 25.
+04:36 Colt 1-1 > tower: Cleared left overhead break runway 25, Colt 1
+07:16 * TOWER: Colt 1-1, Tower, wind calm, runway 25, cleared to land.
+07:28 Colt 1-1 > tower: Cleared to land runway 25, Colt 1
+07:46 * TOWER: Colt 1-1, Tower, go around, traffic on the runway.
+07:46 Colt 1-1 > tower: Going around, Colt 1
+08:08 * TOWER: Ford 2-1, Tower, you are on the runway without clearance, vacate immediately.
+08:08 Ford 2-1 > tower: Tower, Ford 2, sorry, vacating the runway
+08:08   TOWER: Ford 2-1, Tower, roger, hold short runway 25.
+09:50 * TOWER: Colt 1-1, Tower, wind calm, runway 25, cleared to land.
+10:02 Colt 1-1 > tower: Cleared to land runway 25, Colt 1
+11:26 Colt 1-1 > tower: vacate left, Colt 1-1
+11:34 * TOWER: Colt 1-1, Tower, contact Ground on channel 6.
+11:48 Colt 1-1 > tower: Channel 6, Colt 1
+11:50 Colt 1-1 > ground: Ground, Colt 1, requesting taxi to parking
+11:50   GROUND: Colt 1-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
+11:52 Colt 1-1 > ground: cleared taxi to Ramp South via Bravo November Alpha Whiskey. Colt 1-1

@@ -43,7 +43,8 @@ from phonetics import stt_hint
 from srs_client import SrsClient
 from speech import (is_probably_non_speech, speech_confidence,
                     spell_atc_numbers)
-from state_client import StateClient, norm_identity, resolve_player_unit, slot_callsign
+from state_client import (LastKnownTraffic, StateClient, norm_identity,
+                          resolve_player_unit, slot_callsign)
 import topgun
 from workers import ControllerWorker, SharedState
 from llm import LLMSettings
@@ -501,7 +502,7 @@ def main() -> None:
         # Transmit outside the synthesis lock; the per-agency client queues audio.
         client_for(controller, freq).transmit(
             pcm48k, freq, wait_after=radio_wait,
-            emergency=(radio_policy == "emergency"), label=text)
+            emergency=(radio_policy == "emergency"), label=text, to=callsign)
         audio_duration = len(pcm48k) / (SAMPLE_RATE * 2)
         if callsign:
             with lock:
@@ -691,14 +692,8 @@ def main() -> None:
         ac = unit_for_speaker(who)
         return None if ac is None else live_track(tracker, ac)
 
-    def traffic() -> list:
-        """Every live unit (players + AI), for sequencing clearances."""
-        if state is None:
-            return []
-        try:
-            return state.all_units()
-        except (OSError, RuntimeError):
-            return []
+    # Every live unit (players + AI), for sequencing clearances.
+    traffic = LastKnownTraffic(state)
 
     # One worker thread per controller frequency, sharing the brain + tracker.
     # The lock guards brain/tracker so two controllers can't interleave a
@@ -1125,7 +1120,8 @@ def main() -> None:
             log(f"weather unavailable: {error}")
             return None
         report = build_atis(airfield, weather)
-        brain.set_runway(report.active_runway)
+        # Not under aircraft that are using the old one.
+        report.active_runway = brain.change_runway(report.active_runway)
         # Keep the airfield's active runway in sync too: the go-around, final
         # and runway-occupancy checks all read it, so they must follow the wind
         # (07 vs 25) just like the clearances do.

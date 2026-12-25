@@ -1,0 +1,22 @@
+00:02 Colt 1-1 > control: Kutaisi Control, Colt 1, inbound 40 miles north at Angels 12
+00:02   CONTROL: Colt 1-1, Control, radar contact, fly heading 156 to join via Entry East.
+00:04 Colt 1-1 > control: heading 156 to join via Entry East, Colt 1-1
+00:06 Colt 1-1 > control: descending 3000 feet, Colt 1-1
+00:06   CONTROL: Colt 1-1, Control, negative, descend to 12000 feet.
+00:34 * CONTROL: Colt 1-1, Control, terrain ahead, climb to 12000 feet immediately.
+01:20 * CONTROL: Colt 1-1, Control, terrain ahead, climb to 12000 feet immediately.
+05:38 * CONTROL: Colt 1-1, Control, descend to 1500 feet when clear of high terrain.
+05:58 * CONTROL: Colt 1-1, Control, contact Tower on channel 7.
+06:50 Colt 1-1 > tower: Tower, Colt 1, Entry East
+06:50   TOWER: Colt 1-1, Tower, report runway in sight.
+07:36 Colt 1-1 > tower: Tower, Colt 1, runway in sight
+07:36   TOWER: Colt 1-1, Tower, cleared for left overhead break runway 25.
+07:38 Colt 1-1 > tower: Cleared left overhead break runway 25, Colt 1
+10:20 * TOWER: Colt 1-1, Tower, wind calm, runway 25, cleared to land.
+10:32 Colt 1-1 > tower: Cleared to land runway 25, Colt 1
+11:56 Colt 1-1 > tower: vacate left, Colt 1-1
+12:04 * TOWER: Colt 1-1, Tower, contact Ground on channel 6.
+12:18 Colt 1-1 > tower: Channel 6, Colt 1
+12:20 Colt 1-1 > ground: Ground, Colt 1, requesting taxi to parking
+12:20   GROUND: Colt 1-1, Ground, cleared taxi to Ramp South via Bravo November Alpha Whiskey.
+12:22 Colt 1-1 > ground: cleared taxi to Ramp South via Bravo November Alpha Whiskey. Colt 1-1

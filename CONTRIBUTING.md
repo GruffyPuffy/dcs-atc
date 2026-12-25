@@ -59,6 +59,70 @@ Run it after any change to `brain`/`callsigns`/`phonetics`/`airspace`/`atis`/
 `phraseology`/`workers`/`map_server`. See [`TESTING.md`](TESTING.md) for the
 live test scenario.
 
+## Test flights without DCS
+
+`simulator.py` flies simulated aircraft against the real brain, radar monitor
+and map. Pilots talk in text and ATC answers in text; nothing is transmitted.
+It uses its own port and its own folder, so it can run beside a live bot.
+
+    cd atc
+    uv run simulator.py --scenario three_inbound --speed 5   # watch on :8091
+    uv run simulator.py --scenario all --exit                # just the radio log
+    uv run simulator.py --speed 3                            # fly by hand
+
+The map shows an orange SIMULATION bar with scenario, pause and speed. To play
+the pilots yourself, send commands from another terminal (`help` lists them):
+
+    uv run simulator.py send "add Ford 2-1 at field 60 36 15000 ft" run
+    uv run simulator.py send "Ford 2-1 > control: Control, Ford 2, inbound" "wait 30"
+
+`go` stops the clock when ATC calls you, `wait` keeps it running. Debriefs go to
+`atc/debrief/simulated/`, marked "injected test flight". `cases.py` reads them
+like any other.
+
+### The test suite
+
+`suite.py` flies everything at full speed and checks every word ATC says. Run it
+after every change to the bot:
+
+    uv run suite.py                          # all scenarios, a few seconds
+    uv run suite.py --random 300             # and 300 mixes of random traffic
+    uv run suite.py --random 300 --seed 1000 # 300 others
+    uv run suite.py --seed 17 --show         # one of those, with its radio log
+
+Random traffic is three to six flights at once, some careless; every third mix
+has bad radios, where words are lost or misheard. The same seed always gives the
+same flight. A failure names the time and the broken rule:
+
+- nobody is cleared onto a runway that somebody else is on or was given;
+- nobody hears two agencies at the same moment, a call without their callsign,
+  or the same call four times in three minutes;
+- no altitude leads into the ground;
+- with everybody taking turns on the radio (`airtime.py`), no warning is more
+  than 8 seconds late and no older clearance follows it;
+- a flight by the MA SOP hears no correction at all.
+
+The rules judge by words and positions, never by what the bot believes. `pytest`
+flies all scenarios and 40 random mixes too.
+
+What is said in every scenario on runway 25 is also stored word for word in
+`atc/test_flights/transcripts/`. Read the difference; if the new words are
+better, accept them:
+
+    uv run suite.py --accept too_high    # without a name: all
+
+Lines starting with `# Known issue` at the top say what ATC still does wrong
+there. They are kept; remove one when it is fixed.
+
+Scenarios are functions in `simulator.py`, flown by the pilots in `flights.py`.
+Real flights are scenarios too: they follow the recorded track and say the
+recorded words, without player names. Make one from a debrief with
+
+    uv run recorded.py debrief/tracks_X.json --name real_1205_north
+
+Limits: speech recognition is skipped, talking takes no time while flying (only
+`airtime.py` counts it), the LLM is off, and aircraft taxi in straight lines.
+
 ## Switching between host and container
 
 The bot can also run in its own container (the operator path). Only **one** bot
@@ -93,10 +157,15 @@ working tree without committing, bind-mount it and skip the git update:
   `terrain.py` + `terrain_caucasus.json` (ground heights for altitudes),
   `callsigns.py` + `phonetics.py` (STT tolerance), `airspace.py` + `ctr.py`
   (geometry), `atis.py`, `phraseology.json`, `map_server.py` + `web/` (map),
+  `simulator.py` (test flights without DCS) on `flying.py` (moving aircraft and
+  a simulated clock), `flights.py` (what the pilots fly and say) and
+  `scenario.py` (positions and calls of one pilot), `recorded.py` (real flights
+  from debriefs, stored in `test_flights/`),
   `llm/` (optional help with calls the brain does not understand),
   `workers.py` (per-controller threads), `srs_client.py`, `speech.py`.
-- `atc/tests/` — offline pytest suite (`scenario.py` flies full dialogs,
-  `sky.py` flies moving aircraft through the radar monitor tick by tick).
+- `atc/tests/` — offline pytest suite (`sky.py` sets up the simulated sky of
+  `flying.py` for one test; `test_simulator.py` runs the suite).
+- `atc/suite.py` — the test suite of whole flights, see above.
 - `atc/test_cases/` — situations from real flights, replayed by the suite.
   `atc/cases.py` finds and extracts them from a debrief (see its README).
 - `atc/tests/test_main_flow.py` — the SOP flight, word for word, plus natural

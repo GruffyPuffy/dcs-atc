@@ -21,6 +21,8 @@ from situation import capture as capture_situation
 from state_client import slot_callsign
 
 TICK_S = 2.0
+# How long Control waits for a check-in after Tower's handoff.
+CHECKIN_WAIT_S = 10.0
 # Tower's exit instruction waits until the aircraft is on the ground and slow
 # enough to be a landing rollout, so a touch-and-go is not mistaken for landing.
 # 80 kt gives margin above the DCS airspeed gauge floor (~58 kt) while staying
@@ -75,6 +77,7 @@ class Monitor:
         # TopGun's per-callsign bust timer (close + low + fast held for
         # BUST_HOLD_S).
         self._bust_watch = topgun.BustWatch()
+        self._sent_to_control: dict[str, float] = {}  # callsign -> when
         self.greeted: set[str] = set()  # players already sent the radio setup
         self.seen_players: set[str] = set()
         self.seen_units: dict[str, str] = {}
@@ -134,7 +137,11 @@ class Monitor:
         try:
             players = self.state.aircraft()
             all_units = self.state.all_units()
+            online = {ac.player for ac in players if ac.player}
             with self.lock:
+                for name in self.seen_players - online:
+                    self.brain.forget_readback(
+                        self.brain.callsign_for_speaker(name))
                 # Keep the callsign registry and speaker map in step with
                 # who is actually flying: learn dynamic-slot callsigns, prune
                 # departed players, and seed "player -> callsign" for the
@@ -151,7 +158,6 @@ class Monitor:
                 # name ("Kutaisi_F/A-18C Lot 20_2-") could only mislead it.
                 self.brain.set_active_pilots(
                     self.brain.known_callsigns([ac.player for ac in players]))
-            online = {ac.player for ac in players if ac.player}
             for name in list(self.seen_players - online):
                 self.log(f"PLAYER LEFT: {name}")
                 self.seen_players.discard(name)
@@ -185,6 +191,9 @@ class Monitor:
                         # session, so every new spawn starts with a wholly
                         # fresh phase and task state.
                         self.brain.reset_pilot_state(spawn_callsign)
+                        # Else a pilot who was last seen outside the zone and
+                        # respawns on the ramp is warned for entering it.
+                        self.tracker.forget(spawn_callsign)
                         self.brain.set_spawn_ramp(spawn_callsign, spawn_ramp)
                 if respawned:
                     self.log(f"PLAYER RESPAWN: {ac.player}  "
@@ -273,9 +282,9 @@ class Monitor:
                                                callsign=callsign)
                 on_final = self.airfield.is_on_final(ac.lat, ac.lon, ac.heading)
                 if on_final:
-                    occupied = self.airfield.runway_occupied(
-                        all_units, exclude=ac.player)
                     with self.lock:
+                        occupied = self.brain.landing_too_late(
+                            callsign, tr, all_units, ac.player)
                         call = self.brain.check_final(callsign, on_final,
                                                       occupied, all_units)
                     if call:
@@ -317,8 +326,9 @@ class Monitor:
                                         *RADIO_EMERGENCY_POLICY)
                 # Call back a pilot held for an occupied runway, unprompted,
                 # once it clears (takeoff line-up or landing clearance).
-                busy = self.airfield.runway_occupied(all_units, exclude=ac.player)
                 with self.lock:
+                    busy = self.brain.runway_taken(callsign, tr, all_units,
+                                                   ac.player)
                     clear_call = self.brain.check_runway_clear(callsign, busy)
                 if clear_call:
                     self.log(f"RUNWAY CLEAR: {callsign} ({ac.player})")
@@ -348,6 +358,7 @@ class Monitor:
                 with self.lock:
                     dep_handoff = self.brain.check_departure_handoff(callsign, tr)
                 if dep_handoff:
+                    self._sent_to_control[callsign] = time.monotonic()
                     self.log(f"AIRBORNE: {callsign} ({ac.player}) -> Control")
                     self.speak(dep_handoff, controller=Controller.TOWER,
                                callsign=callsign,
@@ -355,8 +366,12 @@ class Monitor:
                                radio_wait=RADIO_ANSWER_POLICY[1])
                 # Control issues the climb after a check-in, or as a
                 # conservative radar fallback at/beyond the departure exit.
-                with self.lock:
-                    climb = self.brain.check_departure_climb(callsign, tr)
+                # Not right behind Tower's handoff: they get time to check in.
+                climb = None
+                if (time.monotonic() - self._sent_to_control.get(callsign, -99)
+                        >= CHECKIN_WAIT_S):
+                    with self.lock:
+                        climb = self.brain.check_departure_climb(callsign, tr)
                 if climb:
                     self.log(f"CLIMB: {callsign} ({ac.player})")
                     self.speak(climb, freq=self.freq_for(Controller.CONTROL),
@@ -438,6 +453,14 @@ class Monitor:
                                callsign=callsign,
                                radio_policy=RADIO_ANSWER_POLICY[0],
                                radio_wait=RADIO_ANSWER_POLICY[1])
+                # Last, and only if nothing else was said to this pilot: what
+                # they do that was not cleared (deviations.py).
+                with self.lock:
+                    deviation = self.brain.check_deviation(callsign, tr)
+                    policy = self.brain.take_radio_policy()
+                if deviation:
+                    self.log(f"DEVIATION: {callsign} ({ac.player})")
+                    self.speak_to_pilot(callsign, deviation, *policy)
                 # Radar checks above can change state without a radio call.
                 # Emit the pilot's private state trace after all this tick's
                 # checks, with deduplication performed by the brain.

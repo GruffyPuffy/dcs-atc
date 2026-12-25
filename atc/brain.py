@@ -28,11 +28,13 @@ from enum import Enum
 from pathlib import Path
 
 import coach
+import deviations
 import questions
 import smalltalk
 import tactical
 import terrain
 import topgun
+import wrong_readbacks
 from atis import wind_speed_kt
 from callsigns import CallsignRegistry, flight_name
 from ctr import AircraftTrack, CtrEvent
@@ -82,6 +84,10 @@ RADIO_ANSWER_KEYS = frozenset({
     "control_climb", "control_descend", "control_descend_step", "control_descend_step_terrain",
     "control_descend_terrain",
     "control_too_early", "continue_approach", "position_challenge",
+    "hold_short_final", "hold_short_number", "vacating_ack",
+    "continue_number", "continue_departure", "too_high_break",
+    "entry_deviation", "climb_reminder", "descend_reminder",
+    "speed_reminder",
     "tower_position_bra_challenge", "tower_report_position", "vectors",
     "contact_ground", "contact_tower", "contact_tower_from_control",
     "contact_tower_terrain",
@@ -107,6 +113,7 @@ RADIO_ANSWER_KEYS = frozenset({
 RADIO_EMERGENCY_KEYS = frozenset({
     "go_around", "go_around_traffic", "go_around_ack",
     "runway_incursion", "ctr_warning", "altitude_bust",
+    "terrain_alert", "takeoff_uncleared", "takeoff_uncleared_exit",
     "emergency_not_implemented",
 })
 
@@ -185,6 +192,19 @@ PATTERN_ALT_SLOP_FT = 200
 # pilot is cleared with ~1 minute to run before the threshold (debrief
 # 2026-10-18 21:24: the 2 NM backstop would have fired during the flare).
 RADAR_CLEAR_NM = 3.0
+# How close an arrival may come before it is sent around: to a runway with
+# someone on it, and to one that was promised to someone else.
+GO_AROUND_NM = 1.0
+GO_AROUND_WAITING_NM = 0.5
+# A line-up clearance that is not used for this long no longer stops others.
+# A jet just taking off that wants to land again says one of these.
+_COMING_BACK_RE = re.compile(
+    r"\b(?:(?<!others )(?<!other )(?<!anyone )(?<!traffic )inbound|"
+    r"land(?:ing)?|return(?:ing)?|rtb|(?:coming|turning|heading) "
+    r"back|abort\w*|request\w*|pattern|circuit|closed|touch|go(?:ing)? around|"
+    r"on the go|down ?wind|cross ?wind|up ?wind|final|break|emergency)\b")
+RUNWAY_CHANGE_MAX_S = 900.0  # how long traffic may hold up a runway change
+LINE_UP_VALID_S = 120.0
 # A pilot's spoken "on final" is checked primarily against the final-approach
 # wedge. Allow a wide heading spread so wind correction and small alignment
 # inputs do not provoke a false position challenge; the radar landing-clearance
@@ -218,6 +238,11 @@ ANGELS_TOLERANCE = 1
 # A pilot creeping forward to line up right after the Ground->Tower handoff
 # clips the pavement briefly; warning them then is noise, not safety.
 INCURSION_POLLS = 5
+# A pilot who was never told to hold short, only sent to Tower, gets longer.
+INCURSION_POLLS_HOLDING = 12
+DEVIATION_WAIT_S = 6.0
+# Above this, an arrival is told to descend before the overhead break.
+BREAK_MAX_ALT_FT = 4500
 
 # Spoken number words -> digits. STT writes what it *hears*, so a clearance
 # figure arrives as words ("runway seven", "QNH two nine nine six") while every
@@ -309,7 +334,8 @@ _ROLL_TO_RUNWAY_RE = re.compile(
 # "What's my assigned altitude?"
 _ALTITUDE_QUESTION_RE = re.compile(
     r"\b(?:what(?:'s|s| is| was)?|which|confirm|say)\s+(?:\w+\s+){0,2}"
-    r"(?:altitude|angels|level)\b(?!\D*\d)")
+    r"(?:altitude|angels|level)\b(?!\D*\d)"
+    r"|\bhow (?:high|low) (?:can|may|am|are|do) (?:i|we)\b")
 # A pilot introducing themselves on the ramp, as opposed to a taxi call.
 _ATIS_LETTER_RE = re.compile(
     r"\b(?:information|info)\s*,?\s*(?:[a-z]\b|alpha|bravo|charlie|delta|echo|"
@@ -1161,6 +1187,7 @@ class PilotState:
     # Tower approved a touch-and-go and is waiting for the aircraft to report
     # airborne/on-the-go before treating a later final as a full-stop landing.
     touch_and_go_pending: bool = False
+    touch_and_go_seen: bool = False  # on the runway for it
     descend_issued: bool = False  # Control has issued the descent to 1500 ft
     descend_intermediate: bool = False  # Control issued the far-out step-down
     descend_step_ft: int = 0  # the altitude of the latest step-down
@@ -1202,6 +1229,9 @@ class PilotState:
     # clears. `*_ready_announced` fires the unprompted "runway is clear" once.
     awaiting_takeoff: bool = False
     awaiting_landing: bool = False
+    # When Tower told them to hold short, and to line up: the runway queue.
+    holding_since: float = 0.0
+    line_up_at: float = 0.0
     takeoff_ready_announced: bool = False
     landing_ready_announced: bool = False
     # The pilot has read back "line up and wait" but is not yet lined up on the
@@ -1363,6 +1393,13 @@ class AtcBrain:
         self._unparsed_say_again = False
         self._next_departure_climb_angels = DEPARTURE_CLIMB_ANGELS_MIN
         self.terrain = terrain.for_airfield(airfield)
+        # For `check_deviation`: what the radar saw of each pilot before, and
+        # when ATC last called them.
+        self._watched: dict[str, deviations.Watch] = {}
+        self._called_at: dict[str, float] = {}
+        self._runway_change_since: float | None = None
+        # Wrong readbacks: callsign -> (what was corrected, how often, when).
+        self._corrected: dict[str, tuple[str, int, float]] = {}
         self._mission_time: tuple[float, float] | None = None
         self.wind = "calm"  # spoken phrase, updated from live weather
         self.wind_dir = 0.0  # meteorological FROM, degrees
@@ -1564,6 +1601,8 @@ class AtcBrain:
         if not callsign:
             return
         self.pilots.pop(callsign, None)
+        self._watched.pop(callsign, None)
+        self._corrected.pop(callsign, None)
         self.disarm_topgun(callsign)
 
     def known_callsigns(self, players: list[str]) -> list[str]:
@@ -1866,6 +1905,32 @@ class AtcBrain:
         if runway and runway != self.runway:
             self.runway = runway
 
+    def change_runway(self, runway: str) -> str:
+        """The wind asks for another runway: change to it when nobody is
+        taxiing out, departing or in the pattern for the old one, or at the
+        latest after RUNWAY_CHANGE_MAX_S. Returns the runway in use."""
+        now = time.monotonic()
+        if not runway or runway == self.runway:
+            self._runway_change_since = None
+            return self.runway
+        if self._runway_change_since is None:
+            self._runway_change_since = now
+        if (now - self._runway_change_since >= RUNWAY_CHANGE_MAX_S
+                or not any(map(self._committed_to_runway,
+                               list(self.pilots.values())))):
+            self._runway_change_since = None
+            self.set_runway(runway)
+        return self.runway
+
+    @staticmethod
+    def _committed_to_runway(pilot: PilotState) -> bool:
+        if pilot.landing_handoff_announced:
+            return False
+        if pilot.phase in (Phase.INBOUND, Phase.LANDING):
+            return pilot.break_cleared or pilot.checked_in_at == "tower"
+        return pilot.phase in (Phase.TAXI, Phase.HOLDING, Phase.LINEUP,
+                               Phase.TAKEOFF)
+
     def set_wind(self, direction: float, speed: float) -> None:
         """Update the spoken wind (MA SOP: "270, 2 knots"; calm below ~1 kt).
 
@@ -1917,6 +1982,7 @@ class AtcBrain:
     def _say(self, key: str, callsign: str, agency: str | None = None,
              **fields: object) -> str:
         self._radio_policy = radio_policy_for_key(key)
+        self._called_at[callsign] = time.monotonic()
         # The radio address is configurable per airfield. MA currently wants
         # the lead's individual element callsign (Adder 1-1) for both solo and
         # multi-ship flights. Legacy airfields can retain the formation-based
@@ -2021,6 +2087,11 @@ class AtcBrain:
             pilot.readback_reminder_deadline = (
                 time.monotonic() + READBACK_REMINDER_DELAY_SEC
                 if self._join_readback_owed(pilot) else None)
+
+    def forget_readback(self, callsign: str) -> None:
+        """The pilot left the server: nobody is there to read back."""
+        if callsign in self.pilots:
+            self.pilots[callsign].readback_reminder_deadline = None
 
     def pop_due_readback_reminders(self, now: float | None = None) -> list[str]:
         """Consume reminders that became due; each clearance fires once."""
@@ -2804,6 +2875,179 @@ class AtcBrain:
                 slot_callsign(unit.callsign), departing)]
         return self.airfield.runway_occupied(traffic, exclude=exclude or None)
 
+    # ---------- the runway queue ----------
+
+    def _runway_traffic(self, traffic: list | None, callsign: str,
+                        speaker: str, clearance: str,
+                        track: AircraftTrack | None = None) -> tuple[str, int]:
+        """Who has the runway before `callsign`: (reason, number in line).
+
+        The one rule behind every line-up, takeoff and landing clearance.
+        `clearance` is "line up", "takeoff" or "land". The reason is "" when
+        the runway is theirs, else "occupied" (someone is on it), "departing"
+        (someone may enter it, or asked before) or "final" (someone is landing).
+        A flight shares its clearances, so its own members never count.
+        """
+        departing = "" if clearance == "land" else callsign
+        if self._runway_busy(traffic, exclude=speaker, departing=departing):
+            return "occupied", 2
+        if not traffic or self.airfield is None:
+            return "", 1
+        me = self._pilot(callsign)
+        miles = self._miles_to_threshold(track) if track else 0.0
+        leaving = landing = 0
+        for unit in traffic:
+            pilot = self._pilot_of(unit)
+            name = pilot.callsign if pilot else slot_callsign(unit.callsign)
+            if (speaker and speaker in (unit.player, unit.callsign)
+                    or name == callsign or self._same_flight(name, callsign)):
+                continue
+            left = self._miles_to_threshold(unit)
+            if self._lands_next(unit, pilot, left):
+                if clearance == "land":
+                    landing += (pilot is not None and pilot.cleared_landing
+                                or left < miles)
+                else:
+                    landing += clearance == "line up" or left < 1.5
+            elif clearance != "takeoff" and self._departs_next(
+                    unit, pilot, me if clearance == "line up" else None):
+                leaving += 1
+        if landing:
+            return "final", landing + 1
+        return ("departing" if leaving else ""), leaving + 1
+
+    def _straight_miles(self, unit) -> float:
+        threshold = self.airfield.runway_threshold(self.runway)
+        return (bearing_distance(unit.lat, unit.lon, *threshold)[1]
+                if threshold else 99.0)
+
+    def _miles_to_threshold(self, unit) -> float:
+        """How far an arrival has left to fly: straight in on final, and
+        around the turn from abeam the threshold."""
+        threshold = self.airfield.runway_threshold(self.runway)
+        if threshold is None:
+            return 99.0
+        bearing, miles = bearing_distance(unit.lat, unit.lon, *threshold)
+        off = abs((bearing - self.airfield.runway_heading(self.runway) + 180)
+                  % 360 - 180)
+        return miles if off < 30 else miles * (1 + off / 45)
+
+    def _lands_next(self, unit, pilot: PilotState | None,
+                    miles: float) -> bool:
+        """Is this aircraft in the last turn or on final, to land?"""
+        above = unit.alt_ft - self.airfield.elevation_ft
+        if (pilot and pilot.go_around_issued
+                or self._straight_miles(unit) > 3.0):
+            return False
+        established = self.airfield.is_established_final(
+            unit.lat, unit.lon, getattr(unit, "heading", 0.0), self.runway)
+        off = abs((getattr(unit, "heading", 0.0)
+                   - self.airfield.runway_heading(self.runway) + 180) % 360 - 180)
+        if (pilot and pilot.phase == Phase.LANDING and pilot.cleared_landing
+                and self._straight_miles(unit) < 1.5 and off < 90):
+            return True  # also a little beside the final; not flying away
+        if pilot and pilot.phase in (Phase.INBOUND, Phase.LANDING) and (
+                pilot.cleared_landing or pilot.touch_and_go_pending
+                or pilot.radar_pattern_seen):
+            return (self.airfield.in_pattern_turn(unit.lat, unit.lon,
+                                                  self.runway)
+                    # The end of the turn too, before the nose is around.
+                    or self.airfield.is_on_final(
+                        unit.lat, unit.lon, getattr(unit, "heading", 0.0),
+                        self.runway, max_heading_offset_deg=120.0))
+        if above < 100:
+            return False
+        if pilot and pilot.break_cleared and not pilot.pattern_flown:
+            return False  # still on the way to the break, at pattern altitude
+        return established and above < 400 * miles + 300
+
+    def _departs_next(self, unit, pilot: PilotState | None,
+                      me: PilotState | None) -> bool:
+        """May this aircraft enter the runway, or did it ask before `me`?"""
+        if (pilot is None or unit.alt_ft - self.airfield.elevation_ft > 100
+                or not self.airfield.is_holding_short(unit.lat, unit.lon)):
+            return False
+        if pilot.phase == Phase.LINEUP:
+            # Someone who fell asleep at the holding point blocks nobody.
+            return time.monotonic() - pilot.line_up_at < LINE_UP_VALID_S
+        return bool(me and pilot.awaiting_takeoff
+                    and (not me.awaiting_takeoff
+                         or pilot.holding_since < me.holding_since))
+
+    def _line_up_or_hold(self, callsign: str, pilot: PilotState,
+                         traffic: list | None, speaker: str) -> str:
+        """The answer to a pilot at the holding point who is ready."""
+        reason, number = self._runway_traffic(traffic, callsign, speaker,
+                                              "line up")
+        if not reason:
+            return self._line_up(callsign, pilot)
+        # Held: remember it so the bot calls them back, unprompted, when the
+        # runway is theirs (see check_runway_clear).
+        if not pilot.awaiting_takeoff:
+            pilot.holding_since = time.monotonic()
+        pilot.phase = Phase.HOLDING
+        pilot.awaiting_takeoff = True
+        pilot.takeoff_ready_announced = False
+        return self._say({"occupied": "hold_short_traffic",
+                          "final": "hold_short_final",
+                          "departing": "hold_short_number"}[reason],
+                         callsign, number=number)
+
+    def _line_up(self, callsign: str, pilot: PilotState) -> str:
+        pilot.phase = Phase.LINEUP
+        pilot.awaiting_takeoff = False
+        pilot.line_up_at = time.monotonic()
+        return self._say("line_up", callsign)
+
+    def _line_up_expired(self, callsign: str, pilot: PilotState,
+                         track: AircraftTrack, traffic: list | None,
+                         speaker: str) -> str | None:
+        """Take back a line-up clearance that was not used, when somebody else
+        needs the runway. Without one it stays valid."""
+        if (time.monotonic() - pilot.line_up_at < LINE_UP_VALID_S
+                or not pilot.line_up_at
+                or self.airfield.runway_occupied([track])
+                or not self._runway_traffic(traffic, callsign, speaker,
+                                            "line up")[0]):
+            return None
+        pilot.lineup_readback = False
+        return self._line_up_or_hold(callsign, pilot, traffic, speaker)
+
+    def _continue_approach(self, callsign: str, pilot: PilotState,
+                           reason: str, number: int) -> str:
+        """Held on approach: the bot clears them when the runway is theirs."""
+        pilot.phase = Phase.INBOUND
+        pilot.awaiting_landing = True
+        pilot.landing_ready_announced = False
+        return self._say({"occupied": "continue_approach",
+                          "final": "continue_number",
+                          "departing": "continue_departure"}[reason],
+                         callsign, number=number)
+
+    def runway_taken(self, callsign: str, track: AircraftTrack | None,
+                     traffic: list | None, speaker: str) -> bool:
+        """For the radar: must this pilot, held before, wait longer?"""
+        pilot = self._pilot(callsign)
+        if not (pilot.awaiting_takeoff or pilot.awaiting_landing):
+            return self._runway_busy(traffic, exclude=speaker)
+        return bool(self._runway_traffic(
+            traffic, callsign, speaker,
+            "line up" if pilot.awaiting_takeoff else "land", track)[0])
+
+    def landing_too_late(self, callsign: str, track: AircraftTrack,
+                         traffic: list | None, speaker: str) -> bool:
+        """For the radar: is it too late for the runway to become free?
+
+        On the runway: a mile out. Somebody else has it: over the threshold.
+        """
+        miles = self._miles_to_threshold(track)
+        if self._runway_busy(traffic, exclude=speaker):
+            return miles <= GO_AROUND_NM
+        pilot = self._pilot(callsign)
+        return (miles <= GO_AROUND_WAITING_NM and pilot.awaiting_landing
+                and not pilot.cleared_landing
+                and self.runway_taken(callsign, track, traffic, speaker))
+
     def handle(self, text: str, track: AircraftTrack | None = None,
                controller: Controller = Controller.TOWER,
                traffic: list | None = None,
@@ -3029,7 +3273,7 @@ class AtcBrain:
                                             controller)
             readback_cue = re.search(
                 r"\b(say again|repeat|readback|read back|copy|roger|wilco|cleared|clear|"
-                r"hold short|line up|lined up|after departure|turn|heading|"
+                r"hold short|line up|lined up|lining up|after departure|turn|heading|"
                 r"descend|climb|angels|exit|via|runway|qnh|in use)\b", low)
             if _LAST_CLEARANCE_RE.search(low):
                 readback_cue = True
@@ -3053,8 +3297,33 @@ class AtcBrain:
                                   low)
                 and not _LAST_CLEARANCE_RE.search(low)):
             pilot.readback_replay = ""
-        reply = self._dispatch(callsign, pilot, low, track, controller, traffic,
-                               speaker, report_kind=report_kind)
+        reply = (self._correct_readback(callsign, pilot, low, track, controller)
+                 if self.airfield is not None else None)
+        if reply is None:
+            departing = (self._on_the_ground(track) and pilot.phase in (
+                             Phase.HOLDING, Phase.LINEUP, Phase.TAKEOFF)
+                         or track is not None and pilot.phase == Phase.TAKEOFF
+                         and not _COMING_BACK_RE.search(low))
+            before = dict(vars(pilot)) if departing else None
+            reply = self._dispatch(callsign, pilot, low, track, controller,
+                                   traffic, speaker, report_kind=report_kind)
+            if (before and controller == Controller.TOWER
+                    and pilot.phase in (Phase.INBOUND, Phase.LANDING)):
+                # One misheard word ("base", "inbound", "entry") does not make
+                # an arrival of a jet that is departing.
+                vars(pilot).update(before)
+                self._unparsed_say_again = True
+                reply = self._say("say_again", callsign,
+                                  agency=self._agency(controller))
+            item, _, at = self._corrected.get(callsign, ("", 0, 0.0))
+            if item and time.monotonic() - at > 60:
+                self._corrected.pop(callsign)
+            elif (item and reply == ""
+                    and self._readback_item(low, item) is None):
+                # Silence would leave them unsure whether it is right now.
+                self._corrected.pop(callsign)
+                reply = self._say("readback_correct", callsign,
+                                  agency=self._agency(controller))
         if (self._unparsed_say_again and readback_was_pending
                 and len(low.split()) <= 10):
             # A short call we could not understand does not settle the
@@ -3099,6 +3368,25 @@ class AtcBrain:
                                                 proper=proper)
         return reply
 
+    def _correct_readback(self, callsign: str, pilot: PilotState, low: str,
+                          track: AircraftTrack | None,
+                          controller: Controller) -> str | None:
+        """Correct a readback of another value than cleared; None if there is
+        nothing to correct. After the usual retries the flight goes on."""
+        item = wrong_readbacks.find(
+            self, pilot, low, controller.value,
+            track is None or self._on_the_ground(track))
+        if not item:
+            return None
+        before, times, _ = self._corrected.get(callsign, ("", 0, 0.0))
+        times = times + 1 if before == item else 1
+        if times > self.readback_retries + 1:
+            self._corrected.pop(callsign, None)
+            return None
+        self._corrected[callsign] = item, times, time.monotonic()
+        pilot.last_readback = True
+        return self._readback_failure_reply(callsign, item, controller, times)
+
     def _small_talk_kind(self, text: str, controller: Controller) -> str:
         """Noise, thanks, goodbye or greeting; "" for a call with content."""
         body = self._radio_request_body(text, controller)
@@ -3114,7 +3402,10 @@ class AtcBrain:
         # Agency names are cut off both ends of the body, but "what channel is
         # Stingray" ends with one.
         question = (questions.parse(self._radio_request_body(text, controller))
-                    or questions.parse(self.callsigns.strip(text)))
+                    or questions.parse(self.callsigns.strip(text))
+                    # A callsign that was lost or misheard: ", Pontiac".
+                    or questions.parse(re.sub(
+                        r",\s*[\w'-]+(?:\s+[\w-]+)?\W*$", "", text)))
         if question is None and self._friendly_request("", text.lower()):
             # "Where is Colt 2, Colt 1": the callsigns are part of the question.
             if questions.is_where(self._radio_request_body(text, controller)):
@@ -3179,6 +3470,9 @@ class AtcBrain:
             return info(f"your {kind} is "
                         + (self._exit_label(gate) if kind == "exit" else gate))
         if kind == "altitude":
+            if pilot.phase == Phase.AIRBORNE and pilot.climb_issued:
+                return info(f"your climb is to Angels "
+                            f"{pilot.departure_climb_angels}")
             if pilot.phase in (Phase.CLEARANCE, Phase.TAXI, Phase.HOLDING,
                                Phase.LINEUP, Phase.TAKEOFF) and pilot.exit_gate:
                 limit = self.phraseology.variables.get("altitude", "1500 ft")
@@ -3229,9 +3523,9 @@ class AtcBrain:
                           track: AircraftTrack | None) -> str:
         """ "Am I cleared to land?" The word "cleared" is only used for yes."""
         if kind == "cleared_land":
-            if pilot.cleared_landing:
-                return f"affirm, runway {self.runway}, cleared to land"
             if pilot.phase in (Phase.INBOUND, Phase.LANDING):
+                if pilot.cleared_landing:
+                    return f"affirm, runway {self.runway}, cleared to land"
                 return "negative, continue approach"
             return "negative"
         if pilot.phase == Phase.TAKEOFF and (
@@ -3288,7 +3582,16 @@ class AtcBrain:
                     + self._relative_words(near, track))
         if kind == "sequence":
             if self._on_the_ground(track):
-                return "report ready for departure when holding short"
+                if self._pilot(callsign).phase not in (Phase.HOLDING,
+                                                       Phase.LINEUP):
+                    return "report ready for departure when holding short"
+                reason, number = self._runway_traffic(
+                    traffic, callsign, speaker, "line up")
+                if reason == "departing":
+                    return f"you are number {number} for departure"
+                return "you are number 1 for departure" + {
+                    "occupied": f", runway {self.runway} is occupied",
+                    "final": ", traffic on final"}.get(reason, "")
             ahead = [u for u in flying
                      if ctr.contains(u.lat, u.lon, u.alt_ft)
                      and ctr.distance_nm(u.lat, u.lon) < track.distance_nm
@@ -3317,11 +3620,15 @@ class AtcBrain:
 
     def _phase_of(self, unit) -> Phase | None:
         """The phase of a live unit that is a pilot we have talked to."""
+        pilot = self._pilot_of(unit)
+        return pilot.phase if pilot else None
+
+    def _pilot_of(self, unit) -> PilotState | None:
+        """The pilot in a live unit, if we have talked to them."""
         player = getattr(unit, "player", "")
         name = self.callsign_for_speaker(player) if player else ""
-        pilot = self.pilots.get(name) or self.pilots.get(
+        return self.pilots.get(name) or self.pilots.get(
             slot_callsign(unit.callsign))
-        return pilot.phase if pilot else None
 
     def _relative_words(self, units: list, track: AircraftTrack) -> str:
         """The nearest unit: "2 o'clock, 5 miles, Angels 8"."""
@@ -3575,14 +3882,20 @@ class AtcBrain:
                 return pilot.control_replay
             # Never repeat another agency's words: Control answering "say
             # again" with Tower's takeoff clearance would be wrong and unsafe.
-            # A takeoff clearance ends when the aircraft has left the runway.
-            taking_off = pilot.phase in (Phase.LINEUP, Phase.TAKEOFF)
+            # A clearance for the runway is over once it has been used.
+            taking_off = pilot.phase in (Phase.LINEUP, Phase.TAKEOFF) and (
+                track is None or self._on_the_ground(track))
+            landing = (pilot.phase in (Phase.INBOUND, Phase.LANDING)
+                       and pilot.cleared_landing)
             others = {self.ground_short, self.tower_short, self.control_short,
                       self.stingray_short} - {self._agency(controller)}
 
             def repeatable(text: str) -> bool:
                 return (bool(text)
                         and (taking_off or "takeoff" not in text)
+                        and (landing or "cleared to land" not in text)
+                        and (pilot.phase == Phase.LINEUP
+                             or "line up and wait" not in text)
                         and not any(re.search(rf", {re.escape(other)}[,.]", text)
                                     for other in others))
 
@@ -3663,8 +3976,8 @@ class AtcBrain:
         # Only expected in phases where a readback is actually due.
         readback = re.search(
             r"\b(readback|read back|copy|roger|wilco|cleared|hold short|line up|"
-            r"lined up|waiting|turn|heading|descend|descent|climb|angels|exit|"
-            r"via|in use|qnh|q\.?n\.?h\.?)\b",
+            r"lined up|lining up|waiting|turn|heading|descend|descent|climb|"
+            r"angels|exit|via|in use|qnh|q\.?n\.?h\.?)\b",
             low)
         if readback and pilot.readback_pending and pilot.phase == Phase.LINEUP:
             # Readback of "line up and wait". The takeoff clearance is NOT given
@@ -4322,6 +4635,18 @@ class AtcBrain:
             return self._check_readback(callsign, pilot, low,
                                         pilot.last_clearance or pilot.last_reply,
                                         Controller.GROUND)
+        # "Ready to copy", or only "ready": for what comes next.
+        body = self.callsigns.strip(low).strip(" .,!")
+        body = re.sub(r"\bready copy$", "ready to copy", body)
+        if re.search(r"\bready to copy$", body) or (
+                re.fullmatch(r"(?:ground\W+)?(?:i am |we are |i'm |we're )?ready",
+                             body)
+                and pilot.phase == Phase.IDLE and not pilot.info_issued):
+            low = body + " clearance" if "copy" in body else "ready for clearance"
+        elif (pilot.phase == Phase.CLEARANCE and not pilot.readback_pending
+                and re.fullmatch(r"(?:ground\W+)?(?:i am |we are |i'm |we're )?"
+                                 r"ready", body)):
+            low = "request taxi"
         # A clearance *request*: "ready to copy clearance", "request clearance",
         # "requesting IFR". Distinguished from a *readback* (handled above) by
         # the request verb, so "cleared taxi" / "request taxi" no longer fall in
@@ -4436,6 +4761,13 @@ class AtcBrain:
             or (not pilot.readback_pending and not pilot.parking_cleared
                 and _AT_RUNWAY_RE.search(low)))
         hold_short_readback = bool(re.search(r"\bhold short\b", low))
+        # The taxi clearance read back once more, after it was accepted.
+        if (pilot.phase == Phase.TAXI and not pilot.readback_pending
+                and hold_short_readback and not holding_short_report
+                and re.search(r"\btaxi\b", low)
+                and "taxi" in pilot.last_clearance
+                and self._readback_item(low, pilot.last_clearance) is None):
+            return ""
         if (pilot.phase == Phase.TAXI
                 and (holding_short_report
                      or (hold_short_readback and not pilot.readback_pending))):
@@ -4595,6 +4927,12 @@ class AtcBrain:
                 pilot.cleared_inbound = True
                 return self._say("report_runway_in_sight", callsign)
             return self._say("roger", callsign, agency=self.tower_short)
+        # Told off the runway, and on the way: they still need a clearance.
+        if (pilot.incursion_warned or pilot.phase == Phase.HOLDING) and re.search(
+                r"\b(?:vacat\w+|leaving|off|exiting|clear of) (?:the )?runway\b",
+                low):
+            pilot.phase = Phase.HOLDING
+            return self._say("vacating_ack", callsign)
         # "ready for departure/takeoff" is unambiguous; a bare "ready" only
         # counts once Ground has advanced the phase (avoids false positives).
         # Master Arms: Tower answers with "line up and wait"; the takeoff
@@ -4636,17 +4974,7 @@ class AtcBrain:
             if track is not None and self.airfield is not None \
                     and not self.airfield.is_holding_short(track.lat, track.lon):
                 return self._challenge(callsign, self.tower_short, track)
-            # Traffic: do not let them line up if the runway is occupied.
-            if self._runway_busy(traffic, exclude=speaker,
-                                     departing=callsign):
-                pilot.phase = Phase.HOLDING
-                # Held: remember it so the bot calls them back, unprompted, when
-                # the runway clears (see check_runway_clear).
-                pilot.awaiting_takeoff = True
-                pilot.takeoff_ready_announced = False
-                return self._say("hold_short_traffic", callsign)
-            pilot.phase = Phase.LINEUP
-            return self._say("line_up", callsign)
+            return self._line_up_or_hold(callsign, pilot, traffic, speaker)
         if re.search(r"\bready\b", low) and pilot.phase in (
                 Phase.TAXI, Phase.HOLDING, Phase.CLEARANCE, Phase.LINEUP):
             if pilot.phase == Phase.LINEUP:
@@ -4662,14 +4990,7 @@ class AtcBrain:
                 pilot.phase = Phase.TAKEOFF
                 pilot.awaiting_takeoff = False
                 return self._takeoff_clearance(callsign, pilot)
-            if self._runway_busy(traffic, exclude=speaker,
-                                 departing=callsign):
-                pilot.phase = Phase.HOLDING
-                pilot.awaiting_takeoff = True
-                pilot.takeoff_ready_announced = False
-                return self._say("hold_short_traffic", callsign)
-            pilot.phase = Phase.LINEUP
-            return self._say("line_up", callsign)
+            return self._line_up_or_hold(callsign, pilot, traffic, speaker)
         # Holding short report addressed to Tower (the pilot may switch frequency
         # before Ground hands them over, or simply repeat where they are). Tower
         # owns the runway, so answer the report rather than "say again" (debrief
@@ -4680,14 +5001,7 @@ class AtcBrain:
             if track is not None and self.airfield is not None \
                     and not self.airfield.is_holding_short(track.lat, track.lon):
                 return self._challenge(callsign, self.tower_short, track)
-            if self._runway_busy(traffic, exclude=speaker,
-                                     departing=callsign):
-                pilot.phase = Phase.HOLDING
-                pilot.awaiting_takeoff = True
-                pilot.takeoff_ready_announced = False
-                return self._say("hold_short_traffic", callsign)
-            pilot.phase = Phase.LINEUP
-            return self._say("line_up", callsign)
+            return self._line_up_or_hold(callsign, pilot, traffic, speaker)
         # A go-around is a real state transition, not an optional pattern
         # status call. Acknowledge it and re-arm the next landing clearance.
         # In the arrival flow, a bare "airborne" / "wheels up" report means
@@ -4704,6 +5018,7 @@ class AtcBrain:
                           r"off the ground|on the go)\b", low))
         if explicit_go_around or arrival_liftoff:
             repeated = pilot.go_around_issued
+            pilot.awaiting_landing = False
             pilot.phase = Phase.INBOUND
             pilot.cleared_landing = False
             pilot.landing_clearance_readback_received = False
@@ -4762,6 +5077,7 @@ class AtcBrain:
             pilot.radar_pattern_seen = False
             pilot.go_around_circuit = True
             pilot.touch_and_go_pending = True
+            pilot.touch_and_go_seen = False
             pilot.awaiting_landing = False
             pilot.landing_ready_announced = False
             pilot.landing_handoff_announced = False
@@ -4847,6 +5163,11 @@ class AtcBrain:
                 return self._say("go_around_continue_circuit", callsign)
             if pilot.break_cleared or pilot.cleared_landing:
                 return ""
+            if track is not None and track.alt_ft > BREAK_MAX_ALT_FT \
+                    and self._watch(callsign).once("too high"):
+                return self._say("too_high_break", callsign,
+                                 actual=round(track.alt_ft / 100) * 100,
+                                 altitude=f"{PATTERN_ALT_FT} feet")
             pilot.phase = Phase.LANDING
             pilot.radar_pattern_seen = False
             pilot.break_cleared = True
@@ -4931,6 +5252,11 @@ class AtcBrain:
                 return self._say("tower_continue_entry", callsign, gate=gate)
             pilot.phase = Phase.LANDING
             pilot.cleared_inbound = True
+            if (is_entry_report and spoken_gate and pilot.arrival_join_issued
+                    and pilot.entry_gate not in ("", spoken_gate)
+                    and self._watch(callsign).once("entry")):
+                return self._say("entry_deviation", callsign,
+                                 assigned_gate=pilot.entry_gate)
             return self._say("report_runway_in_sight", callsign)
         # Overhead-break calls. "overhead break" / "initial" is the request for
         # the break clearance. "in the break" and "turning final" are optional
@@ -4988,11 +5314,10 @@ class AtcBrain:
                 if not in_turn and not established_final:
                     return self._challenge(callsign, self.tower_short, track)
             pilot.pattern_flown = True
-            if self._runway_busy(traffic, exclude=speaker):
-                pilot.phase = Phase.INBOUND
-                pilot.awaiting_landing = True
-                pilot.landing_ready_announced = False
-                return self._say("continue_approach", callsign)
+            reason, number = self._runway_traffic(
+                traffic, callsign, speaker, "land", track)
+            if reason:
+                return self._continue_approach(callsign, pilot, reason, number)
             return self._issue_landing_clearance(callsign, pilot)
         # Other pattern position reports (MA: optional, no reply). “Downwind”,
         # “upwind”, and “crosswind” are status only. “Turning final” was
@@ -5104,16 +5429,17 @@ class AtcBrain:
                                                       max_heading_offset_deg=(
                                                           ON_FINAL_REPORT_HEADING_TOLERANCE_DEG)):
                 return self._challenge(callsign, self.tower_short, track)
+            if track is not None and self.airfield is not None \
+                    and self._too_high_to_land(track):
+                return self._challenge(callsign, self.tower_short, track)
             # A valid on-final report is also beyond the break stage. This
             # arms the close-in runway-traffic monitor if clearance must wait.
             pilot.pattern_flown = True
             # Traffic: if the runway is occupied, sequence instead of clearing.
-            if self._runway_busy(traffic, exclude=speaker):
-                pilot.phase = Phase.INBOUND
-                # Held on approach: the bot re-clears when the runway clears.
-                pilot.awaiting_landing = True
-                pilot.landing_ready_announced = False
-                return self._say("continue_approach", callsign)
+            reason, number = self._runway_traffic(
+                traffic, callsign, speaker, "land", track)
+            if reason:
+                return self._continue_approach(callsign, pilot, reason, number)
             return self._issue_landing_clearance(callsign, pilot)
         if re.search(r"\binbound\b|\bon approach\b|\blanding\b|\bentry\b|"
                      r"\brequest(?:ing)?\s+(?:to\s+)?land\b|\bready to land\b|"
@@ -5199,6 +5525,11 @@ class AtcBrain:
                 or not pilot.arrival_join_heading
                 or re.search(r"\b(join|via|heading|turn)\b", low)):
             return low
+        # Only the heading: "two six one, Colt 1".
+        alone = re.fullmatch(r"\W*([0-3]) ?(\d) ?(\d)\W*",
+                             self.callsigns.strip(low))
+        if alone:
+            return f"heading {''.join(alone.groups())}"
         gate = self._spoken_gate(low)
         if not gate or not re.search(r"\bentry\b", low):
             return low
@@ -5244,6 +5575,14 @@ class AtcBrain:
             if (pilot.phase == Phase.INBOUND and not pilot.arrival_join_issued
                     and not pilot.rtb_requested):
                 pilot.phase = Phase.AIRBORNE
+        # Became an arrival by a misheard word, but is still on the way out.
+        if (pilot.phase == Phase.INBOUND and pilot.exit_gate
+                and not (pilot.climb_issued or pilot.arrival_join_issued
+                         or pilot.cleared_inbound or pilot.rtb_requested)
+                and not re.search(r"\binbound\b|\bentry\b|\bland", low)
+                and not _RTB_INTENT_RE.search(low)
+                and track is not None and self._off_home(track)[0] > 90):
+            pilot.phase = Phase.AIRBORNE
         if _OWN_POSITION_RE.search(low) or _compass_marking_report(low):
             return self._position_report_reply(
                 callsign, pilot, self.control_short, track)
@@ -5251,7 +5590,7 @@ class AtcBrain:
         low = re.sub(
             r"\b(?:clear(?:ed)?|request(?:ing)?|like)\s+(?:to\s+)?(?:go\s+)?"
             r"(?:elevate|elevator|elevation|higher)\b", "request climb", low)
-        if _ALTITUDE_QUESTION_RE.search(low):
+        if _ALTITUDE_QUESTION_RE.search(self.callsigns.strip(low)):
             if pilot.phase == Phase.AIRBORNE and pilot.climb_issued:
                 return self._say("control_climb", callsign,
                                  angels=pilot.departure_climb_angels)
@@ -5407,6 +5746,16 @@ class AtcBrain:
             # one. Without a live track we trust the pilot.
             gate = self._spoken_gate(low) or pilot.entry_gate
             if gate and not self._at_entry(track, gate):
+                # "Entry East, Colt 1" after the join is what they heard, not
+                # where they are.
+                if (gate == pilot.entry_gate and pilot.arrival_join_issued
+                        and re.fullmatch(
+                            r"\W*(?:(?:roger|copy|and|ok|okay)\W+)?entry \w+\W*",
+                            self.callsigns.strip(low))):
+                    if pilot.arrival_join_readback_complete:
+                        return ""
+                    return self._arrival_join_readback_feedback(
+                        callsign, pilot, low, Controller.CONTROL)
                 # "Approaching" does not claim to be there yet. When it is true,
                 # acknowledge; the monitor pushes Tower at the lead-in zone.
                 distance = self._distance_to_gate(track, gate)
@@ -5447,7 +5796,8 @@ class AtcBrain:
                      and spoken_direction.lower() == assigned_exit.lower()))
             and not re.search(r"\binbound\b", low))
         if (pilot.phase != Phase.LANDING and not departure_exit_report
-                and re.search(r"\binbound\b|\bentry\b", low)):
+                and (re.search(r"\binbound\b|\bentry\b", low)
+                     or self._sounds_inbound(pilot, low, track))):
             if not self._apply_phase_intent(
                     pilot, _PhaseIntent.ARRIVAL):
                 return self._say("control_handoff_repeat", callsign)
@@ -5631,6 +5981,28 @@ class AtcBrain:
             return self._say("control_ack", callsign,
                              agency=self.control_short)
         return None
+
+    def _sounds_inbound(self, pilot: PilotState, low: str,
+                        track: AircraftTrack | None) -> bool:
+        """A first call from far away, on the way to the field, in which the
+        word "inbound" was lost: "Control, Colt 1, 35 miles east, Angels 12"."""
+        if (pilot.phase != Phase.IDLE or track is None or self.airfield is None
+                or not (_spoken_position_report(low) or re.search(
+                    r"\b(?:angels|miles)\b", low))
+                or re.search(r"\b(?:climb\w*|depart\w*|airborne|outbound|"
+                             r"passing|leaving|marking|bull\w*)\b", low)):
+            return False
+        off, miles = self._off_home(track)
+        return miles > 20 and off < 60
+
+    def _off_home(self, track: AircraftTrack) -> tuple[float, float]:
+        """(degrees the nose points away from the field, miles to it)."""
+        if self.airfield is None:
+            return 0.0, 0.0
+        ctr = self.airfield.ctr
+        home, miles = bearing_distance(track.lat, track.lon,
+                                       ctr.center_lat, ctr.center_lon)
+        return abs((track.heading - home + 180) % 360 - 180), miles
 
     def _on_the_ground(self, track: AircraftTrack | None) -> bool:
         """True if radar shows the aircraft parked or taxiing at the field."""
@@ -6398,6 +6770,19 @@ class AtcBrain:
         State the assigned left or right turnout; a straight-out departure is
         told "fly runway heading".
         """
+        self.begin_departure(pilot)
+        turnout = self._takeoff_turnout(pilot)
+        if turnout == "right":
+            return self._say("lineup_readback", callsign, turnout=turnout)
+        if turnout == "straight":
+            return self._say("lineup_readback_straight", callsign)
+        return self._say("lineup_readback_left", callsign)
+
+    def begin_departure(self, pilot: PilotState) -> None:
+        """The flight takes off now, with or without a clearance."""
+        pilot.phase = Phase.TAKEOFF
+        pilot.awaiting_takeoff = False
+        pilot.lineup_readback = False
         # A pilot can land, taxi, and depart again in the same DCS spawn. The
         # Tower->Control handoff is one-shot per departure, not per spawn.
         pilot.departure_handoff_announced = False
@@ -6418,17 +6803,11 @@ class AtcBrain:
         self._clear_arrival_state(pilot)
         # The clearance covers the flight, so wingmen start fresh as well. One
         # still in the arrival flow keeps its active clearances.
-        for wing in self._flight_members(callsign):
+        for wing in self._flight_members(pilot.callsign):
             wing_state = self.pilots.get(wing)
             if wing_state is not None and wing_state.phase not in (
                     Phase.INBOUND, Phase.LANDING):
                 self._clear_arrival_state(wing_state)
-        turnout = self._takeoff_turnout(pilot)
-        if turnout == "right":
-            return self._say("lineup_readback", callsign, turnout=turnout)
-        if turnout == "straight":
-            return self._say("lineup_readback_straight", callsign)
-        return self._say("lineup_readback_left", callsign)
 
     def _airborne(self, pilot: PilotState,
                   track: AircraftTrack | None) -> bool:
@@ -6706,6 +7085,11 @@ class AtcBrain:
                                     and previous_bearing is not None) else
                                 self.airfield.gate_arc_passed_outbound(
                                     track.lat, track.lon, gate))), None)
+        if passed_gate is None:
+            # Crossed the arc beside its corridor and joined it further out.
+            passed_gate = next((gate for gate in gates
+                                if self.airfield.gate_arc_passed_outbound(
+                                    track.lat, track.lon, gate)), None)
         if passed_gate is None:
             fallback = self.airfield.departure_climb_fallback_geometry(
                 self.runway)
@@ -7337,10 +7721,25 @@ class AtcBrain:
                 and not pilot.altitude_warned
                 and not (pilot.departure_handoff_announced
                          and pilot.phase == Phase.AIRBORNE)
-                and pilot.phase != Phase.STINGRAY):
+                and pilot.phase != Phase.STINGRAY
+                # The lead calls inbound for the whole flight.
+                and not any(member.cleared_inbound for member in map(
+                    self._pilot, self._flight_members(callsign)))):
             agency = self._agency(self.working_controller(callsign))
             return self._say("ctr_warning", callsign, agency=agency)
         return None
+
+    def _watch_touch_and_go(self, pilot: PilotState,
+                            track: AircraftTrack) -> None:
+        """Off the runway again: the next approach needs a new clearance, also
+        when the pilot does not report "on the go"."""
+        if self.airfield.runway_occupied([track], on_runway=True,
+                                         max_alt_ft_agl=100.0):
+            pilot.touch_and_go_seen = True
+        elif (pilot.touch_and_go_seen
+              and track.alt_ft - self.airfield.elevation_ft > 200):
+            pilot.touch_and_go_pending = pilot.touch_and_go_seen = False
+            pilot.pattern_flown = pilot.radar_pattern_seen = False
 
     def check_landing_clearance(self, callsign: str,
                                 track: AircraftTrack | None,
@@ -7383,6 +7782,8 @@ class AtcBrain:
         the break). The slices are the radar evidence that the OHB happened.
         """
         pilot = self._pilot(callsign)
+        if pilot.touch_and_go_pending and track and self.airfield:
+            self._watch_touch_and_go(pilot, track)
         if (track is None or self.airfield is None
                 or pilot.touch_and_go_pending
                 or pilot.phase not in (Phase.INBOUND, Phase.LANDING)
@@ -7407,13 +7808,16 @@ class AtcBrain:
         # close enough that staying silent any longer would leave them
         # un-cleared on short final — but well before that they had room
         # to make the call and get the clearance from the voice path.
-        if track.distance_nm > RADAR_CLEAR_NM:
+        if track.distance_nm > RADAR_CLEAR_NM or self._too_high_to_land(track):
             return None
-        if self._runway_busy(traffic, exclude=speaker):
-            # Occupied: hold the clearance (the go-around monitor in
-            # check_final covers the "someone is on the runway" case; here we
-            # simply wait until it clears, like check_runway_clear does).
-            return None
+        reason, number = self._runway_traffic(traffic, callsign, speaker,
+                                              "land", track)
+        if reason:
+            # Tell them once; check_runway_clear clears them when it is free,
+            # and check_final sends them around when it is too late.
+            if pilot.awaiting_landing:
+                return None
+            return self._continue_approach(callsign, pilot, reason, number)
         return self._issue_landing_clearance(callsign, pilot)
 
     def _issue_landing_clearance(self, callsign: str,
@@ -7457,6 +7861,36 @@ class AtcBrain:
         return self._say("already_cleared_landing", callsign,
                          landing_runway=pilot.landing_runway or self.runway)
 
+    def _called_seconds_ago(self, callsign: str) -> float:
+        return time.monotonic() - self._called_at.get(callsign, -1e9)
+
+    def _watch(self, callsign: str) -> deviations.Watch:
+        return self._watched.setdefault(callsign, deviations.Watch())
+
+    def _too_high_to_land(self, track: AircraftTrack) -> bool:
+        above, miles = (track.alt_ft - self.airfield.elevation_ft,
+                        self._straight_miles(track))
+        return miles < 3 and above > 1000 * miles + 1000
+
+    def check_deviation(self, callsign: str,
+                        track: AircraftTrack | None) -> str | None:
+        """Tell a pilot who does something else than cleared (deviations.py).
+
+        Not in the same breath as another call; it can wait a few seconds.
+        """
+        pilot = self._pilot(callsign)
+        if track is None or self.airfield is None:
+            return None
+        if self._called_seconds_ago(callsign) < DEVIATION_WAIT_S:
+            return None
+        found = deviations.find(self, pilot, track, self._watch(callsign),
+                                time.monotonic())
+        if not found or self.topgun_armed(callsign):
+            return None
+        key, fields = found
+        return self._say(key, callsign, agency=self._agency(
+            self.working_controller(callsign)), **fields)
+
     def check_final(self, callsign: str, on_final: bool,
                     runway_occupied: bool,
                     traffic: list | None = None) -> str | None:
@@ -7477,6 +7911,7 @@ class AtcBrain:
             return None
         if runway_occupied and not pilot.go_around_issued:
             pilot.go_around_issued = True
+            pilot.awaiting_landing = False
             pilot.phase = Phase.INBOUND
             pilot.cleared_landing = False
             pilot.landing_clearance_readback_received = False
@@ -7546,10 +7981,11 @@ class AtcBrain:
         A pilot in the Departure or Landing phase is legitimately on the runway. So is a pilot
         in **Lineup** — "line up and wait" *explicitly* puts them on the runway,
         so warning them to "vacate immediately" would be wrong (and did, before
-        this was added). So is a pilot in **Holding** — the Ground->Tower
-        handoff fires while the pilot is still at the holding point, and
-        taxiing forward from there to line up clips the runway pavement
-        without ever being an incursion (debrief 2026-10-18 12:51:21).
+        this was added). A pilot in **Holding** gets more time — the
+        Ground->Tower handoff fires while the pilot is still at the holding
+        point, and taxiing forward from there to line up clips the runway
+        pavement without ever being an incursion (debrief 2026-10-18
+        12:51:21) — unless Tower has told them to hold short.
         """
         pilot = self._pilot(callsign)
         if not on_runway:
@@ -7565,15 +8001,22 @@ class AtcBrain:
         # handoff fires at touchdown (phase becomes Taxi while still rolling
         # out), which otherwise looked like an uncleared incursion. Scoped to
         # Landing/Taxi so it does not persist into a later departure.
-        if pilot.phase in (Phase.HOLDING, Phase.LINEUP, Phase.TAKEOFF,
+        if pilot.phase in (Phase.LINEUP, Phase.TAKEOFF,
                            Phase.AIRBORNE, Phase.LANDING) or (
                 pilot.cleared_landing
                 and pilot.phase in (Phase.LANDING, Phase.TAXI)):
             return None
+        # A flight lines up, takes off and lands on the clearance of its lead.
+        if any(member.phase in (Phase.LINEUP, Phase.TAKEOFF)
+               or member.cleared_landing
+               for member in map(self._pilot, self._flight_members(callsign))):
+            return None
         if pilot.incursion_warned:
             return None
         pilot.incursion_streak += 1
-        if pilot.incursion_streak < INCURSION_POLLS:
+        if pilot.incursion_streak < (
+                INCURSION_POLLS_HOLDING if pilot.phase == Phase.HOLDING
+                and not pilot.awaiting_takeoff else INCURSION_POLLS):
             return None
         pilot.incursion_warned = True
         return self._say("runway_incursion", callsign)
@@ -7595,9 +8038,7 @@ class AtcBrain:
         if (pilot.awaiting_takeoff and not pilot.takeoff_ready_announced
                 and pilot.phase in (Phase.HOLDING, Phase.LINEUP)):
             pilot.takeoff_ready_announced = True
-            pilot.awaiting_takeoff = False
-            pilot.phase = Phase.LINEUP
-            return self._say("line_up", callsign)
+            return self._line_up(callsign, pilot)
         if (pilot.awaiting_landing and not pilot.landing_ready_announced
                 and pilot.phase == Phase.INBOUND):
             pilot.landing_ready_announced = True
@@ -7628,14 +8069,18 @@ class AtcBrain:
         While other traffic is on the runway it waits.
         """
         pilot = self._pilot(callsign)
-        if (pilot.phase != Phase.LINEUP or not pilot.lineup_readback
-                or track is None or self.airfield is None):
+        if (pilot.phase != Phase.LINEUP or track is None
+                or self.airfield is None):
             return None
+        if not pilot.lineup_readback:
+            return self._line_up_expired(callsign, pilot, track, traffic,
+                                         player)
         if not self.airfield.is_lined_up(
                 track.lat, track.lon, track.heading, self.runway,
                 speed_kt=getattr(track, "speed_kt", None)):
-            return None
-        if self._runway_busy(traffic, exclude=player, departing=callsign):
+            return self._line_up_expired(callsign, pilot, track, traffic,
+                                         player)
+        if self._runway_traffic(traffic, callsign, player, "takeoff")[0]:
             return None
         pilot.lineup_readback = False
         pilot.phase = Phase.TAKEOFF
