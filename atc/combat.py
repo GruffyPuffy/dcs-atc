@@ -79,6 +79,10 @@ _HIT = (r"\b(?:i'?m|i am|we'?re|we are|i'?ve been|i have been|we'?ve been|been|"
         r"got|taken a|took a) hit\b|\b(?:battle )?damage\w*\b|"
         r"\bengine (?:is )?(?:out|fire|failure)\b|\bon fire\b|\bdeadstick\b")
 
+# "Battle damage, two tanks destroyed": what they did, not what they took.
+_DAMAGE_DONE = (r"\b(?:battle )?damage\b.*\b(?:destroyed|killed)\b|"
+                r"\bbda\b|\bdamage assessment\b")
+
 # Ordinary words that mean combat only on the tactical frequency: on Tower and
 # Control "visual", "contact", "off" and "in" belong to the field.
 _MANOEUVRE = (
@@ -201,7 +205,7 @@ def parse(text: str, tactical: bool) -> Call | None:
         return None         # going home is always heard first
     if _has(_EJECT, low) or tactical and _has(_DOWN, low):
         return Call("down")
-    if _has(_HIT, low):
+    if _has(_HIT, low) and not _has(_DAMAGE_DONE, low):
         return Call("hit")
     if (_has(_SHOT_ANYWHERE, low) or _has(_WEAPON, low) or _has(_DEFENCE, low)
             or tactical and _has(_SHOT, low)):

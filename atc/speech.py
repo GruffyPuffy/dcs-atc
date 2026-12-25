@@ -106,6 +106,8 @@ def spell_atc_numbers(text: str) -> str:
     text = _TIME.sub(lambda m: f"time {digit_words(m.group(1))}", text)
     text = _RUNWAY.sub(
         lambda m: f"runway {digit_words(m.group(1).zfill(2))}", text)
+    text = re.sub(r"\bTACAN (\d{1,3})\b",
+                  lambda m: f"TACAN {digit_words(m.group(1))}", text)
     text = _CALLSIGN_ELEMENT.sub(
         lambda m: f"{digit_words(m.group(1))} {digit_words(m.group(2))}", text)
     return text

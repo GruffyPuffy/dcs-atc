@@ -232,6 +232,8 @@ class Airfield:
     # per-airfield (a preset is a property of the airfield's radio plan), so
     # they live here rather than in the global phraseology variables.
     channels: dict[str, str] = field(default_factory=dict)
+    # Tankers by name ("Texaco 2"): channel, slow, by_name_only.
+    tankers: dict[str, dict] = field(default_factory=dict)
     # When true, ATC addresses a flight lead by their individual element
     # callsign (e.g. Adder 1-1), even when the flight reports as one-ship.
     # False keeps the legacy formation-sensitive rule (solo uses Adder 1).
@@ -1226,6 +1228,9 @@ class Airspace:
         airfields: dict[str, Airfield] = {}
         for name, spec in data.get("airfields", {}).items():
             airfields[name] = _build_airfield(name, spec, defaults, map_config)
+            airfields[name].tankers = {
+                k: v for k, v in data.get("tankers", {}).items()
+                if isinstance(v, dict)}
         return cls(airfields)
 
     def get(self, name: str) -> Airfield | None:

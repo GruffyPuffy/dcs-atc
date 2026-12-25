@@ -4305,6 +4305,13 @@ def test_explicit_cancel_and_abort_remain_global(brain, phase, controller):
     for word in ("cancel", "abort"):
         pilot.phase = phase
         reply = brain.handle(f"Colt 1, {word}", controller=controller)
+        if (word == "abort" and controller == Controller.STINGRAY
+                and phase in (Phase.IDLE, Phase.AIRBORNE, Phase.STINGRAY)):
+            # Out with Stingray it is the attack that is aborted, not a
+            # clearance: the flight must not go back to the start.
+            assert "roger" in reply.lower()
+            assert pilot.phase == Phase.STINGRAY
+            continue
         assert "cancelled" in reply.lower()
 
 

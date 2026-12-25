@@ -8,6 +8,14 @@
     "arrival_tower_handoff_zone_angle_deg": 200,
     "arrival_tower_handoff_zone_radius_nm": 5.0
   },
+  "tankers": {
+    "_comment": "Tankers Stingray can send a pilot to: radio channel as on the kneeboard. 'slow' is for the A-10. 'by_name_only' is never offered, only given when asked for. Position, altitude, TACAN and boom or basket come from DCS. A tanker that is not listed works too, without its channel.",
+    "Texaco 2": {"channel": "20"},
+    "Texaco 4": {"channel": "11", "slow": true},
+    "Arco 1": {"channel": "14"},
+    "Arco 5": {"channel": "12"},
+    "Shell 3": {"channel": "19", "by_name_only": true}
+  },
   "map": {
     "base": "dcs",
     "_comment": "Base map layer for the live map. 'dcs' = DCS Caucasus tiles (dcsmaps.com, matches DCS geometry); 'osm' = OpenStreetMap. Override with --base-map. See ATC.md §13.",

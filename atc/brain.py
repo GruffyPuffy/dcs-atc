@@ -342,6 +342,11 @@ _RTB_INTENT_RE = re.compile(
     rf"(?:to base|home)|"
     rf"request(?:ing)?\s+(?:to\s+)?(?:{_RTB_STT_VARIANT}|return)|"
     rf"recover(?:ing|y))\b", re.IGNORECASE)
+# More ways to say it to Stingray, where nothing else can be meant.
+_STINGRAY_HOME_RE = re.compile(
+    r"(?!.*\b(?:not|don't|won't|request\w*|vectors?|where|how)\b).*"
+    r"\b(?:com(?:ing|e) home|(?:back|returning) to (?:the )?(?:base|kutaisi)|"
+    r"(?:heading|going|coming) back(?=\W*$|,))")
 _STINGRAY_TRAINING_CANCEL_RE = re.compile(
     r"\b(?:abort|end|stop|cancel|skip)\s+"
     r"(?:(?:the|this|current)\s+)?"
@@ -412,9 +417,21 @@ _LEAVING_FIELD_RE = re.compile(
 
 # "Inbound Romeo 82 for a bombing run", "inbound the range": outbound for us.
 _INBOUND_RANGE_RE = re.compile(
-    r"\binbound[\s,]+(?:to\s+|for\s+)?(?:(?:the|our|a)\s+)?"
-    r"(?:(?:romeo|r)[\s-]*\d|(?:bombing\s+)?(?:range|target(?:\s+area)?)\b"
+    r"\bi\.?\s?p\.?[\s,]+inbound\b(?!\W*(?:kutaisi|field|base|home))|"
+    r"\binbound[\s,]+(?:to\s+|for\s+|from\s+)?(?:(?:the|our|a)\s+)?"
+    r"(?:ip\b|(?:romeo|r)[\s-]*\d|(?:bombing\s+)?(?:range|target(?:\s+area)?)\b"
     r"(?!\W*(?:\d|kutaisi|field|base))|bombing\s+run\b)")
+# "Outbound to Romeo 82", "going to the range", "continuing outbound". Only for
+# a call that nothing else on Stingray understood, and never one that asks for
+# something or names home.
+_OUTBOUND_RE = re.compile(
+    r"(?!.*\b(?:kutaisi|field|airfield|base|home|entry|land\w*|rtb|request\w*|"
+    r"where|what|how|when|vectors?|not|unable)\b)"
+    r".*\b(?:out\s?bound\b|(?:heading|proceeding|moving|going|flying|turning|"
+    r"routing|departing|continuing|direct|en ?route|on (?:my|our) way)\s+"
+    r"(?:out\s+)?(?:(?:to|towards?|for|on)\s+)?(?:(?:the|our|my|a)\s+)?"
+    r"(?:(?:romeo|r)[\s-]*\d|(?:bombing\s+)?range\b|target\b|"
+    r"bombing\s+run\b))")
 # "Slowing, 300 knots or below" after "reduce speed". Every word must fit, as
 # misheard as they come ("is loading", "free 50 knots").
 _SPEED_ANSWER_RE = re.compile(
@@ -6786,6 +6803,13 @@ class AtcBrain:
         body = self.callsigns.strip(low)
         request = (self._friendly_request(callsign, low)
                    or tactical.parse_request(body))
+        # Repeating the tanker they were just given is a readback.
+        name = tactical.tanker_name(body)
+        if (name and (request is None or request.kind == "intent")
+                and pilot.stingray_service_reply
+                and pilot.last_reply == pilot.stingray_service_reply
+                and name in pilot.last_reply):
+            return ""
         if request is None:
             # The pilot repeating a bearing they were just given.
             spoken = re.fullmatch(
@@ -6815,6 +6839,15 @@ class AtcBrain:
         if request.kind == "resume":
             if pilot.phase == Phase.STINGRAY:
                 self._resume_tactical(pilot)
+            return self._say("roger", callsign, agency=agency)
+        if request.kind == "abort":
+            # The attack is off, the flight is not. In any other phase the pilot
+            # means their clearance, as on every frequency.
+            if pilot.phase != Phase.STINGRAY:
+                return None
+            if any(not task["completed"] and not task["abandoned"]
+                   for task in pilot.stingray_training_tasks):
+                return self._cancel_stingray_training_task(callsign, pilot)
             return self._say("roger", callsign, agency=agency)
         if request.kind in ("intent", "report"):
             return self._say("roger", callsign, agency=agency)
@@ -6871,12 +6904,8 @@ class AtcBrain:
             return self._say_group("stingray_bogey_dope", callsign, groups[0],
                                    origin)
         if request.kind == "tanker":
-            tanker = tactical.nearest_tanker(units, side, origin)
-            if tanker is None:
-                return self._say("stingray_not_found", callsign,
-                                 target="tanker")
-            return self._steer(callsign, track or own, "Tanker",
-                               (tanker.lat, tanker.lon), tanker.alt_ft)
+            return self._tanker(callsign, units, side, own, track or own,
+                                request.detail)
         return self._find_friendly(callsign, request.detail, units, side, own,
                                    track or own)
 
@@ -7094,6 +7123,32 @@ class AtcBrain:
             return None
         return tactical.Request("friendly", name)
 
+    def _tanker(self, callsign: str, units: list, side: int, own, here,
+                wanted: str) -> str:
+        """The tanker this aircraft can use, with all that is needed to join."""
+        known = getattr(self.airfield, "tankers", None) or {}
+        own_type = getattr(own, "type", "") or ""
+        system = tactical.refuels_with(own_type)
+        tanker = tactical.find_tanker(units, side, (here.lat, here.lon),
+                                      own_type, wanted, known)
+        if tanker is None:
+            return self._say("stingray_not_found", callsign, target=(
+                wanted or f"{system} tanker".strip()))
+        name = tactical.tanker_name(tanker.callsign)
+        reply = self._steer(callsign, here, name or "Tanker",
+                            (tanker.lat, tanker.lon), tanker.alt_ft)
+        extra = []
+        offers = tactical.tanker_system(tanker)
+        if offers != system:
+            extra.append(offers)  # not known to fit: the pilot decides
+        tacan = tactical.tanker_tacan(tanker)
+        if tacan:
+            extra.append(f"TACAN {tacan}")
+        channel = known.get(name, {}).get("channel")
+        if channel:
+            extra.append(f"channel {channel}")
+        return ", ".join([reply.rstrip("."), *extra]) + "."
+
     def _steer(self, callsign: str, track, name: str,
                point: tuple[float, float],
                alt_ft: float | None = None) -> str:
@@ -7204,7 +7259,7 @@ class AtcBrain:
             return self._say("roger", callsign, agency=self.stingray_short)
         if self._inbound_elsewhere(low):
             return self._say("roger", callsign, agency=self.stingray_short)
-        if _RTB_INTENT_RE.search(low):
+        if _RTB_INTENT_RE.search(low) or _STINGRAY_HOME_RE.match(low):
             repeated = pilot.rtb_requested
             self._abandon_stingray_training_task(pilot)
             pilot.phase = Phase.STINGRAY
@@ -7345,6 +7400,23 @@ class AtcBrain:
             if pilot.phase in (Phase.IDLE, Phase.AIRBORNE):
                 pilot.phase = Phase.STINGRAY
             return self._say("stingray_ack", callsign)
+
+        report = ("roger" if _OUTBOUND_RE.match(low)
+                  else tactical.parse_report(self.callsigns.strip(low)))
+        if report == "approved" and active_task is not None:
+            return None  # the task has its own altitude
+        if report:
+            self._join_tactical(pilot, track)
+            if report == "home" and self.airfield is not None:
+                ctr = self.airfield.ctr
+                return self._steer(callsign, track, self.airfield.name,
+                                   (ctr.center_lat, ctr.center_lon))
+            if report == "approved":
+                return self._say("answer", callsign,
+                                 agency=self.stingray_short, answer="approved")
+            if self.is_fighting(callsign):
+                return ""  # nobody needs a "roger" in a fight
+            return self._say("roger", callsign, agency=self.stingray_short)
 
         return None
 

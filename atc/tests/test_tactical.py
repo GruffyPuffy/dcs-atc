@@ -23,7 +23,8 @@ def flight(airfield):
         own,
         live_unit(sc, "Colt12", 90, 3, 15400.0),
         live_unit(sc, "Colt21", 200, 25, 9000.0),
-        live_unit(sc, "Texaco11", 270, 60, 20000.0, kind="KC135MPRS"),
+        live_unit(sc, "TEXACO1 101Y (USAF)", 270, 60, 20000.0,
+                  kind="KC-135"),
         live_unit(sc, "Red1", 0, 40, 22000.0, side=1),
         live_unit(sc, "Red2", 2, 41, 22000.0, side=1),
         live_unit(sc, "Red3", 80, 70, 5000.0, side=1, heading=80.0),
@@ -108,8 +109,8 @@ def test_declare_mixed_and_without_a_position(flight):
     ("vector to home plate", "Kutaisi, heading"),
     ("request heading to Kutaisi", "Kutaisi, heading"),
     ("how far to base", "Kutaisi, heading"),
-    ("vector to tanker", "Tanker, heading"),
-    ("bingo, request vector to the tanker", "Tanker, heading"),
+    ("vector to tanker", "Texaco 1, heading"),
+    ("bingo, request vector to the tanker", "Texaco 1, heading"),
     ("where is Colt 2", "Colt 2-1, heading"),
     ("where's my wingman", "Colt 1-2, heading"),
     ("vector to number two", "Colt 1-2, heading"),
@@ -123,7 +124,7 @@ def test_vectors(flight, text, contains):
 
 def test_no_tanker_on_station(flight):
     flight._traffic[:] = flight._traffic[:3]
-    assert "no tanker on radar" in ask(flight, "vector to tanker")
+    assert "no boom tanker on radar" in ask(flight, "vector to tanker")
 
 
 def test_a_repeated_vector_is_a_readback_and_can_be_replayed(flight):

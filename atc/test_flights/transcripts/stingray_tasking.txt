@@ -36,7 +36,7 @@
 12:22 Colt 1-1 > stingray: Colt 1, declare, Bulls 007 for 78
 12:22   STINGRAY: Colt 1-1, Stingray, hostile.
 12:32 Colt 1-1 > stingray: Colt 1, vector to tanker
-12:32   STINGRAY: Colt 1-1, Stingray, Tanker, heading 187, 9 miles, Angels 20.
+12:32   STINGRAY: Colt 1-1, Stingray, Arco 1, heading 187, 9 miles, Angels 20, TACAN 101 Yankee, channel 14.
 12:42 Colt 1-1 > stingray: Colt 1, where is Ford 2
 12:42   STINGRAY: Colt 1-1, Stingray, Ford 2-1, heading 074, 76 miles, Angels 20.
 12:52 Colt 1-1 > stingray: Colt 1, vector to home plate

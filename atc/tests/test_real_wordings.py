@@ -58,6 +58,18 @@ TO_PARKING = "Ground, Colt 1, requesting taxi to parking"
     (BULLSEYE, S, "Colt one, marking 076 for 36, angels twelve",
      "radar contact."),
     (BULLSEYE, S, "Colt 1, I want to report a bandit", "roger."),
+    # On the way to the target, however it is said.
+    (BULLSEYE, S, "Colt 1, outbound to Romeo 82", "roger."),
+    (BULLSEYE, S, "Colt 1, outbound to the range", "roger."),
+    (BULLSEYE, S, "Colt 1, outbound for bombing run", "roger."),
+    (BULLSEYE, S, "Colt 1, outbound", "roger."),
+    (BULLSEYE, S, "Colt 1, continuing outbound", "roger."),
+    (BULLSEYE, S, "Colt 1, going to Romeo 82", "roger."),
+    (BULLSEYE, S, "Colt 1, heading out to the range", "roger."),
+    (BULLSEYE, S, "Colt 1, continuing to target", "roger."),
+    # Going home still wins.
+    (BULLSEYE, S, "Colt 1, off the range, RTB", "copy, RTB."),
+    (BULLSEYE, S, "Colt 1, inbound", "contact Kutaisi Control on channel 8."),
     (JOIN_READBACK, C, "zero six five, for entry east, Colt one one.",
      "negative, heading 260."),
     (JOIN_READBACK, C, "260, entry west, Colt one", "negative, Entry East."),

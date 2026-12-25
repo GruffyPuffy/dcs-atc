@@ -761,7 +761,8 @@ def _others(sim, ford_alt=20000):
                     unit("Bandit 2", "MiG-29S", 20.5, 70, 22000, 1, 200),
                     unit("Bandit 3", "Su-27", 330, 95, 28000, 1, 90),
                     unit("Ford21", "F-16C_50", 100, 45, ford_alt, 2, 270),
-                    unit("Texaco 1-1", "KC-135", 240, 40, 20000, 2, 90)]
+                    unit("ARCO1 101Y (USN)", "KC135MPRS", 240, 40, 20000, 2,
+                         90)]
 
 
 def stingray_tasking(sim):

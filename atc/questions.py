@@ -193,7 +193,7 @@ _PATTERNS: tuple[tuple[str, str], ...] = (
     ("tanker",
      r"(?:where is|say|vectors? to|how far is|is there|any|do you have)"
      r"(?: (?:the|a|nearest|closest|my|position of|any))* "
-     r"(?:tanker|texaco)(?: (?:up|on station|around|available))?"),
+     r"(?:tanker|texaco|(?:texaco|arco|shell) \w+)(?: (?:up|on station|around|available))?"),
     ("hostiles",
      r"(?:where (?:is|are)|any|is there(?: any)?|are there(?: any)?|"
      r"do you (?:see|have)(?: any)?)(?: (?:the|other))* "

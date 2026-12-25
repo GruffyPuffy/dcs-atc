@@ -1304,7 +1304,8 @@ is required before another: a request is a check-in too.
 | "bogey dope" / "snap" / "vector to nearest bandit" | The nearest enemy group from the pilot: "bearing 347, 40 miles, Angels 22, hot, 2 aircraft" (hot, flanking, beaming or cold) |
 | "declare, Bulls 065 for 40" | "hostile", "friendly", "neutral", "furball" (both sides) or "clean", within 5 NM of the position. Without "Bulls", the bearing is from the pilot. |
 | "vector to home plate" / "how far to base" | "Kutaisi, heading 256, 36 miles". This does not start the RTB. |
-| "vector to tanker" | The nearest friendly tanker, or "no tanker on radar" |
+| "vector to tanker" / "need gas" / "need fuel" / "request refueling" | The nearest friendly tanker **the aircraft can use**: "Texaco 2, heading 027, 23 miles, Angels 16, TACAN 102 Yankee, channel 20", or "no boom tanker on radar" |
+| "vector to Arco 1" / "where is Shell 3" | That tanker, whatever the aircraft. "boom" or "basket" is added when it does not fit. |
 | "where is Colt 2" / "where's my wingman" | Heading, distance and Angels to that aircraft |
 | "on station", "fuel state 6.5", "splash one", "heading to Bulls 090 for 30" | "roger" |
 | "fox three", "rifle", "magnum", "pitbull", "defending", "missile inbound", "tally", "no joy", "going hot" … | *(silent: talk within the flight)* |
@@ -1315,8 +1316,24 @@ is required before another: a request is a check-in too.
 | "ejecting" | "copy, marking your position." |
 | "cleared to engage?" | "follow the briefed rules of engagement. …" |
 | *(nothing)* | "threat, bearing 007, 35 miles, Angels 22, hot, 2 aircraft": once for an enemy group within 35 NM that comes at the pilot (15 NM whatever its heading), not to a pilot who is fighting |
+| "ingressing", "at the IP", "on target", "commencing bombing run", "mission complete", "entering the range", "on the boom", "off the tanker", "ops normal", "two bombs remaining", "holding at Romeo 82", "convoy spotted", "BDA, two tanks destroyed" | "roger" (silent for a pilot who is fighting) |
+| "ground targets at Bulls 090 for 30" | "roger": it is not the pilot's own position |
+| "abort" / "aborting" / "aborting the attack" | "roger" when out with Stingray: the attack is off, the flight goes on. An active training task is cancelled. ("cancel" still cancels, as on every frequency.) |
+| "request Angels 20" / "request higher" / "request another pass" | "approved". Not during a training task, which has its own altitude. |
+| "we are lost" / "hydraulic failure" / "radar is out" / "request divert" | "Kutaisi, heading 256, 36 miles" |
+| "where is bullseye" | "Bulls, heading 318, 10 miles" |
+| "alpha check" | The pilot's own position from Bulls |
+| "coming home" / "back to base" / "heading back" | "copy, RTB" |
 | "cancel RTB" / "continuing mission" | "roger". A later RTB starts from the top. |
 | "request CAP" / "request CAS" … | "unable CAP for now. Training tasking is available." |
+
+**Tankers.** F-16, F-15E and F-4 get a boom tanker, the A-10 the slow one, and
+Hornet, Tomcat, Harrier, Mirage and JF-17 a basket tanker. For any other type
+Stingray gives the nearest and says "boom" or "basket". Name, position,
+altitude and TACAN come from the unit in DCS (`TEXACO2 102Y (USAF)`). The
+channels are the kneeboard's and stand in `tankers` in `atc/airspace.json`,
+with which tanker is slow and which is only given by name (Shell 3, the
+carrier's). Refueling itself is between the pilot and the DCS tanker.
 
 Stingray sees every aircraft in the air; there is no radar horizon or terrain
 masking. Aircraft within 5 NM of each other are one group. Parked aircraft and
@@ -1416,7 +1433,9 @@ understand are not answered with "say again", unless Stingray is called by name.
 - **Two-seaters**: DCS names only the pilot of an aircraft. The other crew
   member is linked to it by the callsign they use, if exactly one aircraft on
   the server has it.
-- **"Inbound Romeo 82", "inbound the range"** is on the way out: *"roger"*.
+- **"Inbound Romeo 82", "inbound the range"** is on the way out: *"roger"*. So
+  are "outbound to Romeo 82", "going to the range", "IP inbound" and
+  "continuing outbound" on Stingray.
 - **A readback without any words** (an open microphone, no voice) gets *"say
   again"* once from the controller waiting for it. Other empty calls stay
   unanswered.
