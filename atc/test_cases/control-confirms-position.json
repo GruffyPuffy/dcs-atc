@@ -1,0 +1,58 @@
+{
+  "name": "control-confirms-position",
+  "why": "The pilot confirmed the position Control had just given and got 'say again'.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:42:54",
+    "state": "inferred"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "control",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Control, negative. I show you 33 miles west. Confirm your position.",
+        "last_controller": "control",
+        "checked_in_at": "control",
+        "exit_gate": "West",
+        "entry_gate": "Entry East",
+        "arrival_join_issued": true,
+        "cleared_inbound": true,
+        "arrival_join_heading": "073",
+        "phase": "Inbound"
+      }
+    },
+    "track": {
+      "lat": 42.173345709919,
+      "lon": 41.783082873638,
+      "alt_ft": 2473.1609514593006,
+      "heading": 85.424401235963,
+      "speed_kt": 375.82550611624015
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "33 miles west is correct, Savage one one",
+      "logged_reply": [
+        "Savage 1-1, stand by",
+        "Savage 1-1, Control, say again."
+      ],
+      "expect": {
+        "reply": "Savage 1-1, Control, roger.",
+        "unchanged": true
+      },
+      "also": [
+        "position is 33 miles west, Savage one one"
+      ]
+    }
+  ]
+}

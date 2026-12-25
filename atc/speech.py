@@ -43,6 +43,9 @@ def digit_words(digits: str) -> str:
 # Each numeric field is zero-padded to its fixed width first: a heading is always
 # three digits ("heading 60" -> "heading 060" -> "zero six zero"), not "sixty".
 _HEADING = re.compile(r"\bheading\s+(\d{1,3})\b", re.IGNORECASE)
+# "Bulls 065 for 40" and "bearing 065": the bearing is three digits, the range
+# after it is a whole value.
+_BEARING = re.compile(r"\b(bulls|bullseye|bearing)\s+(\d{3})\b", re.IGNORECASE)
 _WIND = re.compile(r"\bwind\s+(\d{1,3})\b", re.IGNORECASE)
 # QNH is read as four digits whether written "2992" (controllers) or "29.92"
 # (ATIS): both -> "two niner niner two".
@@ -83,6 +86,8 @@ def spell_atc_numbers(text: str) -> str:
     """Rewrite ATC numbers in `text` to their spoken, digit-by-digit form."""
     text = _HEADING.sub(
         lambda m: f"heading {digit_words(m.group(1).zfill(3))}", text)
+    text = _BEARING.sub(
+        lambda m: f"{m.group(1)} {digit_words(m.group(2))}", text)
     text = _WIND.sub(
         lambda m: f"wind {digit_words(m.group(1).zfill(3))}", text)
     text = _QNH.sub(lambda m: f"QNH {digit_words(_qnh_digits(m.group(1)))}", text)

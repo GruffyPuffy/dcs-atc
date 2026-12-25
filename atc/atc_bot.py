@@ -62,6 +62,12 @@ LANDING_ROLLOUT_MAX_KT = 80.0
 LANDING_ROLLOUT_MAX_AGL_FT = 50.0
 
 
+def live_track(tracker, ac):
+    """The tracker's view of a live aircraft, including its speed."""
+    return tracker.track(ac.callsign, ac.lat, ac.lon, ac.alt_ft, ac.heading,
+                         ac.speed_kt)
+
+
 def is_landing_rollout(on_runway: bool, speed_kt: float,
                        agl_ft: float = 0.0) -> bool:
     """True if the aircraft is on the runway and slow enough to be a rollout.
@@ -682,9 +688,7 @@ def main() -> None:
     def track_for(who: str):
         """Live CTR track for the transmitting aircraft, or None."""
         ac = unit_for_speaker(who)
-        if ac is None:
-            return None
-        return tracker.track(ac.callsign, ac.lat, ac.lon, ac.alt_ft, ac.heading)
+        return None if ac is None else live_track(tracker, ac)
 
     def traffic() -> list:
         """Every live unit (players + AI), for sequencing clearances."""
@@ -947,6 +951,7 @@ def main() -> None:
                 "snapshot was saved without an in-game notice")
 
     if map_service is not None:
+        shared.record_situation = map_service.record_situation
         map_service.debug_marker_callback = lambda: capture_debug_mark(
             "map", "", None, source="map")
 

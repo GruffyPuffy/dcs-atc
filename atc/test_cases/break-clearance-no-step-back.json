@@ -1,0 +1,78 @@
+{
+  "name": "break-clearance-no-step-back",
+  "why": "A garbled break readback sent the pilot back to the entry point after the break clearance.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:49:48",
+    "state": "inferred"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "tower",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Tower, cleared for left overhead break runway 25.",
+        "last_controller": "tower",
+        "checked_in_at": "tower",
+        "exit_gate": "West",
+        "entry_gate": "Entry East",
+        "arrival_join_issued": true,
+        "cleared_inbound": true,
+        "arrival_join_heading": "073",
+        "readback_pending": true,
+        "break_cleared": true,
+        "last_clearance": "Savage 1-1, Tower, cleared for left overhead break runway 25.",
+        "phase": "Landing"
+      }
+    },
+    "track": {
+      "lat": 42.200164046781,
+      "lon": 42.676351718185,
+      "alt_ft": 2029.8432677981143,
+      "heading": 255.86027016505,
+      "speed_kt": 368.1946997355291
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "Leftover at break, runway 25, Savage one one",
+      "logged_reply": [
+        "Savage 1-1, Tower, roger, continue to Entry East, report runway in sight."
+      ],
+      "expect": {
+        "silent": true,
+        "state": {
+          "phase": "Landing",
+          "break_cleared": true,
+          "pattern_flown": false
+        }
+      }
+    },
+    {
+      "say": "runway in sight, Savage one one",
+      "expect": {
+        "silent": true,
+        "state": {
+          "phase": "Landing"
+        }
+      }
+    },
+    {
+      "say": "Savage one one, say again",
+      "expect": {
+        "contains": [
+          "cleared for left overhead break runway 25"
+        ]
+      }
+    }
+  ]
+}

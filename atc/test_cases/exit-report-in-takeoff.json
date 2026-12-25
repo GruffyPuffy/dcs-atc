@@ -1,0 +1,59 @@
+{
+  "name": "exit-report-in-takeoff",
+  "why": "The exit report failed only because an earlier wrong cancel had set Holding. Tested in the state the pilot was really in.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:20:32",
+    "state": "inferred",
+    "corrected": {
+      "phase": "Takeoff"
+    }
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "tower",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Tower, clearance cancelled.",
+        "last_controller": "tower",
+        "checked_in_at": "tower",
+        "exit_gate": "West",
+        "phase": "Takeoff"
+      }
+    },
+    "track": {
+      "lat": 42.157043902488,
+      "lon": 42.30840314322,
+      "alt_ft": 1050.0967471263443,
+      "heading": 222.73946118507,
+      "speed_kt": 311.87801913828434
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "Savage one one, passing exit west 1000 feet",
+      "logged_reply": [
+        "Savage 1-1, stand by",
+        "Savage 1-1, Tower, say again."
+      ],
+      "expect": {
+        "understood": true,
+        "not_contains": [
+          "say again"
+        ],
+        "state": {
+          "phase": "Takeoff"
+        }
+      }
+    }
+  ]
+}

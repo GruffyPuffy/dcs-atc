@@ -10,6 +10,8 @@ def test_digit_words_uses_niner():
 
 def test_heading_is_digit_by_digit():
     assert spell_atc_numbers("heading 150") == "heading one five zero"
+    assert spell_atc_numbers("Bulls 065 for 40, bearing 270, 40 miles") == (
+        "Bulls zero six five for 40, bearing two seven zero, 40 miles")
     assert spell_atc_numbers("heading 074") == "heading zero seven four"
 
 

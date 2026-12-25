@@ -316,6 +316,9 @@ def test_tower_runway_in_sight_overhead(brain):
 
 def test_tower_runway_sight_stt_variants_trigger_overhead(brain):
     for report in ("runway sight", "runway inside", "runway insight"):
+        # Each variant represents the first visual report in a separate
+        # arrival; after a break clearance, repeated visual reports are silent.
+        brain.pilots.clear()
         reply = brain.handle(f"Tower, Colt 1, {report}",
                              controller=Controller.TOWER)
         assert reply and "overhead break" in reply.lower(), report
@@ -4269,6 +4272,580 @@ def _airborne(brain, callsign="Colt 1", phase=Phase.AIRBORNE):
     return pilot
 
 
+def _savage_brain(airfield):
+    from callsigns import CallsignRegistry
+    registry = CallsignRegistry(["Savage"])
+    return _brain_for(airfield, registry)
+
+
+def _protected_dialogue_state(pilot):
+    names = (
+        "phase", "last_clearance", "readback_pending", "readback_replay",
+        "arrival_join_readback_complete", "descend_issued",
+        "descend_readback", "break_cleared", "cleared_landing",
+        "pattern_flown", "radar_pattern_seen", "pending_handoff_to",
+        "tower_handoff_announced", "stingray_radar_contact_confirmed",
+        "stingray_bullseye_failures", "rtb_requested",
+        "rtb_control_handoff_announced",
+    )
+    return {name: getattr(pilot, name) for name in names}
+
+
+@pytest.mark.parametrize("phase", list(Phase))
+@pytest.mark.parametrize("controller", list(Controller))
+def test_explicit_cancel_and_abort_remain_global(brain, phase, controller):
+    pilot = _airborne(brain, phase=phase)
+    for word in ("cancel", "abort"):
+        pilot.phase = phase
+        reply = brain.handle(f"Colt 1, {word}", controller=controller)
+        assert "cancelled" in reply.lower()
+
+
+@pytest.mark.parametrize("wording", [
+    "disregard", "scratch", "scratch that", "belay", "do not cancel",
+    "don't cancel", "you said cancel", "disregard, we're descending",
+])
+def test_ambiguous_cancel_preserves_clearance_readback_and_replay(brain,
+                                                                  wording):
+    pilot = _airborne(brain, phase=Phase.TAKEOFF)
+    pilot.last_clearance = "Colt 1, Ground, after departure Exit West, 1500 ft or below."
+    pilot.readback_replay = pilot.last_clearance
+    pilot.readback_pending = True
+    pilot.break_cleared = True
+    before = _protected_dialogue_state(pilot)
+
+    reply = brain.handle(f"Tower, Colt 1, {wording}",
+                         controller=Controller.TOWER)
+
+    assert "are you requesting cancellation" in reply.lower()
+    assert _protected_dialogue_state(pilot) == before
+    assert "say again" not in pilot.last_reply.lower()
+
+
+def test_callsign_free_stingray_disregard_clarifies_without_reset(brain):
+    brain.remember_speaker("Frefeh", "Colt 1")
+    pilot = _airborne(brain, phase=Phase.STINGRAY)
+    pilot.checked_in_at = Controller.STINGRAY.value
+    pilot.last_controller = Controller.STINGRAY.value
+    before = _protected_dialogue_state(pilot)
+
+    reply = brain.handle("Stingray, disregard", controller=Controller.STINGRAY,
+                         speaker="Frefeh")
+
+    assert "are you requesting cancellation" in reply.lower()
+    assert _protected_dialogue_state(pilot) == before
+
+
+@pytest.mark.parametrize("text", [
+    "Yeah, we're descending, Colt 1",
+    "Colt 1, we're descending, 1500 feet or below",
+    "Colt 1, descending, 1500 feet or below",
+])
+@pytest.mark.parametrize("pending", [False, True])
+@pytest.mark.parametrize("with_track", [False, True])
+def test_tower_descent_progress_reports_are_non_mutating(
+        brain, airfield, text, pending, with_track):
+    pilot = _airborne(brain, phase=Phase.TAKEOFF)
+    pilot.last_controller = pilot.checked_in_at = Controller.TOWER.value
+    pilot.readback_pending = pending
+    pilot.last_clearance = "assigned departure clearance"
+    pilot.readback_replay = "previous replay"
+    before = _protected_dialogue_state(pilot)
+
+    track = _track(airfield, airfield.ctr.center_lat,
+                   airfield.ctr.center_lon, alt_ft=1500) if with_track else None
+    reply = brain.handle(text, track=track, controller=Controller.TOWER)
+
+    assert reply == "Colt 1-1, Tower, roger."
+    assert _protected_dialogue_state(pilot) == before
+    assert not brain.take_unparsed_say_again()
+
+
+@pytest.mark.parametrize("text", [
+    "33 miles west is correct, Colt 1",
+    "Colt 1, position is 15 miles east",
+    "position is thirty three miles west, Colt 1",
+])
+@pytest.mark.parametrize("pending", [False, True])
+@pytest.mark.parametrize("with_track", [False, True])
+def test_control_distance_direction_confirmations_are_non_mutating(
+        brain, airfield, text, pending, with_track):
+    pilot = _airborne(brain, phase=Phase.INBOUND)
+    pilot.last_controller = pilot.checked_in_at = Controller.CONTROL.value
+    pilot.readback_pending = pending
+    pilot.last_clearance = "assigned arrival join"
+    pilot.readback_replay = "old replay"
+    before = _protected_dialogue_state(pilot)
+
+    track = _track(airfield, airfield.ctr.center_lat,
+                   airfield.ctr.center_lon, alt_ft=6000) if with_track else None
+    reply = brain.handle(text, track=track, controller=Controller.CONTROL)
+
+    assert reply == "Colt 1-1, Control, roger."
+    assert _protected_dialogue_state(pilot) == before
+    assert not brain.take_unparsed_say_again()
+
+
+def test_stingray_monitoring_report_does_not_change_phase_or_task(brain):
+    pilot = _airborne(brain, phase=Phase.STINGRAY)
+    pilot.last_controller = pilot.checked_in_at = Controller.STINGRAY.value
+    pilot.readback_pending = True
+    pilot.last_clearance = "task clearance"
+    pilot.readback_replay = "old replay"
+    before = _protected_dialogue_state(pilot)
+
+    reply = brain.handle("Colt 1, monitoring your frequency",
+                         controller=Controller.STINGRAY)
+
+    assert reply == "Colt 1-1, Stingray, roger."
+    assert _protected_dialogue_state(pilot) == before
+    assert pilot.stingray_training_tasks == []
+    assert not brain.take_unparsed_say_again()
+
+
+@pytest.mark.parametrize("controller,phase", [
+    (Controller.STINGRAY, Phase.STINGRAY),
+    (Controller.CONTROL, Phase.INBOUND),
+])
+@pytest.mark.parametrize("pending", [False, True])
+@pytest.mark.parametrize("with_track", [False, True])
+def test_contextual_position_confirmation_only_acknowledges_receipt(
+        brain, airfield, controller, phase, pending, with_track):
+    pilot = _airborne(brain, phase=phase)
+    pilot.last_controller = pilot.checked_in_at = controller.value
+    pilot.last_reply = (
+        f"Colt 1, {brain._agency(controller)}, I show you 33 miles west. "
+        "Confirm your position.")
+    pilot.readback_pending = pending
+    pilot.readback_replay = "old replay"
+    before = _protected_dialogue_state(pilot)
+
+    track = _track(airfield, airfield.ctr.center_lat,
+                   airfield.ctr.center_lon, alt_ft=7000) if with_track else None
+    reply = brain.handle("Colt 1, that's correct", track=track,
+                         controller=controller)
+
+    assert reply == f"Colt 1-1, {brain._agency(controller)}, roger."
+    assert _protected_dialogue_state(pilot) == before
+    assert not brain.take_unparsed_say_again()
+
+
+@pytest.mark.parametrize("prior_controller,prior_reply", [
+    (Controller.STINGRAY.value, "Colt 1, Stingray, continue free flight."),
+    (Controller.CONTROL.value,
+     "Colt 1, Control, I show you 33 miles west. Confirm your position."),
+])
+def test_short_position_confirmation_requires_matching_recent_challenge(
+        brain, prior_controller, prior_reply):
+    pilot = _airborne(brain, phase=Phase.STINGRAY)
+    pilot.last_controller = pilot.checked_in_at = prior_controller
+    pilot.last_reply = prior_reply
+
+    brain.handle("Colt 1, that's correct", controller=Controller.STINGRAY)
+
+    assert not pilot.stingray_radar_contact_confirmed
+    assert brain.take_unparsed_say_again()
+
+
+def test_contextual_position_confirmation_without_challenge_is_not_accepted(brain):
+    pilot = _airborne(brain, phase=Phase.STINGRAY)
+    pilot.last_controller = pilot.checked_in_at = Controller.STINGRAY.value
+    pilot.last_reply = "Colt 1, Stingray, continue free flight."
+
+    brain.handle("Colt 1, that's correct", controller=Controller.STINGRAY)
+
+    assert not pilot.stingray_radar_contact_confirmed
+    assert brain.take_unparsed_say_again()
+
+
+def test_break_clearance_progress_is_one_way_and_replayed(brain):
+    pilot = _airborne(brain, phase=Phase.INBOUND)
+    pilot.last_controller = pilot.checked_in_at = Controller.TOWER.value
+    pilot.last_clearance = "Colt 1, Ground, cleared taxi via Whiskey Sierra."
+    pilot.readback_replay = pilot.last_clearance
+
+    first = brain.handle("Colt 1, runway inside", controller=Controller.TOWER)
+    assert "cleared for left overhead break" in first.lower()
+    assert pilot.break_cleared and pilot.phase == Phase.LANDING
+    clearance = pilot.last_clearance
+
+    assert brain.handle("Leftover at break, runway 25, Colt 1",
+                        controller=Controller.TOWER) == ""
+    assert brain.handle("Colt 1, runway in sight",
+                        controller=Controller.TOWER) == ""
+    assert pilot.break_cleared and pilot.phase == Phase.LANDING
+    assert not pilot.pattern_flown and not pilot.radar_pattern_seen
+    assert brain.handle("Colt 1, say again", controller=Controller.TOWER) == clearance
+
+
+def test_landing_clearance_replaces_stale_replay(brain):
+    pilot = _airborne(brain, phase=Phase.LANDING)
+    pilot.last_clearance = "Colt 1, Ground, cleared taxi via Whiskey Sierra."
+    pilot.readback_replay = pilot.last_clearance
+
+    clearance = brain._issue_landing_clearance("Colt 1", pilot)
+
+    assert pilot.last_clearance == clearance
+    assert pilot.readback_replay == clearance
+    assert brain.handle("Colt 1, say again", controller=Controller.TOWER) == clearance
+
+
+def test_frefeh_departure_reports_do_not_cancel_or_invent_exit_handoff(
+        airfield):
+    from airspace import bearing_distance
+    from scenario import _bearing_range_point
+
+    b = _savage_brain(airfield)
+    pilot = _airborne(b, "Savage 1-1", Phase.TAKEOFF)
+    pilot.exit_gate = "West"
+    pilot.last_controller = pilot.checked_in_at = Controller.TOWER.value
+    pilot.readback_pending = True
+    pilot.last_clearance = (
+        "Savage 1-1, Ground, after departure Exit West, 1500 ft or below.")
+    pilot.readback_replay = "previous clearance replay"
+
+    for report in (
+            "Yeah, we're descending, Savage one one.",
+            "Savage one one descending, 1500 feet or below"):
+        reply = b.handle(report, controller=Controller.TOWER)
+        assert "roger" in reply.lower()
+        assert pilot.phase == Phase.TAKEOFF
+        assert pilot.readback_pending
+        assert pilot.readback_replay == "previous clearance replay"
+        assert not b.take_unparsed_say_again()
+
+    reply = b.handle("Savage one one, disregard",
+                     controller=Controller.TOWER)
+    assert "are you requesting cancellation" in reply.lower()
+    assert pilot.phase == Phase.TAKEOFF
+    assert pilot.readback_pending
+    assert pilot.readback_replay == "previous clearance replay"
+
+    center = (airfield.ctr.center_lat, airfield.ctr.center_lon)
+    bearing, gate_range = bearing_distance(*center, *airfield.gates["West"])
+    lat, lon = _bearing_range_point(*center, bearing, gate_range + 2.0)
+    track = _track(airfield, lat, lon, alt_ft=1214.0, heading=270.0)
+    reply = b.handle("Savage one one, passing exit west 1000 feet", track,
+                     controller=Controller.TOWER)
+    assert "contact Control" in reply
+    assert pilot.phase == Phase.AIRBORNE
+    assert pilot.pending_handoff_to == Controller.CONTROL.value
+
+    # A report without suitable geometry, or from an independently seeded
+    # Holding phase, cannot create an outbound handoff.
+    b2 = _savage_brain(airfield)
+    early = _airborne(b2, "Savage 1-1", Phase.TAKEOFF)
+    early.exit_gate = "West"
+    assert b2.handle("Savage one one, passing exit west 1000 feet",
+                     controller=Controller.TOWER) == ""
+    assert early.phase == Phase.TAKEOFF
+    early.phase = Phase.HOLDING
+    b2.handle("Savage one one, passing exit west 1000 feet",
+              controller=Controller.TOWER)
+    assert early.phase == Phase.HOLDING
+    assert early.pending_handoff_to == ""
+
+
+def test_frefeh_arrival_break_progression_and_clearance_replay(airfield):
+    b = _savage_brain(airfield)
+    pilot = _airborne(b, "Savage 1-1", Phase.INBOUND)
+    pilot.last_controller = pilot.checked_in_at = Controller.CONTROL.value
+    pilot.entry_gate = "East"
+    pilot.last_clearance = "Savage 1-1, Ground, cleared taxi via Whiskey Sierra."
+    pilot.readback_replay = pilot.last_clearance
+
+    # Real Control handoff followed by a real Tower check-in advances the
+    # agency bookkeeping before the logged visual/break sequence.
+    handoff = b.handle("Control, Savage one one, request landing",
+                       controller=Controller.CONTROL)
+    assert "contact Tower" in handoff
+    assert pilot.phase == Phase.INBOUND
+    checkin = b.handle("Tower, Savage one one", controller=Controller.TOWER)
+    assert "report your position" in checkin.lower()
+    assert pilot.phase == Phase.LANDING
+
+    clearance = b.handle("Runway inside, Savage one one",
+                         controller=Controller.TOWER)
+    assert "cleared for left overhead break" in clearance.lower()
+    assert pilot.break_cleared
+    assert pilot.phase == Phase.LANDING
+    assert b.handle("Leftover at break, runway 25, Savage one one",
+                    controller=Controller.TOWER) == ""
+    pilot.readback_pending = True
+    pilot.readback_replay = clearance
+    assert b.handle("Savage one one, position north of Kutaisi",
+                    controller=Controller.TOWER) == ""
+    assert pilot.readback_pending
+    assert pilot.readback_replay == clearance
+    assert b.handle("Runway in sight, Savage one one",
+                    controller=Controller.TOWER) == ""
+    assert pilot.break_cleared and pilot.phase == Phase.LANDING
+    assert not pilot.pattern_flown and not pilot.radar_pattern_seen
+    assert b.handle("Savage one one, say again",
+                    controller=Controller.TOWER) == clearance
+
+    inbound = _inbound_bearing(airfield)
+    turn = _track_on(airfield, (inbound + 45) % 360, 2.0)
+    landing = b.handle("Savage one one, turning final", turn,
+                       controller=Controller.TOWER)
+    assert "cleared to land" in landing.lower()
+    assert pilot.cleared_landing
+    assert b.handle("Savage one one, say again",
+                    controller=Controller.TOWER) == landing
+
+    b.handle("Savage one one, cancel", controller=Controller.TOWER)
+    assert pilot.phase == Phase.INBOUND
+    assert not pilot.break_cleared and not pilot.cleared_landing
+    fresh_break = b.handle("Savage one one, runway in sight",
+                           controller=Controller.TOWER)
+    assert "cleared for left overhead break" in fresh_break.lower()
+    assert pilot.break_cleared
+
+
+def test_frefeh_stingray_report_and_position_ack_sequences(airfield):
+    from scenario import _bearing_range_point
+
+    b = _savage_brain(airfield)
+    b.set_bullseye(42.05, 42.40)
+    b.remember_speaker("Frefeh", "Savage 1-1")
+    pilot = _airborne(b, "Savage 1-1", Phase.STINGRAY)
+    pilot.last_controller = pilot.checked_in_at = Controller.STINGRAY.value
+    pilot.readback_pending = True
+    pilot.last_clearance = "previous task instruction"
+    pilot.readback_replay = "previous task replay"
+    before = _protected_dialogue_state(pilot)
+
+    reply = b.handle("Savage one one, monitoring your frequency",
+                     controller=Controller.STINGRAY, speaker="Frefeh")
+    assert "roger" in reply.lower()
+    assert _protected_dialogue_state(pilot) == before
+    assert not b.take_unparsed_say_again()
+
+    fragment = b.handle("Savage one one, uh", controller=Controller.STINGRAY,
+                        speaker="Frefeh")
+    assert "say again" in fragment.lower()
+    assert b.take_unparsed_say_again()
+    assert pilot.phase == Phase.STINGRAY
+
+    pilot.readback_pending = True
+    pilot.readback_replay = "previous task replay"
+    reply = b.handle("Stingray, disregard", controller=Controller.STINGRAY,
+                     speaker="Frefeh")
+    assert "are you requesting cancellation" in reply.lower()
+    assert pilot.phase == Phase.STINGRAY
+    assert pilot.readback_pending
+    assert pilot.readback_replay == "previous task replay"
+
+    # Produce a real challenge from the current state, then acknowledge it.
+    lat, lon = _bearing_range_point(42.05, 42.40, 220, 25)
+    track = _track(airfield, lat, lon, alt_ft=13000)
+    challenge = b.handle("Stingray, Savage one one, Bullseye 070 for 40",
+                         controller=Controller.STINGRAY, track=track,
+                         speaker="Frefeh")
+    assert "confirm your position" in challenge.lower()
+    assert not pilot.stingray_radar_contact_confirmed
+    pilot.stingray_training_tasks = [{
+        "completed": False, "abandoned": False, "readback_complete": False,
+        "marker": "unchanged",
+    }]
+    task_before = [dict(task) for task in pilot.stingray_training_tasks]
+    reply = b.handle("That's correct, Savage one one",
+                     controller=Controller.STINGRAY, speaker="Frefeh")
+    assert "roger" in reply.lower()
+    assert not pilot.stingray_radar_contact_confirmed
+    assert pilot.stingray_training_tasks == task_before
+    assert not b.take_unparsed_say_again()
+
+
+def test_report_matchers_do_not_consume_noise_or_other_requests(brain):
+    control = _airborne(brain, phase=Phase.INBOUND)
+    control.last_controller = control.checked_in_at = Controller.CONTROL.value
+    vague = brain.handle("Colt 1, 15 miles out", controller=Controller.CONTROL)
+    assert "reference" in vague.lower()
+    assert "roger" not in vague.lower()
+
+    stingray = _airborne(brain, phase=Phase.STINGRAY)
+    stingray.last_controller = stingray.checked_in_at = Controller.STINGRAY.value
+    noise = brain.handle("Colt 1, Thank you for watching!",
+                         controller=Controller.STINGRAY)
+    assert "say again" in noise.lower()
+    assert brain.take_unparsed_say_again()
+
+    rtb = brain.handle("Colt 1, monitoring your frequency, request RTB",
+                       controller=Controller.STINGRAY)
+    assert "RTB" in rtb
+    assert stingray.rtb_requested
+
+
+def test_position_challenge_ack_is_not_a_position_report(brain):
+    pilot = _airborne(brain, phase=Phase.STINGRAY)
+    pilot.last_controller = pilot.checked_in_at = Controller.STINGRAY.value
+    pilot.last_reply = (
+        "Colt 1, Stingray, negative. I show you bullseye 333 for 18, "
+        "angels 13. Confirm your position.")
+    reply = brain.handle("Colt 1, that's correct", controller=Controller.STINGRAY)
+    assert "roger" in reply.lower()
+    assert not pilot.stingray_radar_contact_confirmed
+
+    # Tasking is a service: it does not wait for a position report.
+    task = brain.handle("Colt 1, request training tasking",
+                        controller=Controller.STINGRAY)
+    assert "training task: proceed to bulls" in task.lower()
+
+
+def _cleared_to_land(brain):
+    pilot = _airborne(brain, phase=Phase.LANDING)
+    pilot.last_controller = pilot.checked_in_at = Controller.TOWER.value
+    pilot.break_cleared = pilot.pattern_flown = True
+    assert "cleared to land" in brain._issue_landing_clearance("Colt 1", pilot)
+    return pilot
+
+
+def test_say_again_after_traffic_go_around_never_replays_landing_clearance(
+        brain):
+    pilot = _cleared_to_land(brain)
+    go_around = brain.check_final("Colt 1", True, True)
+    assert "go around" in go_around
+
+    assert brain.handle("Colt 1, say again",
+                        controller=Controller.TOWER) == go_around
+    assert not pilot.cleared_landing
+    assert not pilot.readback_pending
+
+
+@pytest.mark.parametrize("wording", ["going around", "cancel", "reset"])
+def test_say_again_after_withdrawn_clearance_replays_the_withdrawal(
+        brain, wording):
+    _cleared_to_land(brain)
+    reply = brain.handle(f"Colt 1, {wording}", controller=Controller.TOWER)
+    assert "cleared to land" not in reply
+
+    assert brain.handle("Colt 1, say again",
+                        controller=Controller.TOWER) == reply
+
+
+def test_say_again_after_landing_replays_vacate_then_ground_handoff(brain):
+    _cleared_to_land(brain)
+    brain._pilot("Colt 1").origin_ramp = "Ramp South"
+    vacate = brain.check_landing_handoff("Colt 1", True, rollout=True)
+    assert "vacate" in vacate.lower()
+    assert brain._pilot("Colt 1").readback_replay == vacate
+
+    handoff = brain.check_landing_handoff("Colt 1", False)
+    assert "contact Ground" in handoff
+    brain.remember_transmission("Colt 1", handoff)
+    assert brain.handle("Colt 1, say again",
+                        controller=Controller.TOWER) == handoff
+
+
+@pytest.mark.parametrize("report", [
+    "35 miles east", "position is 35 miles east"])
+def test_position_only_control_call_after_stingray_rtb_still_gets_join(
+        brain, airfield, report):
+    from scenario import _bearing_range_point
+    lat, lon = _bearing_range_point(
+        airfield.ctr.center_lat, airfield.ctr.center_lon, 90, 35)
+    track = _track(airfield, lat, lon, alt_ft=9000)
+    pilot = _airborne(brain, phase=Phase.STINGRAY)
+    pilot.last_controller = pilot.checked_in_at = Controller.STINGRAY.value
+    brain.handle("Stingray, Colt 1, RTB", track,
+                 controller=Controller.STINGRAY)
+
+    reply = brain.handle(f"Control, Colt 1, {report}", track,
+                         controller=Controller.CONTROL)
+    assert "to join via" in reply
+    assert pilot.arrival_join_issued
+
+    # With the join issued, the same words are an ordinary report again.
+    reply = brain.handle(f"Colt 1, {report}", track,
+                         controller=Controller.CONTROL)
+    assert reply == "Colt 1-1, Control, roger."
+
+
+def test_second_sortie_in_same_slot_gets_a_fresh_break_clearance(brain):
+    pilot = _cleared_to_land(brain)
+    pilot.descend_issued = pilot.descend_readback = True
+    wing = _airborne(brain, "Colt 2", Phase.TAXI)
+    wing.break_cleared = wing.cleared_landing = True
+    inbound_wing = _airborne(brain, "Colt 3", Phase.LANDING)
+    inbound_wing.break_cleared = True
+
+    pilot.phase = Phase.TAKEOFF
+    brain._takeoff_clearance("Colt 1", pilot)
+
+    assert not pilot.break_cleared and not pilot.cleared_landing
+    assert not pilot.descend_issued and not pilot.descend_readback
+    assert not wing.break_cleared and not wing.cleared_landing
+    assert inbound_wing.break_cleared  # still flying its own arrival
+
+    pilot.phase = Phase.INBOUND
+    reply = brain.handle("Colt 1, runway in sight",
+                         controller=Controller.TOWER)
+    assert "cleared for left overhead break" in reply
+
+
+@pytest.mark.parametrize("wording", [
+    "abort takeoff", "aborting takeoff", "we're aborting takeoff",
+    "aborting take-off runway 25", "cancel takeoff clearance",
+    "request to cancel my clearance", "abort, abort, abort",
+])
+def test_natural_cancel_phrases_cancel_takeoff(brain, wording):
+    pilot = _airborne(brain, phase=Phase.TAKEOFF)
+    pilot.last_controller = pilot.checked_in_at = Controller.TOWER.value
+    reply = brain.handle(f"Tower, Colt 1, {wording}",
+                         controller=Controller.TOWER)
+    assert "clearance cancelled" in reply
+    assert pilot.phase == Phase.HOLDING
+
+
+@pytest.mark.parametrize("wording", [
+    "cancel that", "cancel my last", "disregard my last transmission",
+    "belay that", "disregard, we are descending", "disregard, descending",
+])
+def test_vague_cancel_phrases_ask_and_name_the_way_out(brain, wording):
+    pilot = _airborne(brain, phase=Phase.TAKEOFF)
+    pilot.last_controller = pilot.checked_in_at = Controller.TOWER.value
+    reply = brain.handle(f"Tower, Colt 1, {wording}",
+                         controller=Controller.TOWER)
+    assert "Say cancel clearance to confirm" in reply
+    assert pilot.phase == Phase.TAKEOFF
+
+    reply = brain.handle("Colt 1, cancel clearance",
+                         controller=Controller.TOWER)
+    assert "clearance cancelled" in reply
+
+
+@pytest.mark.parametrize("controller,phase,report", [
+    (Controller.TOWER, Phase.TAKEOFF, "descending, 1,500 feet or below"),
+    (Controller.TOWER, Phase.TAKEOFF, "descending to 1500 feet"),
+    (Controller.TOWER, Phase.TAKEOFF,
+     "descending one thousand five hundred feet"),
+    (Controller.TOWER, Phase.TAKEOFF, "we're descending now"),
+    (Controller.CONTROL, Phase.INBOUND, "15 miles north-east is correct"),
+    (Controller.CONTROL, Phase.INBOUND, "position is 15 miles south west"),
+    (Controller.CONTROL, Phase.INBOUND, "15 nautical miles east"),
+])
+def test_report_matchers_accept_common_stt_spellings(
+        brain, controller, phase, report):
+    pilot = _airborne(brain, phase=phase)
+    pilot.last_controller = pilot.checked_in_at = controller.value
+    before = _protected_dialogue_state(pilot)
+    reply = brain.handle(f"Colt 1, {report}", controller=controller)
+    assert reply == f"Colt 1-1, {brain._agency(controller)}, roger."
+    assert _protected_dialogue_state(pilot) == before
+
+
+@pytest.mark.parametrize("report", [
+    "descending, request landing", "request descent",
+    "descending, going around",
+])
+def test_tower_descent_matcher_leaves_other_requests_alone(brain, report):
+    pilot = _airborne(brain, phase=Phase.TAKEOFF)
+    pilot.last_controller = pilot.checked_in_at = Controller.TOWER.value
+    reply = brain.handle(f"Colt 1, {report}", controller=Controller.TOWER)
+    assert reply != "Colt 1-1, Tower, roger."
+
+
 def test_bare_tower_checkin_is_acknowledged(brain):
     # Seven consecutive "Tower, Epic 4" calls were answered "say again" in the
     # sortie, so the pilot could not even establish contact on Tower.
@@ -4998,13 +5575,12 @@ def test_stingray_three_failed_pictures_give_radar_position_and_next_steps(
     assert not pilot.stingray_radar_contact_confirmed
 
     # After the retry limit, repeated bad pictures no longer produce another
-    # challenge; a task request still clearly requires a valid position first.
+    # challenge, and they do not stand in the way of tasking either.
     assert brain.handle(bad_report, controller=Controller.STINGRAY,
                         track=track) == ""
     request = brain.handle("Stingray, Colt 1, request train, taxi",
                            controller=Controller.STINGRAY, track=track)
-    assert "negative" in request.lower()
-    assert "report your bullseye position first" in request.lower()
+    assert "training task: proceed to bulls" in request.lower()
 
 
 def test_stingray_training_task_accepts_logged_readback(brain, airfield,
@@ -6150,18 +6726,22 @@ def test_request_vector_to_bullseye_is_not_an_approach_vector(brain, airfield):
     assert "vectors for runway" not in reply.lower()
 
 
-def test_capability_calls_answer_not_implemented_on_every_frequency(brain):
-    # PICTURE / DECLARE / BOGEY DOPE / SNAP are C2 (AWACS) functions we do not
-    # simulate. On every frequency they must get an honest ATC-style reply —
-    # never a false ack, never a bare "say again".
+def test_tactical_calls_on_another_frequency_point_to_stingray(brain):
+    # PICTURE / DECLARE / BOGEY DOPE / SNAP are Stingray services. Elsewhere
+    # the pilot must hear where to ask, never a bare "say again".
     for controller in Controller:
+        if controller == Controller.STINGRAY:
+            continue
         for text in ("Colt 1, picture", "Colt 1, declare",
                      "Colt 1, bogey dope", "Colt 1, snap"):
             _airborne(brain, callsign="Colt 1", phase=Phase.AIRBORNE)
             reply = brain.handle(text, controller=controller)
             assert reply, (controller, text)
             assert "say again" not in reply.lower(), (controller, text, reply)
-            assert "not implemented" in reply.lower(), (controller, text, reply)
+            assert "ask stingray on channel" in reply.lower(), (
+                controller, text, reply)
+            # Advice only: the flight stays where it is.
+            assert not brain._pilot("Colt 1").pending_handoff_to
 
 
 def test_emergency_never_gets_say_again_on_every_frequency(brain):

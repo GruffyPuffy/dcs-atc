@@ -1,0 +1,67 @@
+{
+  "name": "stingray-ready-for-tasking",
+  "why": "'Requesting, ready for tasking' was not recognised as a task request.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:26:58",
+    "state": "inferred",
+    "corrected": {
+      "phase": "Stingray"
+    }
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "stingray",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Stingray, clearance cancelled.",
+        "last_controller": "stingray",
+        "checked_in_at": "stingray",
+        "exit_gate": "West",
+        "entry_gate": "Entry East",
+        "arrival_join_issued": true,
+        "cleared_inbound": true,
+        "arrival_join_heading": "064",
+        "phase": "Stingray"
+      }
+    },
+    "track": {
+      "lat": 42.296451889243,
+      "lon": 41.559395845087,
+      "alt_ft": 11775.233952032297,
+      "heading": 330.25281775155,
+      "speed_kt": 382.3487516298814
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "Savage one one requesting, ready for tasking",
+      "logged_reply": [
+        "Savage 1-1, stand by",
+        "Savage 1-1, Stingray, say again."
+      ],
+      "expect": {
+        "understood": true,
+        "contains": [
+          "training task: proceed to Bulls"
+        ],
+        "state": {
+          "phase": "Stingray"
+        }
+      },
+      "also": [
+        "Savage one one, available for tasking",
+        "Savage one one, looking for a task"
+      ]
+    }
+  ]
+}

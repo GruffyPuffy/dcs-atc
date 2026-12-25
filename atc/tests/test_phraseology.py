@@ -15,7 +15,11 @@ REQUIRED_TEMPLATES = {
     "trainer_echo_off",
     "trainer_unknown",
     "authentication_not_implemented",
-    "capability_not_implemented", "emergency_not_implemented",
+    "capability_on_stingray", "stingray_picture", "stingray_picture_clean",
+    "stingray_no_picture", "stingray_bogey_dope", "stingray_declare",
+    "stingray_declare_position", "stingray_steer", "stingray_steer_angels",
+    "stingray_not_found", "stingray_mission_unavailable",
+    "emergency_not_implemented",
     "taxi", "hold_short", "takeoff", "line_up", "lineup_readback",
     "lineup_readback_straight",
     "hold_short_traffic", "continue_approach",
@@ -40,10 +44,11 @@ REQUIRED_TEMPLATES = {
     "stingray_training_complete", "stingray_training_altitude",
     "stingray_training_cancelled", "stingray_training_no_active",
     "contact_tower_from_control",
-    "go_around", "go_around_continue_circuit", "ctr_warning", "roger", "say_again",
+    "go_around", "go_around_continue_circuit", "ctr_warning", "roger", "wind_check",
+    "say_again",
     "say_again_no_callsign",
     "radio_check", "atc_online",
-    "state_reset", "state_reset_ground", "cancel_ack",
+    "state_reset", "state_reset_ground", "cancel_ack", "cancel_clarify",
     "help_idle", "help_clearance", "help_taxi", "help_holding", "help_lineup",
     "help_departure", "help_airborne", "help_airborne_on_control",
     "help_stingray", "help_stingray_nobullseye",
@@ -98,7 +103,10 @@ def test_every_template_renders_with_common_fields():
                   holding="Holding C", stingray="Stingray", range="40",
                   direction="above",
                   target="Control", target_channel="8", bullseye="bullseye 065 for 40",
-                  point="bullseye", actual_angels="15", capability="PICTURE")
+                  point="bullseye", actual_angels="15", capability="PICTURE",
+                  answer="hostile", aspect="hot", size="single",
+                  count="1 group", mission="CAP",
+                  groups="Bulls 065 for 40, Angels 20, single.")
     common["speed"] = "300"
     for key in REQUIRED_TEMPLATES:
         text = ph.render(key, **common)

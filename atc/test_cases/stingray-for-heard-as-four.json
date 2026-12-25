@@ -1,0 +1,65 @@
+{
+  "name": "stingray-for-heard-as-four",
+  "why": "'339 for 25' was transcribed with 'four' for 'for' and not decoded.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:29:48",
+    "state": "inferred"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "stingray",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Stingray, negative, report your Bullseye position first for radar contact.",
+        "last_controller": "stingray",
+        "checked_in_at": "stingray",
+        "ground_checkin_seen": true,
+        "ground_information_complete": true,
+        "exit_gate": "West",
+        "entry_gate": "Entry East",
+        "arrival_join_issued": true,
+        "cleared_inbound": true,
+        "arrival_join_heading": "064",
+        "phase": "Stingray"
+      }
+    },
+    "track": {
+      "lat": 42.601275823714,
+      "lon": 41.566899939647,
+      "alt_ft": 12834.366125020513,
+      "heading": 50.259631755193,
+      "speed_kt": 398.9038107592678
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "weather": "CAVOK",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "Savage one one marking bulls at three three nine four twenty five",
+      "logged_reply": [],
+      "expect": {
+        "contains": [
+          "radar contact"
+        ],
+        "not_contains": [
+          "negative"
+        ],
+        "state": {
+          "stingray_radar_contact_confirmed": true
+        }
+      },
+      "also": [
+        "Savage one one, marking bulls 339 for 25"
+      ]
+    }
+  ]
+}

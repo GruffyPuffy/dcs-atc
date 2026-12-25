@@ -86,10 +86,16 @@ working tree without committing, bind-mount it and skip the git update:
 - `atc/` — the bot: `atc_bot.py` (wiring), `brain.py` (rules/state machine),
   `coach.py` (wording-coach notes, coach mode only, delivered as direct
   in-game messages),
+  `tactical.py` (Stingray services: picture, bogey dope, declare, vectors),
   `callsigns.py` + `phonetics.py` (STT tolerance), `airspace.py` + `ctr.py`
   (geometry), `atis.py`, `phraseology.json`, `map_server.py` + `web/` (map),
   `workers.py` (per-controller threads), `srs_client.py`, `speech.py`.
 - `atc/tests/` — offline pytest suite (`scenario.py` flies full dialogs).
+- `atc/test_cases/` — situations from real flights, replayed by the suite.
+  `atc/cases.py` finds and extracts them from a debrief (see its README).
+- `atc/tests/test_main_flow.py` — the SOP flight, word for word, plus natural
+  ways to say each call. New wordings go in `also`. Do not change the SOP calls
+  or replies to make a new wording pass.
 - `bridge/` — Saved Games hooks (state API, SRS announce).
 - `scripts/` — `dcs.sh` (containers/hooks), `state_client.py`, `airfield.py`,
   `kneeboard.py`, `georef_tool.py`.

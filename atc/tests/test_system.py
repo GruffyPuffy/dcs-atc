@@ -952,6 +952,9 @@ def test_overhead_break_direction_follows_runway(airfield, brain):
     assert "left overhead break" in r.lower()
 
     brain.set_runway("07")
+    # A repeat runway-in-sight report after an issued break clearance is
+    # intentionally silent; the runway-direction check is a fresh arrival.
+    brain.pilots.clear()
     sc = _scenario(airfield, brain).on_final("07")
     r = sc.say("Tower, Colt 1, runway in sight", Controller.TOWER)
     assert "right overhead break" in r.lower()

@@ -1,0 +1,67 @@
+{
+  "name": "stingray-spoken-marking-bearing",
+  "why": "A correct position, 286 for 45, was misread and refused. That also blocked tasking.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:28:26",
+    "state": "inferred"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "stingray",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Stingray, say the reference again: Bulls or Kutaisi. Include bearing and range.",
+        "last_controller": "stingray",
+        "checked_in_at": "stingray",
+        "ground_checkin_seen": true,
+        "ground_information_complete": true,
+        "exit_gate": "West",
+        "entry_gate": "Entry East",
+        "arrival_join_issued": true,
+        "cleared_inbound": true,
+        "arrival_join_heading": "064",
+        "phase": "Stingray"
+      }
+    },
+    "track": {
+      "lat": 42.456742663814,
+      "lon": 41.542216505328,
+      "alt_ft": 12251.715071821729,
+      "heading": 354.32575804358,
+      "speed_kt": 394.89058237724794
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "weather": "CAVOK",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "Stingray, Savage one one, marking Kutaisi, two, eight, six, four, forty five",
+      "logged_reply": [
+        "Savage 1-1, Stingray, negative. I show you Kutaisi 278 for 44, angels 12. Confirm your position."
+      ],
+      "expect": {
+        "contains": [
+          "radar contact"
+        ],
+        "not_contains": [
+          "negative"
+        ],
+        "state": {
+          "stingray_radar_contact_confirmed": true
+        }
+      },
+      "also": [
+        "Savage one one, marking Kutaisi 286 for 45"
+      ]
+    }
+  ]
+}

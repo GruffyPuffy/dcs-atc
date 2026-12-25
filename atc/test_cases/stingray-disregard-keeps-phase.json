@@ -1,0 +1,56 @@
+{
+  "name": "stingray-disregard-keeps-phase",
+  "why": "'Disregard' cancelled the tactical leg and reset the pilot to Idle.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:23:33",
+    "state": "inferred"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "stingray",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Stingray.",
+        "last_controller": "stingray",
+        "checked_in_at": "stingray",
+        "exit_gate": "West",
+        "entry_gate": "Entry East",
+        "arrival_join_issued": true,
+        "cleared_inbound": true,
+        "arrival_join_heading": "064",
+        "phase": "Stingray"
+      }
+    },
+    "track": {
+      "lat": 42.168664678966,
+      "lon": 42.01590592431,
+      "alt_ft": 5768.175500561245,
+      "heading": 290.92089719527,
+      "speed_kt": 363.697713393865
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "Stingray disregard",
+      "logged_reply": [
+        "Savage 1-1, Stingray, clearance cancelled."
+      ],
+      "expect": {
+        "contains": [
+          "are you requesting cancellation"
+        ],
+        "unchanged": true
+      }
+    }
+  ]
+}

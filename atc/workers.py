@@ -30,6 +30,7 @@ from llm.core import (
     output_schema,
 )
 from llm.fallback import command_fallback_candidates
+from situation import capture as capture_situation
 
 
 COMMAND_ASSIST_MIN_CONFIDENCE = 0.50
@@ -129,6 +130,9 @@ class SharedState:
     llm_notice: Callable[[str, str], None] = lambda _who, _note: None
     llm_trace: Callable[[str, str, str, str], None] = (
         lambda _who, _agency, _stage, _trace: None)
+    # Store the situation each pilot call was judged in (see situation.py), so
+    # it can be replayed from the debrief. None = not recording.
+    record_situation: Callable[[str, dict], None] | None = None
 
 
 class ControllerWorker:
@@ -167,6 +171,16 @@ class ControllerWorker:
             finally:
                 self.queue.task_done()
 
+    def _record_situation(self, who: str, text: str, track, traffic) -> None:
+        """Save the pre-call state for the debrief; never disturb the radio."""
+        if self.shared.record_situation is None:
+            return
+        try:
+            self.shared.record_situation(who, capture_situation(
+                self.shared.brain, who, text, self.controller, track, traffic))
+        except Exception as error:  # noqa: BLE001 - a debrief aid only
+            self.shared.log(f"situation snapshot failed for {who!r}: {error}")
+
     def _handle(self, who: str, pcm: bytes, duration: float,
                 start_track: object = None) -> None:
         tag = f"{self.controller.value}@{self.freq_hz / 1e6:.3f}"
@@ -180,6 +194,7 @@ class ControllerWorker:
         command_assist = None
         with self.shared.lock:
             before = _state_snapshot(self.shared.brain)
+            self._record_situation(who, text, track, traffic)
             speaker_callsign = self.shared.brain.callsign_for_speaker(who)
             old_pilot = self.shared.brain.pilots.get(speaker_callsign)
             prior_readback_fails = old_pilot.readback_fails if old_pilot else 0

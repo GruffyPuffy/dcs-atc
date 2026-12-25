@@ -1,0 +1,56 @@
+{
+  "name": "stingray-outbound-to-range",
+  "why": "'Inbound Romeo 82' after departing was taken as coming home, and the pilot was sent to Control.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:21:40",
+    "state": "inferred"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "stingray",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Stingray.",
+        "last_controller": "stingray",
+        "checked_in_at": "stingray",
+        "ground_checkin_seen": true,
+        "ground_information_complete": true,
+        "exit_gate": "West",
+        "phase": "Stingray"
+      }
+    },
+    "track": {
+      "lat": 42.104480867925,
+      "lon": 42.218637945519,
+      "alt_ft": 1127.8148460843668,
+      "heading": 271.30512639352,
+      "speed_kt": 280.71033884102616
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "weather": "CAVOK",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "Savage one one, Departed, Kutaisi, exit, west, inbound, Romeo 824, Maverick",
+      "logged_reply": [
+        "Savage 1-1, Stingray, contact Control on channel 8."
+      ],
+      "expect": {
+        "understood": true,
+        "not_contains": [
+          "Control"
+        ],
+        "unchanged": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "name": "tower-descent-report",
+  "why": "A descent report after an altitude warning was answered with 'say again'.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:19:43",
+    "state": "inferred"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "tower",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Tower, you are above 1500 ft, reduce altitude immediately.",
+        "last_controller": "tower",
+        "checked_in_at": "tower",
+        "last_clearance": "Savage 1-1, Ground, cleared taxi Echo and hold short runway 25.",
+        "exit_gate": "West",
+        "phase": "Takeoff"
+      }
+    },
+    "track": {
+      "lat": 42.173797408136,
+      "lon": 42.407787018341,
+      "alt_ft": 1586.282584917441,
+      "heading": 255.95216954401,
+      "speed_kt": 365.2284132265436
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "Yeah, we're descending, Savage one one.",
+      "logged_reply": [
+        "Savage 1-1, stand by",
+        "Savage 1-1, Tower, say again."
+      ],
+      "expect": {
+        "reply": "Savage 1-1, Tower, roger.",
+        "unchanged": true
+      },
+      "also": [
+        "Savage one one descending, 1500 feet or below",
+        "Savage one one, descending to 1,500 feet"
+      ]
+    }
+  ]
+}

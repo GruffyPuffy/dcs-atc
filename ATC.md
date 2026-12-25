@@ -227,6 +227,22 @@ channel.
 | "Control, Colt 1, request Stingray" / "…request channel change" | **frequency-change request** | "Colt 1, Control, contact Stingray on channel 3." (any agency to any agency; naming none uses the SOP next step — so a pilot who asks can never be stranded) |
 | "Control, Colt 1, request landing" | **landing request** | "Colt 1, Control, contact Tower on channel 7." (same as an "on final" call — it is a request to be handed over, not a clearance) |
 
+**Other ways to say it.** The table is the main flow. These calls are also
+understood. They answer the pilot without changing the flow:
+
+| Pilot says (examples) | Reply |
+| --- | --- |
+| "Tower, Colt 1, wind check" / "…say wind" | "Colt 1, Tower, wind 210, 8 knots." Tower still expects the same next call. |
+| "Ground, Colt 1, ready to copy clearance, exit north" | The clearance with Exit North, if that exit is valid for the active runway. Otherwise Ground assigns one as usual. |
+| "Colt 1, button seven" / "preset seven" / "push to tactical" | *(silent)*, the same as "channel seven" / "push to Stingray" |
+| "Stingray, Colt 1, what's my position from Bulls?" | The radar position. |
+| "marking Kutaisi, two, eight, six, four, forty five" / "marking Kutaisi to the west, 30 miles" | Understood as a position and answered from radar |
+| "Control, Colt 1, departing Kutaisi Exit West, inbound Romeo 82" / "we do not wish to return to Kutaisi" | Treated as a departure (climb), not as an arrival |
+| "073, entry east, Colt 1" | Accepted as the readback of the join |
+| "Colt 1, approaching entry east" | "roger" within 10 NM of the entry. Farther out, the position is challenged. |
+
+A wrong value is still corrected, however the call is worded.
+
 Intent matching is order-sensitive: the first matching rule wins. Some rules
 require a prior state (e.g. "ready for departure" only clears line-up if the
 aircraft has already been cleared to taxi).
@@ -339,7 +355,7 @@ follows.) The marker is the `help_prefix` variable in `phraseology.json`
 | Departure | "you are cleared for takeoff runway 25. After departure Exit West, 1500 ft or below, then contact Control on channel 8." |
 | Airborne (**on Tower**) | "contact Control on channel 8 and report your position and intentions." |
 | Airborne (**already on Control**) | "report inbound when you turn back, or push Stingray on channel 3 once you are at your assigned Angels level (12–18)." — the hint is controller-aware, so it never tells a pilot who is *already* on Control to "contact Control" |
-| Stingray (**or an air-start on Stingray**) | "you are with Stingray. Give a bullseye picture — **you are bullseye 008 for 33, angels 15** — then \"as fragged\". To head home, call \"bugout\" (or bingo / Miller Time / requesting RTB). Stingray will push Control between 25 and 80 miles from Kutaisi; if you have not heard the push by 25 miles, request Control. If you miss the push, you can still check in directly." — the hint states the pilot's **actual** bullseye position (computed from the mission bullseye and their live track), so they can check their numbers before calling them out. Without a bullseye or a live position it falls back to the generic example. |
+| Stingray (**or an air-start on Stingray**) | "you are with Stingray. Give a bullseye picture — **you are bullseye 008 for 33, angels 15** — then \"as fragged\". Ask for what you need in any order: picture, bogey dope, declare, a vector home or to the tanker, or training tasking. To head home, call \"bugout\" (or bingo / Miller Time / requesting RTB). Stingray will push Control between 25 and 80 miles from Kutaisi; if you have not heard the push by 25 miles, request Control. If you miss the push, you can still check in directly." — the hint states the pilot's **actual** bullseye position (computed from the mission bullseye and their live track), so they can check their numbers before calling them out. Without a bullseye or a live position it falls back to the generic example. |
 | Inbound | "report entering the control zone, then report runway in sight." |
 | Landing | "runway 25 is active. Report on final for landing clearance." |
 
@@ -959,7 +975,7 @@ switching.
 | **Ground** | 250.000 MHz (`ground_frequency_mhz`) | Clearance delivery, taxi, hold-short |
 | **Tower** | 270.000 MHz (`frequency_mhz`) | Line-up, takeoff, overhead break, landing |
 | **Control** | 257.000 MHz (`control_frequency_mhz`) | CTR entry, inbound routing via entry point |
-| **Stingray** | 265.000 MHz (`stingray_frequency_mhz`) | AWACS: check-in, bullseye picture, RTB, handoff back to Control |
+| **Stingray** | 265.000 MHz (`stingray_frequency_mhz`) | AWACS: check-in, bullseye picture, tactical services in any order, RTB, handoff back to Control |
 
 Frequencies and controller names come from `airspace.json`; CLI flags
 `--ground-freq` / `--control-freq` / `--stingray-freq` override them (`0`
@@ -1114,9 +1130,34 @@ never broadcast their arrival; pilots call them). Disable it with
 
 The tactical leg, from Master Arms SOP (kneeboard page 3). Control hands the
 climbed departure over (*"contact Stingray on channel 3"*); Stingray then runs
-the package channel:
+the package channel.
 
-- **Check-in**: *"Stingray, Adder11"* → *"Adder11, Stingray"*.
+**Outbound and inbound are a script; Stingray is a service.** Between Control's
+handoff to Stingray and the call to go home, the pilot asks for what they need,
+in any order. The SOP calls below still get their SOP answers, but none of them
+is required before another: a request is a check-in too.
+
+| Pilot says (examples) | Stingray answers |
+| --- | --- |
+| "picture" / "any bandits in the area" | The three nearest enemy groups: "2 groups. Bulls 026 for 62, Angels 22, 2 aircraft. …", or "picture clean" |
+| "bogey dope" / "snap" / "vector to nearest bandit" | The nearest enemy group from the pilot: "bearing 347, 40 miles, Angels 22, hot, 2 aircraft" (hot, flanking, beaming or cold) |
+| "declare, Bulls 065 for 40" | "hostile", "friendly", "neutral", "furball" (both sides) or "clean", within 5 NM of the position. Without "Bulls", the bearing is from the pilot. |
+| "vector to home plate" / "how far to base" | "Kutaisi, heading 256, 36 miles". This does not start the RTB. |
+| "vector to tanker" | The nearest friendly tanker, or "no tanker on radar" |
+| "where is Colt 2" / "where's my wingman" | Heading, distance and Angels to that aircraft |
+| "on station", "fuel state 6.5", "splash one", "heading to Bulls 090 for 30" | "roger" |
+| "tally", "no joy", "engaged", "defending" … | *(silent: talk within the flight)* |
+| "cancel RTB" / "continuing mission" | "roger". A later RTB starts from the top. |
+| "request CAP" / "request CAS" … | "unable CAP for now. Training tasking is available." |
+
+Stingray sees every aircraft in the air; there is no radar horizon or terrain
+masking. Aircraft within 5 NM of each other are one group. Parked aircraft and
+ground units are left out. Going home always wins: "splash one, RTB" is an RTB.
+On another frequency, "picture", "bogey dope", "declare" and "snap" get "Ask
+Stingray on channel 3", and the flight stays where it is. The parsing and
+geometry are in `atc/tactical.py`.
+
+- **Check-in** (optional): *"Stingray, Adder11"* → *"Adder11, Stingray"*.
 - **Bullseye picture**: *"Stingray, Adder11, bullseye 065 for 40, Angels 15, as
   fragged"* → *"Adder11, Stingray, radar contact"*. The call is **verified
   against the mission's own bullseye** (read from DCS via the bridge, blue
@@ -1174,8 +1215,8 @@ the package channel:
   not repeated; a pilot can request Control at any time or check in directly if
   the push was missed. Control accepts that check-in and continues the inbound
   flow.
-- **Optional training task**: after Stingray confirms radar contact, a pilot may
-  say *"request training tasking"*. Kutaisi assigns a random point in the
+- **Optional training task**: an airborne pilot may say *"request training
+  tasking"* at any time. No position call is needed first. Kutaisi assigns a random point in the
   configured 20–40 NM annulus around the field, spoken as **Bulls bearing for
   range** from the mission Bullseye. The task uses that flight's already
   assigned Angels level. The monitor completes it after three consecutive

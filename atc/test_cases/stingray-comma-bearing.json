@@ -1,0 +1,65 @@
+{
+  "name": "stingray-comma-bearing",
+  "why": "'344 for 25' was read as range 20, because the final 'five' was dropped.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:30:12",
+    "state": "inferred"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "stingray",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Stingray.",
+        "last_controller": "stingray",
+        "checked_in_at": "stingray",
+        "ground_checkin_seen": true,
+        "ground_information_complete": true,
+        "exit_gate": "West",
+        "entry_gate": "Entry East",
+        "arrival_join_issued": true,
+        "cleared_inbound": true,
+        "arrival_join_heading": "064",
+        "phase": "Stingray"
+      }
+    },
+    "track": {
+      "lat": 42.606694376613,
+      "lon": 41.624621042283,
+      "alt_ft": 11784.148128592627,
+      "heading": 106.44875815345,
+      "speed_kt": 416.33745824364877
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "weather": "CAVOK",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "Stingray, Savage one one, marking Bulls, three, four, four, four, twenty-five miles",
+      "logged_reply": [],
+      "expect": {
+        "contains": [
+          "radar contact"
+        ],
+        "not_contains": [
+          "negative"
+        ],
+        "state": {
+          "stingray_radar_contact_confirmed": true
+        }
+      },
+      "also": [
+        "Savage one one, marking bulls 344 for 25"
+      ]
+    }
+  ]
+}

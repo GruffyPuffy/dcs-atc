@@ -1,0 +1,67 @@
+{
+  "name": "control-terse-join-readback",
+  "why": "The readback '073 for entry east' was taken as a claim to be at the entry.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:42:42",
+    "state": "inferred"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "control",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Control, radar contact, turn right heading 073 to join via Entry East.",
+        "last_controller": "control",
+        "checked_in_at": "control",
+        "ground_checkin_seen": true,
+        "ground_information_complete": true,
+        "exit_gate": "West",
+        "entry_gate": "Entry East",
+        "arrival_join_issued": true,
+        "cleared_inbound": true,
+        "arrival_join_heading": "073",
+        "readback_pending": true,
+        "phase": "Inbound"
+      }
+    },
+    "track": {
+      "lat": 42.171946642424,
+      "lon": 41.7556250908,
+      "alt_ft": 2690.297925242487,
+      "heading": 70.856743324178,
+      "speed_kt": 367.1877079048979
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "weather": "CAVOK",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "zero, seven, three, four, entry east, Savage one one",
+      "logged_reply": [
+        "Savage 1-1, Control, negative. I show you 33 miles west. Confirm your position."
+      ],
+      "expect": {
+        "not_contains": [
+          "negative",
+          "say again"
+        ],
+        "state": {
+          "phase": "Inbound",
+          "arrival_join_readback_complete": true
+        }
+      },
+      "also": [
+        "heading 073 to join via entry east, Savage one one"
+      ]
+    }
+  ]
+}

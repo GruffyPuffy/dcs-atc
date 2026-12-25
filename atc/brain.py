@@ -27,12 +27,13 @@ from enum import Enum
 from pathlib import Path
 
 import coach
+import tactical
 import topgun
 from atis import wind_speed_kt
 from callsigns import CallsignRegistry, flight_name
 from ctr import AircraftTrack, CtrEvent
 from airspace import (DEPARTURE_CLIMB_RADAR_FALLBACK_MARGIN_NM,
-                      GATE_ARC_HALF_ANGLE_DEG, bearing_distance)
+                      GATE_ARC_HALF_ANGLE_DEG, _destination, bearing_distance)
 from state_client import slot_callsign
 
 TOWER = "Kutaisi Tower"
@@ -89,6 +90,7 @@ RADIO_ANSWER_KEYS = frozenset({
     "stingray_angels_rounding",
     "stingray_angels_and_position", "stingray_radar_contact_altitude",
     "stingray_training_cancelled", "stingray_training_no_active",
+    "cancel_clarify",
     "control_picture_challenge", "control_picture_unclear",
     "position_reference_prompt",
 })
@@ -100,6 +102,18 @@ RADIO_EMERGENCY_KEYS = frozenset({
     "runway_incursion", "ctr_warning", "altitude_bust",
     "emergency_not_implemented",
 })
+
+
+# Tower instructions that replace whatever "say again" would otherwise replay.
+# A go-around belongs here because it withdraws the landing clearance: replaying
+# "cleared to land" after it would be unsafe.
+TOWER_REPLAY_KEYS = frozenset({
+    "line_up", "lineup_readback", "lineup_readback_straight",
+    "lineup_readback_left",
+    "cleared_overhead", "cleared_land", "touch_and_go_approved",
+    "vacate_runway", "go_around", "go_around_traffic", "go_around_ack",
+})
+GO_AROUND_KEYS = frozenset({"go_around", "go_around_traffic", "go_around_ack"})
 
 
 def radio_policy_for_key(key: str) -> tuple[str, float]:
@@ -115,6 +129,8 @@ def radio_policy_for_key(key: str) -> tuple[str, float]:
 # handing the flight to Tower (a pilot who is not actually at the entry point
 # should not be handed off).
 ENTRY_REPORT_RADIUS_NM = 5.0
+# Within this distance of the assigned entry, "approaching entry" is accepted.
+APPROACHING_ENTRY_NM = 10.0
 EXIT_REPORT_RADIUS_NM = 1.5  # retained for legacy map clients
 
 # Arrival descent is stepped by distance to the entry gate: beyond
@@ -148,6 +164,7 @@ DEPARTURE_CLIMB_ANGELS_MAX = 18
 DEFAULT_DEPARTURE_CLIMB_ANGELS = 15
 ANGELS_HANDOFF_SLOP_FT = 500
 STINGRAY_TRAINING_INSIDE_SAMPLES = 3
+BLUE_COALITION = 2  # DCS side of a pilot we cannot find among the live units
 # Master Arms describes the RTB handoff as usually occurring 25–80 NM from
 # base. Use a single midpoint trigger; a pilot can still request Control early.
 RTB_CONTROL_HANDOFF_NM = 50.0
@@ -214,6 +231,50 @@ _STINGRAY_TRAINING_CANCEL_RE = re.compile(
     r"(?:(?:training)\s+)?(?:task(?:ing)?|training)\b",
     re.IGNORECASE)
 
+# A wind check on its own. Matched against the whole request, so "on final,
+# wind check" still reaches the landing handler (whose clearance states it).
+_WIND_CHECK_RE = re.compile(
+    r"(?:and\s+)?(?:(?:tower|ground|control)\s+)?"
+    r"(?:(?:request(?:ing)?|say|confirm|give me)\s+)?(?:the\s+|a\s+)?"
+    r"(?:(?:current|surface)\s+)?"
+    r"(?:winds?\s+(?:check|information|please)|(?<=say )winds?|"
+    r"(?<=request )winds?|(?<=requesting )winds?)"
+    r"|(?:what's|what is|how's|how is)\s+the\s+(?:current\s+|surface\s+)?"
+    r"winds?")
+_RADIO_CHECK_RE = re.compile(
+    r"(?:request(?:ing)?\s+)?(?:radio|comm|comms)\s+check|"
+    r"how do you (?:read|copy)(?: me)?")
+_TACTICAL_CALL_RE = re.compile(r"\b(picture|declare|bogey dope|snap)\b")
+# "What's my position to Bulls?", "say my position".
+_OWN_POSITION_RE = re.compile(
+    r"\b(?:what's|what is|whats|say|confirm|request(?:ing)?|give me)\s+"
+    r"(?:my|our)\s+(?:current\s+)?(?:position|bulls?eye|bulls?)\b")
+# "We do not wish to return", "not returning to base", "not RTB".
+_DECLINES_RETURN_RE = re.compile(
+    r"\b(?:not|don't|dont|won't|no longer)(?:\s+\w+){0,3}?\s+"
+    r"(?:return\w*|rtb|recover\w*|inbound)\b")
+# "Departing Kutaisi exit west": leaving the field, whatever comes after.
+_LEAVING_FIELD_RE = re.compile(
+    r"\b(?:depart(?:ed|ing)|leaving|left)[\s,]+"
+    r"(?:the\s+)?(?:kutaisi|field|airfield|exit)\b")
+
+# Whole-request cancellation wording (see `_cancellation_kind`). Both are used
+# with fullmatch, so a keyword inside a longer call never cancels anything.
+_CANCEL_EXPLICIT_RE = re.compile(
+    r"(?:(?:we're|we are|i'm|i am|request(?:ing)?(?:\s+to)?)\s+)?"
+    r"(?:(?:cancel(?:l?ing)?|abort(?:ing)?)"
+    r"(?:\s+(?:cancel(?:l?ing)?|abort(?:ing)?))*"
+    r"(?:\s+(?:my|the))?"
+    r"(?:\s+(?:take\s?off|landing|departure|taxi|approach|inbound|break|"
+    r"descent|climb))?(?:\s+clearance)?(?:\s+runway\s+\d{1,2})?"
+    r"|cancellation\s+of\s+(?:my|the)\s+clearance"
+    r"|disregard\s+(?:my|the)\s+clearance)")
+_CANCEL_AMBIGUOUS_RE = re.compile(
+    r"(?:disregard|scratch|belay|cancel)\s+(?:that|this|it|"
+    r"(?:my\s+)?last(?:\s+(?:call|transmission))?)"
+    r"|disregard|scratch|belay|do not cancel|don't cancel|you said cancel"
+    r"|disregard\s+(?:(?:we're|we are)\s+)?descending")
+
 # The words a figure may be built from, longest first so "twenty" is preferred
 # over a hypothetical "two" prefix match inside it.
 _FIGURE_WORD = "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True))
@@ -244,6 +305,9 @@ def _normalize_radio_stt(text: str) -> str:
     uses of "angel" and words ending in "er" must remain untouched.
     """
     figure = rf"(?:\d+|{_FIGURE_WORD})"
+    # "Button seven" is common military usage for the preset channel.
+    text = re.sub(rf"\b(?:button|preset)(?=\s+{figure}\b)", "channel", text,
+                  flags=re.IGNORECASE)
     text = re.sub(
         rf"\bangel(?=\s*,?\s*{figure}\b)",
         lambda match: match.group(0) + "s", text,
@@ -361,6 +425,18 @@ def _spoken_position_report(text: str) -> bool:
                      r"(?:kutaisi|kutasi|the airfield)\b", text))
 
 
+def _compass_marking_report(text: str) -> bool:
+    """A marking call with a compass direction instead of a bearing.
+
+    "marking Kutaisi to the west, 30 miles" is a clear position, just not BRA.
+    """
+    return bool(
+        parse_marking_call(text) is None
+        and re.search(r"\bmarking\b[\s,]+[a-z']+\b.*\b(?:north|south|east|west|"
+                      r"northeast|northwest|southeast|southwest)\b", text)
+        and re.search(r"\b\d{1,3}\s*(?:nautical\s+)?(?:miles?|nm)\b", text))
+
+
 def _vague_position_report(text: str) -> bool:
     """Recognize a distance-only position update that needs a reference."""
     return bool(re.search(r"\b\d+\s*(?:miles?|nm)\s+out\b", text,
@@ -372,6 +448,33 @@ def _normalize_picture_transcription(text: str) -> str:
     if not re.search(r"\b(bull'?s?eye|bulls?|marking)\b", text,
                      re.IGNORECASE):
         return text
+
+    # The complete spoken form, three bearing digits then "for" (often heard as
+    # "four") then a range: "three three nine four twenty five" = 339 for 25.
+    # Later passes see only part of it and would read 3394 or drop the "five".
+    digit = rf"(?:{'|'.join(_ONES)}|\d)"
+    gap = r"[\s,-]+"
+    spoken_bra = re.compile(
+        rf"\b(marking[\s,]+(?!{_FIGURE_WORD}\b)[a-z']+|bull'?s?eye|bulls?)"
+        rf"(?:{gap}at)?{gap}({digit}){gap}({digit}){gap}({digit})"
+        rf"{gap}(?:for|four|at){gap}"
+        rf"((?:{'|'.join(_TENS)})(?:{gap}(?:{'|'.join(_ONES)}))?"
+        rf"|{'|'.join(_TEENS)})\b(?!{gap}{digit}\b)", re.IGNORECASE)
+
+    def fold_spoken_bra(match: re.Match) -> str:
+        bearing = "".join(
+            _ONES.get(match.group(i).lower(), match.group(i))
+            for i in (2, 3, 4))
+        distance = _spoken_figure(re.sub(gap, " ", match.group(5).lower()))
+        if int(bearing) > 360 or not distance:
+            return match.group(0)
+        return f"{match.group(1)} {bearing} for {distance}"
+
+    text = spoken_bra.sub(fold_spoken_bra, text)
+    # "marking Kutaisi at 255 for 27": the first "at" is filler.
+    text = re.sub(
+        r"\b(marking[\s,]+[a-z']+|bull'?s?eye|bulls?)[\s,]+at[\s,]+"
+        r"(?=\d{3}\b)", r"\1 ", text, flags=re.IGNORECASE)
 
     # Whisper sometimes preserves pauses as commas between every spoken
     # digit.  Fold the common Bullseye report shape before the generic figure
@@ -697,6 +800,16 @@ _MARKING_RE = re.compile(
 _BULLSEYE_WORDS = {"bull", "bulls", "bullseye", "bull's", "bulls'", "bullseye's"}
 
 
+def _angels(alt_ft: float) -> str:
+    """Altitude in whole thousands of feet, as spoken after "Angels"."""
+    return str(int(alt_ft / 1000.0 + 0.5))
+
+
+def _group_size(group: "tactical.Group") -> str:
+    count = len(group.units)
+    return "single" if count == 1 else f"{count} aircraft"
+
+
 def parse_bullseye_call(text: str) -> tuple[float, float] | None:
     """Parse "bullseye 065 for 40" -> (bearing, range_nm), or None.
 
@@ -823,7 +936,7 @@ _CHANNEL_CHANGE_RE = re.compile(
 # the pilot may ask to move to *any* agency from any agency, so the request verb
 # is matched against any agency name rather than a hand-picked list.
 _AGENCY_WORDS = (r"ground|tower|control|approach|stingray|awacs|"
-                 r"magic|overlord|center|centre")
+                 r"magic|overlord|tactical|center|centre")
 _CHANNEL_REQUEST_RE = re.compile(
     rf"\b(?:request(?:ing)?|ask(?:ing)? for|like|need|want|would like|"
     rf"can i|when can i|permission to)\b[^.]*"
@@ -930,6 +1043,7 @@ class PilotState:
     stingray_handoff_announced: bool = False
     stingray_radar_contact_confirmed: bool = False
     stingray_bullseye_failures: int = 0
+    stingray_service_reply: str = ""  # latest service answer, for "say again"
     # One-shot coaching state for a position report without a usable reference.
     position_reference_prompt_pending: bool = False
     # Per-flight, persistent task history for the live map and saved debrief.
@@ -938,6 +1052,7 @@ class PilotState:
     incursion_warned: bool = False  # warned about being on the runway uncleared
     incursion_streak: int = 0  # consecutive on-runway polls (debounce)
     exit_gate: str = ""  # assigned departure exit point
+    requested_exit: str = ""  # exit the pilot asked Ground for, not yet given
     entry_gate: str = ""  # assigned arrival entry point
     arrival_join_issued: bool = False  # Control has assigned the inbound entry
     arrival_join_heading: str = ""  # heading assigned in the current join
@@ -1687,6 +1802,15 @@ class AtcBrain:
             control=self.control_short, stingray=self.stingray_short,
             qnh=self.qnh, weather=self.weather,
             **overrides, **fields)
+        if pilot and key in TOWER_REPLAY_KEYS:
+            pilot.last_clearance = reply
+            pilot.readback_replay = reply
+            if key in GO_AROUND_KEYS:
+                pilot.readback_pending = False
+        elif pilot and key == "contact_ground":
+            # The landing is complete, so its clearance is spent. "Say again"
+            # now falls back to last_reply, which is this handoff.
+            self._discard_clearance(pilot)
         if pilot and (key in READBACK_REMINDER_KEYS
                       or (key == "ground_info_weather"
                           and pilot.ground_info_readback_required)):
@@ -1694,6 +1818,13 @@ class AtcBrain:
             pilot.readback_reminder_deadline = None
             pilot.readback_pending = True
         return reply
+
+    @staticmethod
+    def _discard_clearance(pilot: PilotState) -> None:
+        """Forget a clearance that is no longer valid, so it is not replayed."""
+        pilot.last_clearance = ""
+        pilot.readback_replay = ""
+        pilot.readback_pending = False
 
     def mark_transmission_spoken(self, callsign: str, text: str,
                                  audio_duration: float = 0.0) -> None:
@@ -1767,6 +1898,100 @@ class AtcBrain:
                 Controller.STINGRAY: self.stingray_short,
                 Controller.TOWER: self.tower_short}.get(controller,
                                                          self.tower_short)
+
+    def _radio_request_body(self, low: str, controller: Controller) -> str:
+        """Return normalized request text without callsign/address at edges."""
+        body = self.callsigns.strip(low)
+        addresses = {
+            self._agency(controller), controller.value,
+            self.tower, self.ground, self.control, self.stingray,
+        }
+        # Address words are removable only at the two edges. In particular,
+        # never delete an interior word to turn a longer request into a match.
+        for _ in range(2):
+            body = body.strip(" \t\r\n,;:.!?")
+            changed = False
+            for address in sorted((a for a in addresses if a),
+                                  key=len, reverse=True):
+                match = re.match(rf"^{re.escape(address)}\b\s*[,;:.!?-]*\s*",
+                                 body, re.IGNORECASE)
+                if match:
+                    body = body[match.end():]
+                    changed = True
+                    break
+                match = re.search(
+                    rf"\s*[,;:.!?-]*\s*{re.escape(address)}$", body,
+                    re.IGNORECASE)
+                if match:
+                    body = body[:match.start()]
+                    changed = True
+                    break
+            if not changed:
+                break
+        body = body.lower().replace("’", "'").replace("-", " ")
+        body = re.sub(r"(?<=\d),(?=\d{3}\b)", "", body)  # "1,500" -> "1500"
+        body = re.sub(r"[\s,;:.!?]+", " ", body).strip()
+        return body
+
+    @staticmethod
+    def _cancellation_kind(body: str) -> str:
+        """Classify whole-request cancellation wording without keyword hits."""
+        body = re.sub(r"^(?:please\s+)+", "", body)
+        body = re.sub(r"(?:\s+please)+$", "", body)
+        if _CANCEL_EXPLICIT_RE.fullmatch(body):
+            return "explicit"
+        if _CANCEL_AMBIGUOUS_RE.fullmatch(body):
+            return "ambiguous"
+        return "neither"
+
+    def _report_kind(self, controller: Controller, pilot: PilotState,
+                     low: str, *, prior_reply: str,
+                     prior_controller: str) -> str:
+        """Recognize only the narrow, non-mutating reports in the review."""
+        body = self._radio_request_body(low, controller)
+        if _WIND_CHECK_RE.fullmatch(body):
+            return "wind_check"
+        if _RADIO_CHECK_RE.fullmatch(body):
+            return "radio_check"
+        figure = rf"(?:\d+|(?:{_FIGURE_WORD})(?:\s+(?:{_FIGURE_WORD}))*)"
+        altitude = (rf"(?:\d+|(?:{_FIGURE_WORD})"
+                    rf"(?:\s+(?:{_FIGURE_WORD}|thousand|hundred))*)")
+        if (controller == Controller.TOWER
+                and pilot.phase in (Phase.TAKEOFF, Phase.AIRBORNE)
+                and re.fullmatch(
+                    r"(?:yeah\s+)?(?:(?:we're|we are)\s+)?(?:now\s+)?"
+                    r"descending(?:\s+now)?"
+                    rf"(?:\s+(?:(?:down\s+)?to\s+|at\s+)?{altitude}"
+                    r"(?:\s*(?:feet|ft))?(?:\s+or\s+below)?)?", body)):
+            return "tower_descent"
+        # The first Control call after a Stingray RTB may be only a position.
+        # That call must still get its join (see `_handle_control`), so it is
+        # not a plain report to acknowledge.
+        if (controller == Controller.CONTROL and pilot.rtb_requested
+                and not pilot.arrival_join_issued):
+            return ""
+        if controller == Controller.CONTROL and pilot.phase == Phase.INBOUND:
+            if re.fullmatch(
+                    rf"(?:position\s+is\s+)?{figure}\s*"
+                    r"(?:(?:nautical\s+)?miles?|nm)\s+"
+                    r"(?:(?:north|south)\s?(?:east|west)|"
+                    r"north|south|east|west)(?:\s+is\s+correct)?", body):
+                return "control_position_confirmation"
+        if (controller == Controller.STINGRAY
+                and pilot.phase == Phase.STINGRAY
+                and body == "monitoring your frequency"):
+            return "stingray_monitoring"
+        if (controller in (Controller.STINGRAY, Controller.CONTROL)
+                and ((controller == Controller.STINGRAY
+                      and pilot.phase == Phase.STINGRAY)
+                     or (controller == Controller.CONTROL
+                         and pilot.phase == Phase.INBOUND))
+                and prior_controller == controller.value
+                and re.search(r"confirm your position\.\s*$", prior_reply,
+                              re.IGNORECASE)
+                and body in {"that's correct", "that is correct", "correct"}):
+            return "position_challenge_ack"
+        return ""
 
     def _challenge(self, callsign: str, agency: str,
                    track: AircraftTrack) -> str:
@@ -2426,6 +2651,8 @@ class AtcBrain:
         low = text.lower()
         self.cancel_readback_reminder(callsign)
         pilot = self._pilot(callsign)
+        prior_reply = pilot.last_reply
+        prior_controller = pilot.checked_in_at or pilot.last_controller
         # One-shot state of the PREVIOUS transmission: the pending coach note
         # belongs to exactly one exchange, and the readback flag only truthful
         # for the call being judged. A caller that never took the note (headless
@@ -2439,7 +2666,11 @@ class AtcBrain:
             # A received check-in completes a transfer, even if the pilot
             # missed the push or changed frequency without one. Do not advance
             # the phase when ATC merely issues a handoff.
-            self._enter_agency(pilot, controller)
+            # A pilot on the ground who calls Stingray is still on the ground:
+            # keep the departure where it was.
+            if not (controller == Controller.STINGRAY
+                    and self._on_the_ground(track)):
+                self._enter_agency(pilot, controller)
             if (controller == Controller.TOWER
                     and previous_controller == Controller.CONTROL.value
                     and pilot.phase == Phase.INBOUND):
@@ -2468,10 +2699,37 @@ class AtcBrain:
         low = _fold_spoken_figures(low)
         low = _fold_bullseye_figures(low)
         low = _normalize_gate_transcription(low)
+        report_kind = self._report_kind(
+            controller, pilot, low, prior_reply=prior_reply,
+            prior_controller=prior_controller)
+        cancel_kind = self._cancellation_kind(
+            self._radio_request_body(low, controller))
+        ambiguous_cancel = cancel_kind == "ambiguous"
+        post_break_position_report = (
+            controller == Controller.TOWER
+            and pilot.phase in (Phase.INBOUND, Phase.LANDING)
+            and (pilot.break_cleared or pilot.cleared_landing)
+            and re.search(r"\b(?:runway\s+(?:in\s+)?(?:sight|inside|insight)|"
+                          r"visual|entry|marking|bull'?s?eye|bulls?|position|"
+                          r"over|at|abeam|north|south|east|west)\b", low)
+            # Anything that asks for or reports a real transition keeps the
+            # ordinary readback cleanup.
+            and not re.search(
+                r"\b(request|go(?:ing)? around|missed approach|"
+                r"touch(?:\s+|-)and(?:\s+|-)go|on the go|airborne|wheels up|"
+                r"cancel|abort|reset|vacated|in the br(?:eak|ake)|"
+                r"on final|turning final|base(?: leg| turn)?|"
+                r"inbound|landing)\b", low))
+        # A tactical question on another agency's frequency only gets advice, so
+        # it must not cost the pilot the readback they still owe.
+        protected_report = bool(
+            report_kind or post_break_position_report
+            or (controller != Controller.STINGRAY
+                and _TACTICAL_CALL_RE.search(low)))
         # A clearly labeled correction replaces the earlier value for that
         # same readback field. Keep this limited to active readbacks; normal
         # conversation and first-time requests continue through untouched.
-        if pilot.readback_pending:
+        if pilot.readback_pending and not (ambiguous_cancel or protected_report):
             correction = check_correction(low)
             if correction.ambiguous:
                 # Do not let a superseded value elsewhere in the same
@@ -2495,7 +2753,7 @@ class AtcBrain:
             and pilot.phase == Phase.TAXI
             and bool(re.search(r"\b(ramp|apron|parking)\b", low))
             and not bool(re.search(r"\b(request|taxi to|park at)\b", low)))
-        if pilot.readback_pending:
+        if pilot.readback_pending and not (ambiguous_cancel or protected_report):
             if self._is_callsign_only_call(low, speaker, callsign):
                 clearance = pilot.last_clearance or pilot.last_reply
                 return self._check_readback(callsign, pilot, low, clearance,
@@ -2521,12 +2779,13 @@ class AtcBrain:
             return self._say("agency_ack", callsign,
                              agency=self._agency(controller))
         # Retain the expected instruction only for an immediate say-again.
-        if (not re.search(r"\b(say again|repeat|repeat last|say again please)\b",
-                          low)
+        if (not (ambiguous_cancel or protected_report)
+                and not re.search(r"\b(say again|repeat|repeat last|say again please)\b",
+                                  low)
                 and not _LAST_CLEARANCE_RE.search(low)):
             pilot.readback_replay = ""
         reply = self._dispatch(callsign, pilot, low, track, controller, traffic,
-                               speaker)
+                               speaker, report_kind=report_kind)
         if reply:
             handoff = re.search(
                 r"\bcontact\s+(?:(?:kutaisi|[\w-]+)\s+)?"
@@ -2594,7 +2853,8 @@ class AtcBrain:
                   track: AircraftTrack | None,
                   controller: Controller,
                   traffic: list | None = None,
-                  speaker: str = "") -> str | None:
+                  speaker: str = "", *,
+                  report_kind: str = "") -> str | None:
         """Route one transmission to the right intent handler."""
         # Trainer commands: "trainer, help" and "trainer, echo on|off" (or
         # "trainer, <callsign>, ..."). A namespaced trainer aid (NOT real
@@ -2626,15 +2886,25 @@ class AtcBrain:
             return self._say("emergency_not_implemented", callsign,
                              agency=self._agency(controller))
 
-        # Brevity calls that are C2/GCI (AWACS) functions — PICTURE, DECLARE,
-        # BOGEY DOPE, SNAP — are not simulated. Answer honestly in ATC style
-        # rather than with a false ack or a bare "say again", so the pilot
-        # knows the trainer does not model them and can carry on. Handled
-        # before the controller dispatch so it works on every frequency.
-        capability = re.search(r"\b(picture|declare|bogey dope|snap)\b", low)
-        if capability and not re.search(
+        if report_kind == "wind_check":
+            return self._say("wind_check", callsign,
+                             agency=self._agency(controller))
+
+        # On Stingray the pilot can ask for any service at any time.
+        if controller == Controller.STINGRAY:
+            reply = self._stingray_service(callsign, pilot, low, track,
+                                           traffic, speaker)
+            if reply is not None:
+                if reply:
+                    pilot.stingray_service_reply = reply
+                return reply
+
+        # PICTURE, DECLARE, BOGEY DOPE and SNAP belong to Stingray. On another
+        # frequency, say where to get them rather than a bare "say again".
+        capability = _TACTICAL_CALL_RE.search(low)
+        if controller != Controller.STINGRAY and capability and not re.search(
                 r"\b(bullseye|bull'?s?eye|marking)\b", low):
-            return self._say("capability_not_implemented", callsign,
+            return self._say("capability_on_stingray", callsign,
                              agency=self._agency(controller),
                              capability=capability.group(1).upper())
 
@@ -2740,12 +3010,19 @@ class AtcBrain:
         if (controller == Controller.STINGRAY
                 and _STINGRAY_TRAINING_CANCEL_RE.search(low)):
             return self._cancel_stingray_training_task(callsign, pilot)
-        if re.search(r"\b(cancel|cancelling|canceling|disregard|abort|aborting|"
-                     r"scratch that|scratch|belay|cancel clearance)\b", low):
+        cancellation = self._cancellation_kind(
+            self._radio_request_body(low, controller))
+        if cancellation == "ambiguous":
+            return self._say("cancel_clarify", callsign,
+                             agency=self._agency(controller))
+        if cancellation == "explicit":
             return self._cancel(callsign, pilot, controller)
         if (re.search(r"\b(say again|repeat|repeat last|say again please)\b",
                       low)
                 or _LAST_CLEARANCE_RE.search(low)):
+            if (controller == Controller.STINGRAY and pilot.last_reply
+                    and pilot.last_reply == pilot.stingray_service_reply):
+                return pilot.last_reply
             clearance = pilot.readback_replay or pilot.last_clearance
             if clearance:
                 return clearance
@@ -2802,12 +3079,14 @@ class AtcBrain:
         if controller == Controller.GROUND:
             reply = self._handle_ground(callsign, pilot, low, track, traffic)
         elif controller == Controller.CONTROL:
-            reply = self._handle_control(callsign, pilot, low, track)
+            reply = self._handle_control(callsign, pilot, low, track,
+                                         report_kind=report_kind)
         elif controller == Controller.STINGRAY:
-            reply = self._handle_stingray(callsign, pilot, low, track)
+            reply = self._handle_stingray(callsign, pilot, low, track,
+                                          report_kind=report_kind)
         else:
             reply = self._handle_tower(callsign, pilot, low, track, traffic,
-                                       speaker)
+                                       speaker, report_kind=report_kind)
         if reply is not None:
             return reply
 
@@ -2913,7 +3192,7 @@ class AtcBrain:
             r"\b(?:request(?:ing)?|ask(?:ing)? for|like|need|want|would like|"
             r"can i|when can i|permission to)\b(.*)$", low)
         tail = match.group(1) if match else low
-        if re.search(r"\b(stingray|awacs|magic|overlord)\b", tail):
+        if re.search(r"\b(stingray|awacs|magic|overlord|tactical)\b", tail):
             return Controller.STINGRAY
         if re.search(r"\b(control|centre|center)\b", tail):
             return Controller.CONTROL
@@ -3220,6 +3499,7 @@ class AtcBrain:
         pilot.departure_handoff_gate = ""
         pilot.departure_handoff_zone_seen = False
         pilot.exit_gate = ""
+        pilot.requested_exit = ""
         pilot.entry_gate = ""
         pilot.arrival_join_issued = False
         pilot.arrival_join_heading = ""
@@ -3233,7 +3513,7 @@ class AtcBrain:
         pilot.arrival_previous_bearing_deg = None
         pilot.arrival_previous_gate_range_nm = None
         pilot.readback_fails = 0
-        pilot.readback_pending = False
+        self._discard_clearance(pilot)
         pilot.parking_cleared = False
         pilot.ground_checkin_seen = False
         pilot.ground_information_complete = False
@@ -3271,8 +3551,8 @@ class AtcBrain:
                 controller: Controller) -> str:
         """Cancel the current clearance and step back one phase.
 
-        The ATC phrase is "cancel" (also "disregard"); "abort" is accepted as a
-        pilot synonym. This is the "I want to undo that" call: a pilot who lined
+        The ATC phrase is "cancel"; "abort" is accepted as a pilot synonym. A
+        bare "disregard" is ambiguous and is clarified instead of cancelled. This is the "I want to undo that" call: a pilot who lined
         up but wants to go back to holding short, or who is on final and wants to
         go around.
         """
@@ -3306,6 +3586,7 @@ class AtcBrain:
         pilot.landing_rollout_seen = False
         pilot.landing_runway = ""
         pilot.landing_exit_side = ""
+        self._discard_clearance(pilot)
         return self._say("cancel_ack", callsign,
                          agency=self._agency(controller))
 
@@ -3318,7 +3599,13 @@ class AtcBrain:
         pilot.phase = Phase.CLEARANCE
         pilot.info_issued = False
         pilot.ground_info_readback_required = False
-        gate = self._pick_exit_gate(traffic)
+        # Honour the exit the pilot asked for when it suits the runway in use;
+        # otherwise assign one as usual.
+        valid = (self.airfield.departure_gates(self.runway)
+                 if self.airfield is not None else [])
+        gate = (pilot.requested_exit if pilot.requested_exit in valid
+                else self._pick_exit_gate(traffic))
+        pilot.requested_exit = ""
         pilot.exit_gate = gate
         turn = "right"
         if self.airfield is not None:
@@ -3344,6 +3631,16 @@ class AtcBrain:
             pilot.origin_ramp = (spoken_ramp or
                 self.airfield.nearest_parking_area(
                     track.lat, track.lon, max_distance_nm=0.75) or "")
+        # Remember an exit the pilot asks for before the clearance is issued:
+        # "intention to leave exit north", "ready to copy clearance, exit north".
+        if pilot.phase == Phase.IDLE:
+            wanted = re.search(
+                rf"\bexit\s+({'|'.join(re.escape(g.lower()) for g in self.gates)})"
+                r"\b", low) if self.gates else None
+            if wanted and re.search(
+                    r"\b(intentions?|intend\w*|request\w*|like|prefer|want|"
+                    r"plan\w*|leav\w+|depart\w*|clearance)\b", low):
+                pilot.requested_exit = wanted.group(1).title()
         # A handed-off pilot still on Ground ("Kutaisi Tower, ready to takeoff"
         # landed on Ground's frequency — the pilot dialled the wrong channel).
         # Re-issue the handoff instead of "say again"; any Ground-freq call in
@@ -3661,7 +3958,8 @@ class AtcBrain:
     def _handle_tower(self, callsign: str, pilot: PilotState, low: str,
                       track: AircraftTrack | None,
                       traffic: list | None = None,
-                      speaker: str = "") -> str | None:
+                      speaker: str = "", *,
+                      report_kind: str = "") -> str | None:
         # "ready for departure/takeoff" is unambiguous; a bare "ready" only
         # counts once Ground has advanced the phase (avoids false positives).
         # Master Arms: Tower answers with "line up and wait"; the takeoff
@@ -3887,9 +4185,10 @@ class AtcBrain:
         # inside" silent.
         if re.search(r"\b(runway (?:in )?(?:sight|inside|insight)|visual)\b",
                      low):
+            if pilot.break_cleared or pilot.cleared_landing:
+                return ""
             pilot.phase = Phase.LANDING
-            if not pilot.break_cleared:
-                pilot.radar_pattern_seen = False
+            pilot.radar_pattern_seen = False
             pilot.break_cleared = True
             # Master Arms: the break clearance is valid for the whole flight
             # (same as the landing clearance — see the OHB branch below).
@@ -3950,6 +4249,11 @@ class AtcBrain:
                 if off:
                     return self._say("tower_position_bra_challenge", callsign,
                                      agency=self.tower_short, **off)
+            # Once the break or landing clearance is active, a stray generic
+            # location update cannot send an arrival back to Entry. A genuine
+            # BRA conflict above still receives its normal challenge.
+            if pilot.break_cleared or pilot.cleared_landing:
+                return ""
             at_entry = bool(gate and self._at_entry(track, gate))
             in_assigned_handoff_zone = bool(
                 pilot.entry_gate and gate == pilot.entry_gate
@@ -4160,6 +4464,8 @@ class AtcBrain:
             pilot.phase = Phase.INBOUND
             pilot.cleared_inbound = True
             return self._inbound_reply(callsign, pilot, track, low)
+        if report_kind == "tower_descent":
+            return self._say("roger", callsign, agency=self.tower_short)
         return None
 
     # ---------- Control ----------
@@ -4189,8 +4495,64 @@ class AtcBrain:
             return True
         return False
 
+    @staticmethod
+    def _leave_arrival(pilot: PilotState) -> None:
+        """The pilot is not coming home after all: back to the outbound leg."""
+        pilot.phase = Phase.AIRBORNE
+        pilot.cleared_inbound = False
+        pilot.entry_gate = ""
+        pilot.arrival_join_issued = False
+        pilot.arrival_join_heading = ""
+        pilot.arrival_join_turn = ""
+        pilot.arrival_join_readback_complete = False
+        pilot.arrival_join_readback_fails = 0
+        pilot.descend_issued = False
+        pilot.descend_intermediate = False
+        pilot.descend_readback = False
+        pilot.tower_handoff_announced = False
+        pilot.rtb_requested = False
+        pilot.readback_pending = False
+
+    @staticmethod
+    def _inbound_elsewhere(low: str) -> bool:
+        """True for "departed Kutaisi, inbound Romeo 82": not coming home."""
+        if not _LEAVING_FIELD_RE.search(low):
+            return False
+        destination = re.search(r"\binbound\b(.*)$",
+                                _LEAVING_FIELD_RE.sub(" ", low))
+        return bool(destination
+                    and re.search(r"[a-z]", destination.group(1))
+                    and not re.search(
+                        r"\b(kutaisi|field|airfield|base|home|entry|land\w*|"
+                        r"rtb)\b", destination.group(1)))
+
+    def _terse_join_readback(self, pilot: PilotState, low: str) -> str:
+        """Spell out a bare "073, entry east" readback of a pending join.
+
+        Without the words "heading" or "join" it looks like a position report
+        at the entry. Only the assigned heading counts; anything else is left
+        alone, so a real entry report still gets its position check.
+        """
+        if (pilot.phase != Phase.INBOUND or not pilot.arrival_join_issued
+                or pilot.arrival_join_readback_complete
+                or not pilot.arrival_join_heading
+                or re.search(r"\b(join|via|heading|turn)\b", low)):
+            return low
+        gate = self._spoken_gate(low)
+        if not gate or not re.search(r"\bentry\b", low):
+            return low
+        digits = "".join(
+            _ONES.get(word, word) for word in re.findall(
+                rf"\b(?:{'|'.join(_ONES)}|\d+)\b", self.callsigns.strip(low)))
+        # A trailing 4 is the spoken "for": "zero seven three for entry east".
+        heading = pilot.arrival_join_heading.zfill(3)
+        if digits not in (heading, heading + "4"):
+            return low
+        return f"heading {heading} join via {gate.lower()}"
+
     def _handle_control(self, callsign: str, pilot: PilotState, low: str,
-                        track: AircraftTrack | None) -> str | None:
+                        track: AircraftTrack | None, *,
+                        report_kind: str = "") -> str | None:
         if pilot.pending_handoff_to == Controller.TOWER.value:
             return self._say("control_handoff_repeat", callsign)
         # Already handed off to Tower (Landing): Control has nothing further to
@@ -4200,6 +4562,31 @@ class AtcBrain:
         # handoff so a pilot who missed it is never stranded.
         if pilot.phase == Phase.LANDING:
             return self._say("control_handoff_repeat", callsign)
+        if report_kind in ("control_position_confirmation",
+                           "position_challenge_ack"):
+            return self._say("roger", callsign, agency=self.control_short)
+        # "We do not wish to return": undo the arrival and continue outbound.
+        declines_return = bool(_DECLINES_RETURN_RE.search(low))
+        if declines_return and pilot.phase == Phase.INBOUND:
+            self._leave_arrival(pilot)
+            if self._inside_ctr(track):
+                return self._say("control_too_early", callsign,
+                                 gate=self._departure_gate(pilot))
+            if pilot.climb_issued:
+                return self._say("roger", callsign, agency=self.control_short)
+            pilot.control_checkin_received = True
+            return self._issue_departure_climb(callsign, pilot)
+        # "Departing Kutaisi exit west, inbound Romeo 82": inbound somewhere
+        # else, so this is a departure check-in and not an arrival.
+        if self._inbound_elsewhere(low):
+            low = re.sub(r"\binbound\b", "outbound", low)
+            if (pilot.phase == Phase.INBOUND and not pilot.arrival_join_issued
+                    and not pilot.rtb_requested):
+                pilot.phase = Phase.AIRBORNE
+        if _OWN_POSITION_RE.search(low) or _compass_marking_report(low):
+            return self._position_report_reply(
+                callsign, pilot, self.control_short, track)
+        low = self._terse_join_readback(pilot, low)
         # Explicit entry request ("Control, Colt 1, request Entry North"):
         # approve the pilot's chosen gate and remember it, so the join and any
         # follow-up use it. A bare direction in an inbound call ("35 miles
@@ -4279,7 +4666,9 @@ class AtcBrain:
         # East") gets here.
         if pilot.phase == Phase.INBOUND and re.search(
                 r"\b(join|via|heading|turn|descend\w*|descent|maintain\w*|"
-                r"level(?:ling|ling off)?|1500?|5000?)\b", low):
+                r"level(?:ling|ling off)?|1500?|5000?|"
+                r"five thousand|fifteen hundred|one thousand five hundred)\b",
+                low):
             join_feedback = ""
             join_pending = (pilot.arrival_join_issued
                             and not pilot.arrival_join_readback_complete)
@@ -4343,6 +4732,14 @@ class AtcBrain:
             # one. Without a live track we trust the pilot.
             gate = self._spoken_gate(low) or pilot.entry_gate
             if gate and not self._at_entry(track, gate):
+                # "Approaching" does not claim to be there yet. When it is true,
+                # acknowledge; the monitor pushes Tower at the lead-in zone.
+                distance = self._distance_to_gate(track, gate)
+                if (re.search(r"\b(approaching|nearing|coming up on)\b", low)
+                        and gate == pilot.entry_gate and distance is not None
+                        and distance <= APPROACHING_ENTRY_NM):
+                    return self._say("roger", callsign,
+                                     agency=self.control_short)
                 return self._challenge(callsign, self.control_short, track)
             pilot.pending_handoff_to = Controller.TOWER.value
             pilot.tower_handoff_announced = True
@@ -4559,14 +4956,243 @@ class AtcBrain:
                              agency=self.control_short)
         return None
 
+    def _on_the_ground(self, track: AircraftTrack | None) -> bool:
+        """True if radar shows the aircraft parked or taxiing at the field."""
+        return bool(track is not None and self.airfield is not None
+                    and self._inside_ctr(track) and track.speed_kt < 60
+                    and track.alt_ft < self.airfield.elevation_ft + 100)
+
+    def _join_tactical(self, pilot: PilotState,
+                       track: AircraftTrack | None) -> bool:
+        """Any call to Stingray is a check-in; False if not on that leg.
+
+        Changing frequency has already moved a flight that talked to another
+        agency (`_enter_agency`). This covers a pilot whose first call is here.
+        """
+        if (pilot.phase in (Phase.IDLE, Phase.AIRBORNE)
+                and not self._on_the_ground(track)):
+            pilot.phase = Phase.STINGRAY
+        return pilot.phase == Phase.STINGRAY
+
+    def _resume_tactical(self, pilot: PilotState) -> None:
+        """Forget a planned return, so a later RTB starts it from the top."""
+        pending_control = pilot.pending_handoff_to == Controller.CONTROL.value
+        if pilot.rtb_requested or pending_control or pilot.arrival_join_issued:
+            self._leave_arrival(pilot)
+            pilot.phase = Phase.STINGRAY
+            pilot.rtb_control_handoff_announced = False
+            pilot.rtb_control_handoff_not_before = 0.0
+            if pending_control:
+                pilot.pending_handoff_to = ""
+
+    def _stingray_service(self, callsign: str, pilot: PilotState, low: str,
+                          track: AircraftTrack | None, traffic: list | None,
+                          speaker: str) -> str | None:
+        """Answer a request for a tactical service, or None if it is not one.
+
+        Services never depend on an earlier call and never move the flight:
+        the SOP calls around them get the same answers as without them.
+        """
+        body = self.callsigns.strip(low)
+        request = (self._friendly_request(callsign, low)
+                   or tactical.parse_request(body))
+        if request is None:
+            # The pilot repeating a bearing they were just given.
+            spoken = re.fullmatch(
+                r"(?:(?:copy|roger|heading|steer|bearing|bearings?|to)\W+)*"
+                r"(\d{3})\b[^a-z]*(?:(?:for|miles?|angels?|hot|cold|beaming|"
+                r"flanking|stingray)\b[^a-z]*)*",
+                body.strip(" ,.;:!?"))
+            if (spoken and pilot.stingray_service_reply
+                    and pilot.last_reply == pilot.stingray_service_reply
+                    and spoken.group(1) in pilot.last_reply):
+                return ""
+            return None
+        # Going home is never held up by another word in the same call. "Bingo,
+        # request vector to the tanker" is the exception: that is not going home.
+        if (request.kind not in ("tanker", "resume")
+                and _RTB_INTENT_RE.search(low)):
+            return None
+        # "Proceeding to Bulls 058 for 69" may be the readback of a task.
+        if request.kind == "intent" and any(
+                not task["completed"] and not task["abandoned"]
+                and not task.get("readback_complete", False)
+                for task in pilot.stingray_training_tasks):
+            return None
+
+        self._join_tactical(pilot, track)
+        agency = self.stingray_short
+        if request.kind == "resume":
+            if pilot.phase == Phase.STINGRAY:
+                self._resume_tactical(pilot)
+            return self._say("roger", callsign, agency=agency)
+        if request.kind in ("intent", "report"):
+            return self._say("roger", callsign, agency=agency)
+        if request.kind == "chatter":
+            return ""
+        if request.kind == "mission":
+            return self._say("stingray_mission_unavailable", callsign,
+                             mission=request.detail)
+        if request.kind == "own_position":
+            return self._position_report_reply(callsign, pilot, agency, track)
+        if request.kind == "home":
+            if self.airfield is None:
+                return self._say("directions_unknown", callsign, agency=agency)
+            ctr = self.airfield.ctr
+            return self._steer(callsign, track, self.airfield.name,
+                               (ctr.center_lat, ctr.center_lon))
+        if request.kind == "bullseye":
+            if self.bullseye is None:
+                return self._say("directions_unknown", callsign, agency=agency)
+            return self._steer(callsign, track, "Bulls", self.bullseye)
+
+        # Everything below needs the live units. The pilot is one of them, so
+        # an empty list means that we have no data, not that the sky is empty.
+        units = list(traffic or [])
+        if not units:
+            return self._say("stingray_no_picture", callsign)
+        own = tactical.own_unit(units, track, speaker)
+        side = getattr(own, "coalition", None) or BLUE_COALITION
+        origin = ((track.lat, track.lon) if track is not None
+                  else (own.lat, own.lon) if own is not None else None)
+
+        if request.kind == "declare":
+            position = tactical.declared_position(body)
+            reference = (self.bullseye if position and position[0] else origin)
+            if position is None or reference is None:
+                return self._say("stingray_declare_position", callsign)
+            # Pilots speak cockpit bearings; the map needs true ones.
+            point = _destination(
+                *reference, position[1] - self.cockpit_bearing_offset_deg,
+                position[2])
+            return self._say(
+                "stingray_declare", callsign,
+                answer=tactical.declare(units, side, point, own))
+        if request.kind == "picture":
+            return self._picture(callsign, units, side, origin)
+        if origin is None:
+            return self._say("directions_unknown", callsign, agency=agency)
+        if request.kind == "bogey_dope":
+            groups = tactical.hostile_groups(units, side, origin)
+            if not groups:
+                return self._say("stingray_picture_clean", callsign)
+            lead = groups[0].lead
+            bearing, distance = bearing_distance(*origin, lead.lat, lead.lon)
+            return self._say(
+                "stingray_bogey_dope", callsign,
+                bearing=self._format_cockpit_bearing(bearing),
+                range=f"{distance:.0f}", angels=_angels(lead.alt_ft),
+                aspect=tactical.aspect(lead, origin),
+                size=_group_size(groups[0]))
+        if request.kind == "tanker":
+            tanker = tactical.nearest_tanker(units, side, origin)
+            if tanker is None:
+                return self._say("stingray_not_found", callsign,
+                                 target="tanker")
+            return self._steer(callsign, track or own, "Tanker",
+                               (tanker.lat, tanker.lon), tanker.alt_ft)
+        return self._find_friendly(callsign, request.detail, units, side, own,
+                                   track or own)
+
+    def _friendly_request(self, callsign: str,
+                          low: str) -> "tactical.Request | None":
+        """ "Where is Colt 2": the one request that names another callsign."""
+        wanted = tactical.asks_where(low)
+        # The name must come right after "where is" / "vector to". Later in the
+        # call it is the pilot signing off with their own callsign.
+        if not wanted or not self.callsigns.strip(wanted).startswith(" "):
+            return None
+        name = self.callsigns.extract_all(wanted)[0]
+        if name == callsign or f"{name}-1" == callsign:
+            return None
+        return tactical.Request("friendly", name)
+
+    def _steer(self, callsign: str, track, name: str,
+               point: tuple[float, float],
+               alt_ft: float | None = None) -> str:
+        """ "Kutaisi, heading 120, 45 miles." from the pilot's position."""
+        if track is None:
+            return self._say("directions_unknown", callsign,
+                             agency=self.stingray_short)
+        bearing, distance = bearing_distance(track.lat, track.lon, *point)
+        fields = {"target": name, "range": f"{distance:.0f}",
+                  "heading": self._format_cockpit_bearing(bearing)}
+        if alt_ft is None:
+            return self._say("stingray_steer", callsign, **fields)
+        return self._say("stingray_steer_angels", callsign,
+                         angels=_angels(alt_ft), **fields)
+
+    def _picture(self, callsign: str, units: list, side: int,
+                 origin: tuple[float, float] | None) -> str:
+        """The nearest enemy groups, from Bulls so the whole flight can use it."""
+        if self.bullseye is None and origin is None:
+            return self._say("stingray_no_picture", callsign)
+        groups = tactical.hostile_groups(units, side, origin or self.bullseye)
+        if not groups:
+            return self._say("stingray_picture_clean", callsign)
+        spoken = []
+        for group in groups[:tactical.MAX_PICTURE_GROUPS]:
+            lead = group.lead
+            bearing, distance = bearing_distance(
+                *(self.bullseye or origin), lead.lat, lead.lon)
+            figure = self._format_cockpit_bearing(bearing)
+            place = (f"Bulls {figure} for {distance:.0f}" if self.bullseye
+                     else f"bearing {figure}, {distance:.0f} miles")
+            spoken.append(f"{place}, Angels {_angels(lead.alt_ft)}, "
+                          f"{_group_size(group)}.")
+        count = len(groups)
+        return self._say(
+            "stingray_picture", callsign,
+            count=f"{count} group{'s' if count > 1 else ''}"
+                  + (", nearest" if count > len(spoken) else ""),
+            groups=" ".join(spoken))
+
+    def _find_friendly(self, callsign: str, wanted: str, units: list,
+                       side: int, own, track) -> str:
+        """Bearing and distance to a wingman or another friendly flight."""
+        def name_of(unit) -> str:
+            player = getattr(unit, "player", "")
+            known = self.callsign_for_speaker(player) if player else ""
+            return (known if known and known != player
+                    else slot_callsign(unit.callsign))
+
+        friends = sorted(
+            ((name_of(u), u) for u in units
+             if u is not own and getattr(u, "coalition", side) == side),
+            key=lambda item: item[0])
+        friends = [(name, unit) for name, unit in friends
+                   if name and name != callsign]
+        named = self.callsigns.extract_all(wanted)
+        if named:
+            target = named[0]
+            match = next(((n, u) for n, u in friends
+                          if n == target or n.startswith(f"{target}-")), None)
+        else:
+            number = tactical.mate_number(wanted)
+            if number is None:
+                return self._say("say_again", callsign,
+                                 agency=self.stingray_short)
+            flight = callsign.split("-")[0]
+            target = f"{flight}-{number}" if number else "wingman"
+            match = next(((n, u) for n, u in friends
+                          if (n == target if number
+                              else n.startswith(f"{flight}-"))), None)
+        if match is None:
+            return self._say("stingray_not_found", callsign, target=target)
+        name, unit = match
+        return self._steer(callsign, track, name, (unit.lat, unit.lon),
+                           unit.alt_ft)
+
     def _handle_stingray(self, callsign: str, pilot: PilotState, low: str,
-                         track: AircraftTrack | None) -> str | None:
+                         track: AircraftTrack | None, *,
+                         report_kind: str = "") -> str | None:
         """Stingray (AWACS) on the package channel — Master Arms SOP.
 
-        The tactical leg: check in, give a bullseye picture, then RTB. The
-        handoff back to Control re-enters the normal arrival flow, so the
-        inbound dialogs are unchanged. Authentication (RAMROD) is not
-        implemented yet.
+        The SOP calls: check in, give a bullseye picture, then RTB. None of
+        them is a condition for another, and services (`_stingray_service`,
+        handled first) can come at any point between them. The handoff back to
+        Control re-enters the normal arrival flow, so the inbound dialogs are
+        unchanged. Authentication (RAMROD) is not implemented yet.
         """
         # RTB: every way a flight says "I am going home". The reason is never
         # questioned — a trainer flight may be a strike, a fuel check, or just
@@ -4578,6 +5204,12 @@ class AtcBrain:
         #   Bugout       leaving the engagement
         #   Winchester   no ordnance remaining
         #   RTB / return to base / heading home / recovering  plain English
+        if _DECLINES_RETURN_RE.search(low):
+            pilot.rtb_requested = False
+            pilot.rtb_control_handoff_announced = False
+            return self._say("roger", callsign, agency=self.stingray_short)
+        if self._inbound_elsewhere(low):
+            return self._say("roger", callsign, agency=self.stingray_short)
         if _RTB_INTENT_RE.search(low):
             repeated = pilot.rtb_requested
             self._abandon_stingray_training_task(pilot)
@@ -4596,6 +5228,9 @@ class AtcBrain:
         # cannot swallow an explicit cancellation.
         if _STINGRAY_TRAINING_CANCEL_RE.search(low):
             return self._cancel_stingray_training_task(callsign, pilot)
+
+        if report_kind in ("stingray_monitoring", "position_challenge_ack"):
+            return self._say("roger", callsign, agency=self.stingray_short)
 
         # A task order is an instruction to be read back. Use the same
         # expected-content checker as other clearances, with the task's exact
@@ -4621,6 +5256,12 @@ class AtcBrain:
             return self._stingray_training_readback(
                 callsign, pilot, active_task, low)
 
+        # Asking for the position, or giving it as a compass direction, is
+        # answered from radar. It is not the picture call that unlocks tasking.
+        if _OWN_POSITION_RE.search(low) or _compass_marking_report(low):
+            return self._position_report_reply(
+                callsign, pilot, self.stingray_short, track)
+
         # A bullseye picture call ("Bullseye 065 for 40, Angels 15, as fragged").
         # Verified against the mission's own bullseye when we have it; a call
         # that is off gets a coaching challenge (never a block — the pilot keeps
@@ -4638,12 +5279,14 @@ class AtcBrain:
             return reply
 
         # Optional trainer-only tasking. The ordinary MA "as fragged" flow is
-        # unchanged; a flight opts in after Stingray has positively answered
-        # its Bullseye picture with radar contact.
+        # unchanged; a flight opts in whenever it wants to.
         if re.search(r"\brequest(?:ing)?\s+(?:(?:a\s+)?"
                      r"(?:training|train)[\s,]+(?:task|tasking|taxi)|"
                      r"(?:a\s+)?task(?:ing)?|another\s+task|"
-                     r"new\s+task)\b", low):
+                     r"new\s+task)\b"
+                     r"|\b(?:ready|available|looking)\s+for\s+"
+                     r"(?:(?:a|the|new|another|some)\s+)?(?:training\s+)?"
+                     r"task(?:ing|s)?\b", low):
             return self._request_stingray_training_task(
                 callsign, pilot, track)
 
@@ -5035,6 +5678,35 @@ class AtcBrain:
             return "left"
         return "straight"
 
+    @staticmethod
+    def _clear_arrival_state(pilot: PilotState) -> None:
+        """Drop the previous arrival's one-shot state before a new sortie.
+
+        Done at takeoff rather than at the Ground handoff: `cleared_landing`
+        still protects a rolling-out aircraft from an incursion warning.
+        """
+        pilot.cleared_landing = False
+        pilot.landing_clearance_readback_received = False
+        pilot.already_cleared_landing_reminder_sent = False
+        pilot.break_cleared = False
+        pilot.pattern_flown = False
+        pilot.radar_pattern_seen = False
+        pilot.go_around_issued = False
+        pilot.go_around_circuit = False
+        pilot.touch_and_go_pending = False
+        pilot.awaiting_landing = False
+        pilot.landing_ready_announced = False
+        pilot.descend_issued = False
+        pilot.descend_intermediate = False
+        pilot.descend_readback = False
+        pilot.tower_handoff_announced = False
+        pilot.landing_handoff_announced = False
+        pilot.landing_exit_instruction_announced = False
+        pilot.landing_exit_readback_feedback_sent = False
+        pilot.landing_rollout_seen = False
+        pilot.landing_runway = ""
+        pilot.landing_exit_side = ""
+
     def _takeoff_clearance(self, callsign: str, pilot: PilotState) -> str:
         """The takeoff clearance, with the turnout following the departure exit.
 
@@ -5059,6 +5731,14 @@ class AtcBrain:
         pilot.arrival_join_issued = False
         self._remember_arrival_join(pilot, None)
         pilot.parking_cleared = False
+        self._clear_arrival_state(pilot)
+        # The clearance covers the flight, so wingmen start fresh as well. One
+        # still in the arrival flow keeps its active clearances.
+        for wing in self._flight_members(callsign):
+            wing_state = self.pilots.get(wing)
+            if wing_state is not None and wing_state.phase not in (
+                    Phase.INBOUND, Phase.LANDING):
+                self._clear_arrival_state(wing_state)
         turnout = self._takeoff_turnout(pilot)
         if turnout == "right":
             return self._say("lineup_readback", callsign, turnout=turnout)
@@ -5370,11 +6050,11 @@ class AtcBrain:
             self, callsign: str, pilot: PilotState,
             track: AircraftTrack | None) -> str:
         """Assign an opt-in training point in the configured annulus."""
-        if (pilot.phase != Phase.STINGRAY or not
-                pilot.stingray_radar_contact_confirmed
-                or pilot.rtb_requested
-                or pilot.pending_handoff_to == Controller.CONTROL.value):
+        # No earlier call is required: Stingray sees the flight on radar, and
+        # asking for work is a check-in. After an RTB it is a change of mind.
+        if not self._join_tactical(pilot, track):
             return self._say("stingray_training_not_ready", callsign)
+        self._resume_tactical(pilot)
         # Assignment uses the configured zone and Bullseye, not the pilot's
         # current position. A live track is only needed to monitor completion.
         if (self.airfield is None or self.bullseye is None

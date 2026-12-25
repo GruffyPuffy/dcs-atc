@@ -1,0 +1,64 @@
+{
+  "name": "control-compass-position",
+  "why": "'Kutaisi to the west, 30 miles' is a clear position but was called undecodable.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:43:11",
+    "state": "inferred"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "control",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Control, negative. I show you 33 miles west. Confirm your position.",
+        "last_controller": "control",
+        "checked_in_at": "control",
+        "ground_checkin_seen": true,
+        "ground_information_complete": true,
+        "exit_gate": "West",
+        "entry_gate": "Entry East",
+        "arrival_join_issued": true,
+        "cleared_inbound": true,
+        "arrival_join_heading": "073",
+        "phase": "Inbound"
+      }
+    },
+    "track": {
+      "lat": 42.172730679169,
+      "lon": 41.820384832647,
+      "alt_ft": 2717.552885910751,
+      "heading": 87.977201179588,
+      "speed_kt": 377.04896996872
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "weather": "CAVOK",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "Savage one one marking Kutaisi to the west, 30 miles, 2700 feet",
+      "logged_reply": [
+        "Savage 1-1, Control, I could not decode that picture. Say the reference, bearing, and range again."
+      ],
+      "expect": {
+        "contains": [
+          "radar contact"
+        ],
+        "not_contains": [
+          "decode"
+        ],
+        "state": {
+          "phase": "Inbound"
+        }
+      }
+    }
+  ]
+}

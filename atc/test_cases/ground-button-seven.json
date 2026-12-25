@@ -1,0 +1,60 @@
+{
+  "name": "ground-button-seven",
+  "why": "'Button seven' was not understood as the channel, so the handoff was repeated.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:16:46",
+    "state": "inferred"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "ground",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Ground, contact Tower on channel 7.",
+        "last_controller": "ground",
+        "checked_in_at": "ground",
+        "ground_checkin_seen": true,
+        "ground_information_complete": true,
+        "last_clearance": "Savage 1-1, Ground, cleared taxi Echo and hold short runway 25.",
+        "exit_gate": "West",
+        "pending_handoff_to": "tower",
+        "phase": "Holding"
+      }
+    },
+    "track": {
+      "lat": 42.180034613212,
+      "lon": 42.495724099887,
+      "alt_ft": 154.5279920877185,
+      "heading": 164.00975827782,
+      "speed_kt": 0.019399264256160065
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "weather": "CAVOK",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "over to tower, button seven, Savage one one",
+      "logged_reply": [
+        "Savage 1-1, Ground, contact Tower on channel 7."
+      ],
+      "expect": {
+        "silent": true,
+        "state": {
+          "phase": "Holding"
+        }
+      },
+      "also": [
+        "pushing button seven, Savage one one"
+      ]
+    }
+  ]
+}

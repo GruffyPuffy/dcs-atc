@@ -46,10 +46,16 @@ def command_fallback_candidates(agency: str, phase: str, callsign: str,
             "The pilot reports ready for departure while holding short.",
             f"{callsign}, ready for departure")
     elif agency == "stingray" and phase == "Stingray":
-        if pilot.stingray_radar_contact_confirmed:
-            add("request_training_task",
-                "The pilot requests an optional training task.",
-                f"{callsign}, request training task")
+        add("request_training_task",
+            "The pilot requests an optional training task.",
+            f"{callsign}, request training task")
+        add("request_picture",
+            "The pilot asks where the enemy aircraft are.",
+            f"{callsign}, request picture")
+        add("request_vector_home",
+            "The pilot asks for a heading back to the airfield, without "
+            "saying that they are returning now.",
+            f"{callsign}, request vector to home plate")
         add("request_rtb",
             "The pilot requests to return to base.",
             f"{callsign}, request RTB")

@@ -1,0 +1,55 @@
+{
+  "name": "stingray-monitoring-report",
+  "why": "'Monitoring your frequency' was answered with 'say again'.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:23:13",
+    "state": "inferred"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "stingray",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Stingray.",
+        "last_controller": "stingray",
+        "checked_in_at": "stingray",
+        "exit_gate": "West",
+        "entry_gate": "Entry East",
+        "arrival_join_issued": true,
+        "cleared_inbound": true,
+        "arrival_join_heading": "064",
+        "phase": "Stingray"
+      }
+    },
+    "track": {
+      "lat": 42.153651264794,
+      "lon": 42.05629251759,
+      "alt_ft": 4725.546048363316,
+      "heading": 290.82156375819,
+      "speed_kt": 350.00028042056795
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "Savage one one, monitoring your frequency",
+      "logged_reply": [
+        "Savage 1-1, stand by",
+        "Savage 1-1, Stingray, say again."
+      ],
+      "expect": {
+        "reply": "Savage 1-1, Stingray, roger.",
+        "unchanged": true
+      }
+    }
+  ]
+}

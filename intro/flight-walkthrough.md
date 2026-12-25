@@ -123,6 +123,9 @@ ATC     Adder 1, Stingray, radar contact.
 “As fragged” means the flight is following its briefed task. When ready to
 return, request RTB on Stingray.
 
+Between check-in and RTB, Stingray is a service. Ask for a picture, bogey dope,
+a declare, a vector home or to the tanker, or training tasking, in any order.
+
 The outbound map above also shows a bullseye check. A pilot reports bearing,
 range, and altitude from the fixed coalition reference point; Stingray compares
 the call with the aircraft's actual position.

@@ -1,0 +1,60 @@
+{
+  "name": "ground-requested-exit",
+  "why": "The pilot asked three times for Exit North and was given Exit West.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:13:55",
+    "state": "inferred"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "ground",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Ground, readback correct, advise when ready for clearance.",
+        "last_controller": "ground",
+        "checked_in_at": "ground",
+        "ground_checkin_seen": true,
+        "ground_information_complete": true,
+        "phase": "Idle"
+      }
+    },
+    "track": {
+      "lat": 42.183274744936,
+      "lon": 42.497574006507,
+      "alt_ft": 154.53268536683595,
+      "heading": 50.395068350458,
+      "speed_kt": 1.1277514658936196e-05
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "weather": "CAVOK",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "Savage one one, ready to copy clearance, exit north",
+      "logged_reply": [
+        "Savage 1-1, Ground, after departure Exit West, 1500 ft or below."
+      ],
+      "expect": {
+        "contains": [
+          "Exit North"
+        ],
+        "state": {
+          "phase": "Clearance",
+          "exit_gate": "North"
+        }
+      },
+      "also": [
+        "Savage one one, request clearance, we'd like exit north"
+      ]
+    }
+  ]
+}

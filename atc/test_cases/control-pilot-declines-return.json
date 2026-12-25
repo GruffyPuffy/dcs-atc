@@ -1,0 +1,70 @@
+{
+  "name": "control-pilot-declines-return",
+  "why": "'We do not wish to return to Kutaisi' was answered with another join.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:22:30",
+    "state": "inferred"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "control",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Control, radar contact, turn right heading 062 to join via Entry East.",
+        "last_controller": "control",
+        "checked_in_at": "control",
+        "ground_checkin_seen": true,
+        "ground_information_complete": true,
+        "exit_gate": "West",
+        "readback_pending": true,
+        "entry_gate": "Entry East",
+        "arrival_join_issued": true,
+        "cleared_inbound": true,
+        "arrival_join_heading": "062",
+        "phase": "Inbound"
+      }
+    },
+    "track": {
+      "lat": 42.121745832948,
+      "lon": 42.132790180762,
+      "alt_ft": 1654.0996921903652,
+      "heading": 290.07632534365,
+      "speed_kt": 324.44733982912766
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "weather": "CAVOK",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "negative control, we're inbound, Romeo 8-2, we do not wish to return to Kutaisi",
+      "logged_reply": [
+        "Savage 1-1, Control, radar contact, turn right heading 064 to join via Entry East."
+      ],
+      "expect": {
+        "contains": [
+          "climb to Angels"
+        ],
+        "not_contains": [
+          "join"
+        ],
+        "state": {
+          "phase": "Airborne",
+          "arrival_join_issued": false,
+          "entry_gate": ""
+        }
+      },
+      "also": [
+        "Control, Savage one one, we are not returning to Kutaisi"
+      ]
+    }
+  ]
+}

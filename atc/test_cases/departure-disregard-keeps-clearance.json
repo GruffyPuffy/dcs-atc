@@ -1,0 +1,57 @@
+{
+  "name": "departure-disregard-keeps-clearance",
+  "why": "'Disregard' cancelled the departure and moved the pilot back to Holding in flight.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:20:05",
+    "state": "inferred"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "tower",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Tower, you are above 1500 ft, reduce altitude immediately.",
+        "last_controller": "tower",
+        "checked_in_at": "tower",
+        "last_clearance": "Savage 1-1, Ground, cleared taxi Echo and hold short runway 25.",
+        "exit_gate": "West",
+        "phase": "Takeoff"
+      }
+    },
+    "track": {
+      "lat": 42.168486935801,
+      "lon": 42.359769946811,
+      "alt_ft": 1250.2700325022167,
+      "heading": 253.08890434275,
+      "speed_kt": 340.01877687800754
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "Savage one one, disregard",
+      "logged_reply": [
+        "Savage 1-1, Tower, clearance cancelled."
+      ],
+      "expect": {
+        "contains": [
+          "are you requesting cancellation"
+        ],
+        "unchanged": true
+      },
+      "also": [
+        "Savage one one, scratch that",
+        "Savage one one, disregard, we're descending"
+      ]
+    }
+  ]
+}

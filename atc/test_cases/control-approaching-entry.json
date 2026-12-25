@@ -1,0 +1,63 @@
+{
+  "name": "control-approaching-entry",
+  "why": "'Approaching entry east' was true, but was challenged as if the pilot claimed to be there.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:48:48",
+    "state": "inferred"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "control",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Control, roger.",
+        "last_controller": "control",
+        "checked_in_at": "control",
+        "ground_checkin_seen": true,
+        "ground_information_complete": true,
+        "exit_gate": "West",
+        "entry_gate": "Entry East",
+        "arrival_join_issued": true,
+        "cleared_inbound": true,
+        "arrival_join_heading": "073",
+        "phase": "Inbound"
+      }
+    },
+    "track": {
+      "lat": 42.181907019992,
+      "lon": 42.816630915216,
+      "alt_ft": 10779.584749433916,
+      "heading": 315.14964273837,
+      "speed_kt": 481.8059245490976
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "weather": "CAVOK",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "Kutaisi, Control, Savage one one, approaching entry east",
+      "logged_reply": [
+        "Savage 1-1, Control, negative. I show you 15 miles east. Confirm your position."
+      ],
+      "expect": {
+        "understood": true,
+        "not_contains": [
+          "negative",
+          "contact Tower"
+        ],
+        "state": {
+          "phase": "Inbound"
+        }
+      }
+    }
+  ]
+}

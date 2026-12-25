@@ -1,0 +1,61 @@
+{
+  "name": "control-outbound-to-range",
+  "why": "A pilot departing for the range was given a join back to Kutaisi.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:22:09",
+    "state": "inferred"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "control",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Control.",
+        "last_controller": "control",
+        "checked_in_at": "control",
+        "ground_checkin_seen": true,
+        "ground_information_complete": true,
+        "exit_gate": "West",
+        "phase": "Inbound"
+      }
+    },
+    "track": {
+      "lat": 42.111730669511,
+      "lon": 42.169999170937,
+      "alt_ft": 1077.2493817944771,
+      "heading": 271.45655335168,
+      "speed_kt": 276.46599117593985
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "weather": "CAVOK",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "Good day, Savage one one, inbound, Romeo eight two, for Maverick Run, departing Kutaisi, exit west",
+      "logged_reply": [
+        "Savage 1-1, Control, radar contact, turn right heading 062 to join via Entry East."
+      ],
+      "expect": {
+        "contains": [
+          "climb to Angels"
+        ],
+        "not_contains": [
+          "join"
+        ],
+        "state": {
+          "phase": "Airborne",
+          "arrival_join_issued": false
+        }
+      }
+    }
+  ]
+}

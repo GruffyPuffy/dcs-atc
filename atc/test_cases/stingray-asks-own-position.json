@@ -1,0 +1,68 @@
+{
+  "name": "stingray-asks-own-position",
+  "why": "The pilot asked for their position from Bulls and was told to report it.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:27:28",
+    "state": "inferred",
+    "corrected": {
+      "phase": "Stingray"
+    }
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "stingray",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Stingray, negative, report your Bullseye position first for radar contact.",
+        "last_controller": "stingray",
+        "checked_in_at": "stingray",
+        "ground_checkin_seen": true,
+        "ground_information_complete": true,
+        "exit_gate": "West",
+        "entry_gate": "Entry East",
+        "arrival_join_issued": true,
+        "cleared_inbound": true,
+        "arrival_join_heading": "064",
+        "phase": "Stingray"
+      }
+    },
+    "track": {
+      "lat": 42.348540398468,
+      "lon": 41.543871775442,
+      "alt_ft": 10627.49667426228,
+      "heading": 352.55427813938,
+      "speed_kt": 422.18858019886346
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "weather": "CAVOK",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "Stingray, what's my position to Bulls?",
+      "logged_reply": [
+        "Savage 1-1, Stingray, say the reference again: Bulls or Kutaisi. Include bearing and range."
+      ],
+      "expect": {
+        "contains": [
+          "I show you Bulls"
+        ],
+        "state": {
+          "phase": "Stingray",
+          "stingray_radar_contact_confirmed": false
+        }
+      },
+      "also": [
+        "Stingray, Savage one one, say my position"
+      ]
+    }
+  ]
+}

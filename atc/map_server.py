@@ -656,6 +656,9 @@ class MapService:
         self._spawn_started_at: dict[str, float] = {}
         self._spawn_debug_markers: dict[str, list[dict]] = {}
         self._debug_markers: list[dict] = []
+        # The state each pilot call was judged in, for `cases.py`. Saved with
+        # the debrief only; deliberately not part of the live map payload.
+        self._situations: deque[dict] = deque(maxlen=COMM_MAX)
         # Live view only shows markers recorded since its most recent return
         # from replay. The full list remains available for debrief saving.
         self._live_debug_marker_start = 0
@@ -713,6 +716,8 @@ class MapService:
                 if self.brain.bullseye:
                     data["bullseye"] = list(self.brain.bullseye)
                 data["debug_markers"] = list(self._debug_markers)
+                data["airfield"] = self.airfield.name
+                data["situations"] = list(self._situations)
                 data["stingray_training_tasks"] = (
                     self._stingray_training_tasks(include_inactive=True))
                 self.tracks.save_json(data, self.tracks_file)
@@ -780,6 +785,13 @@ class MapService:
         data["player"] = player
         data["callsign"] = callsign
         data["debug_markers"] = list(debug_markers)
+        data["airfield"] = self.airfield.name
+        started = self._spawn_started_at.get(player, 0.0)
+        data["situations"] = [
+            s for s in self._situations
+            if s["ts"] >= started
+            and (s["speaker"] == player
+                 or (callsign and s["callsign"] == callsign))]
         data["stingray_training_tasks"] = training_tasks
         with self._chatter_lock:
             data["chatter"] = self._filter_chatter(player, callsign)
@@ -832,6 +844,16 @@ class MapService:
         self._spawn_callsigns.pop(player, None)
         self._spawn_started_at.pop(player, None)
         self._spawn_debug_markers.pop(player, None)
+
+    def record_situation(self, who: str, situation: dict) -> None:
+        """Keep the situation of one pilot call for the debrief file."""
+        if not self._recording_enabled:
+            return
+        with self.lock:
+            now = time.time()
+            self._situations.append({
+                **situation, "ts": now,
+                "t": time.strftime("%H:%M:%S", time.localtime(now))})
 
     def record_debug_marker(self, marker: dict) -> None:
         """Attach one GUID marker to every currently active pilot debrief."""

@@ -1,0 +1,67 @@
+{
+  "name": "tower-wind-check",
+  "why": "A wind check is an ordinary Tower request, but got 'say again'.",
+  "source": {
+    "sortie": "Savage 1-1 20261223-160312",
+    "at": "16:53:11",
+    "state": "inferred"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "callsign": "Savage 1-1",
+    "agency": "tower",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "pilots": {
+      "Savage 1-1": {
+        "last_reply": "Savage 1-1, Tower, wind 210, 8 knots, runway 25, cleared to land.",
+        "last_controller": "tower",
+        "checked_in_at": "tower",
+        "exit_gate": "West",
+        "entry_gate": "Entry East",
+        "arrival_join_issued": true,
+        "cleared_inbound": true,
+        "arrival_join_heading": "073",
+        "break_cleared": true,
+        "last_clearance": "Savage 1-1, Tower, wind 210, 8 knots, runway 25, cleared to land.",
+        "cleared_landing": true,
+        "landing_runway": "25",
+        "phase": "Landing"
+      }
+    },
+    "track": {
+      "lat": 42.184924657916,
+      "lon": 42.527237946361,
+      "alt_ft": 575.132895640088,
+      "heading": 246.00582663695,
+      "speed_kt": 210.26642714910668
+    },
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "speaker": "Pilot"
+  },
+  "steps": [
+    {
+      "say": "and tower wind check",
+      "logged_reply": [
+        "Savage 1-1, stand by",
+        "Savage 1-1, Tower, say again."
+      ],
+      "expect": {
+        "understood": true,
+        "contains": [
+          "wind 210, 8 knots"
+        ],
+        "unchanged": true
+      },
+      "also": [
+        "Tower, Savage one one, request wind check",
+        "Savage one one, say wind",
+        "Savage one one, what's the wind"
+      ]
+    }
+  ]
+}

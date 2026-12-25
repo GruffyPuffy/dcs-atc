@@ -75,6 +75,17 @@ class Unit:
         self.alt_ft = alt_ft
 
 
+def live_unit(sc, name: str, bearing: float, miles: float, alt_ft: float,
+              side: int = 2, heading: float = 180.0, speed_kt: float = 350.0,
+              kind: str = "F-16C_50", category: int = 0) -> Unit:
+    """A unit as the DCS bridge reports it, placed relative to the pilot."""
+    unit = Unit(name, *_bearing_range_point(sc.lat, sc.lon, bearing, miles),
+                alt_ft)
+    unit.coalition, unit.category, unit.type = side, category, kind
+    unit.heading, unit.speed_kt = heading, speed_kt
+    return unit
+
+
 class Scenario:
     """Fly a pilot through the brain with faked radar + traffic."""
 
