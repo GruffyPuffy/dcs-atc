@@ -1862,6 +1862,25 @@ class AtcBrain:
         self._told_threat.pop(callsign, None)
         self.disarm_topgun(callsign)
 
+    def callsign_by_squawk(self, notice) -> str:
+        """The pilot gets another callsign, or does not (`squawk_names`).
+
+        What Ground says about it, or "". The old callsign starts afresh for
+        whoever takes it next, and everybody in the aircraft gets the new one.
+        """
+        call = ""
+        if notice.on_radio:
+            call = self._say(
+                "new_callsign" if notice.kind == "new" else "callsign_in_use",
+                notice.old, agency=self.ground_short, squawk=notice.code,
+                new=notice.new)
+        if notice.kind == "new" and notice.old:
+            self.reset_pilot_state(notice.old)
+            self.speaker_callsigns = {
+                who: callsign for who, callsign in self.speaker_callsigns.items()
+                if callsign != notice.old}
+        return call
+
     def known_callsigns(self, players: list[str]) -> list[str]:
         """The real callsigns of these online pilots, unknown ones omitted.
 

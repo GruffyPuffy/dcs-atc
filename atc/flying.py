@@ -29,6 +29,7 @@ from callsigns import CallsignRegistry
 from ctr import CtrTracker
 from monitor import TICK_S, Monitor
 from scenario import Scenario, _bearing_range_point, _runway_point
+from squawk_names import SquawkNames
 from state_client import Aircraft
 
 SPOKEN_S = 4.0  # how long every transmission takes
@@ -76,11 +77,17 @@ class FakeState:
     def __init__(self, sky):
         self.sky, self.down, self.messages = sky, False, []
         self.ai: list[Aircraft] = []
+        self.names = SquawkNames()
+        self.names.squawk_of = lambda player: next(
+            ({"code": pilot.squawk, "status": "on" if pilot.squawk else "off"}
+             for pilot in sky.pilots if pilot.speaker == player
+             and pilot.squawk is not None), None)
 
-    def aircraft(self):
+    def aircraft(self, slots=False):
         if self.down:
             raise OSError("bridge down")
-        return [pilot.unit() for pilot in self.sky.pilots if pilot.online]
+        units = [pilot.unit() for pilot in self.sky.pilots if pilot.online]
+        return units if slots else self.names.renamed(units)
 
     def all_units(self):
         return self.aircraft() + self.ai
@@ -102,6 +109,7 @@ class Pilot(Scenario):
         super().__init__(sky.airfield, sky.brain, callsign=callsign,
                          speaker=player, traffic=sky.traffic)
         self.sky, self.unit_name, self.online = sky, unit_name, True
+        self.squawk: str | None = None  # the code they set; None: not on SRS
         self.wing = None  # the wingman, for the lead of a flight
         self.wings = []  # all of them, in a flight of `simulator._formation`
         self.breaks = 0  # overhead breaks flown

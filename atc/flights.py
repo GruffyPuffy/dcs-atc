@@ -1039,6 +1039,16 @@ def every_call_misheard(p):
     p.say = say
 
 
+def touches_squawk(p, flight, chance):
+    """Flies, but sets the code of somebody else once the name is fixed."""
+    for _ in flight:
+        pilot = p.brain.pilots.get(p.callsign)
+        if (pilot and pilot.phase.value not in ("Idle", "Clearance")
+                and not pilot.parking_cleared and random.random() < chance):
+            p.squawk = random.choice(("0110", "0301", "0000", "1200", "7700", ""))
+        yield
+
+
 def later(p, seconds, flight):
     """The same flight, some time from now."""
     yield from p.wait(int(seconds / TICK_S))

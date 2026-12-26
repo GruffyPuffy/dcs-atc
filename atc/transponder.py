@@ -1,8 +1,8 @@
 """Which flight a transponder code belongs to, by the MA lineup kneeboard.
 
 DCS does not tell the code of a pilot, but SRS does: see
-`SrsClient.transponders`. It is only shown and logged, on the debug page and in
-the debrief. ATC does not use it: the callsign comes from the slot.
+`SrsClient.transponders`. `squawk_names.py` makes it the callsign of the pilot,
+and it is on the debug page and in the debrief.
 """
 
 from __future__ import annotations
@@ -37,9 +37,24 @@ _CALLSIGNS = {
     for flight, first in FIRST_CODE.items() for ship in range(4)}
 
 
+_CODES = {callsign: code for code, callsign in _CALLSIGNS.items()}
+
+
 def listed_callsign(code: str) -> str:
     """"Adder 1-2" for "0301", or "" for a code that is not in the list."""
     return _CALLSIGNS.get(code, "")
+
+
+def code_of(callsign: str) -> str:
+    """"0301" for "Adder 1-2", or "" for a callsign that is not in the list."""
+    return _CODES.get(callsign, "")
+
+
+def of_crew(crew: list[str], squawks: dict[str, dict]) -> dict | None:
+    """The transponder of an aircraft: from the first seat that has a code."""
+    known = [squawks[name] for name in crew if name in squawks]
+    return next((one for one in known if one["code"]),
+                known[0] if known else None)
 
 
 def described(squawk: dict) -> str:

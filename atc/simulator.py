@@ -43,6 +43,7 @@ import debug_page
 import map_server
 import recorded
 import session_log
+import transponder
 from airspace import Airspace
 from airtime import THINKING_S, WORDS_PER_S
 from brain import Controller
@@ -154,6 +155,9 @@ class Simulation(Sky):
         self.report = log
         self.service.state = self.state
         self.service.simulation = self
+        self.service.srs_transponders = lambda: {
+            pilot.speaker: squawk for pilot in list(self.pilots)
+            if (squawk := self.state.names.squawk_of(pilot.speaker))}
         self.service.about = {"simulation": "injected test flight"}
         brain.set_mission_time(10 * 3600)
         brain.set_weather("CAVOK")
@@ -953,6 +957,12 @@ def wrong_radio(sim):
     return _departure(sim, flights.wrong_radio)
 
 
+# Names of aircraft that nobody flies under; the last ones as in dynamic slots.
+SLOTS = ("Adder11", "Adder12", "Adder13", "Beaver21", "Dodge31", "Empress31",
+         "Uzi31", "Kutaisi_F/A-18C Lot 20_2- 1", "Kutaisi_F-16CM bl.50_4- 1",
+         "Kutaisi_F-14B_1- 1")
+
+
 def random_combat(sim):
     """Random traffic that shouts combat talk at any moment, some mumbled."""
     traffic = random_traffic(sim)
@@ -993,6 +1003,50 @@ def random_formations(sim):
         flight[0][0].reports_turns = talks
         traffic += flight
     return traffic + random_traffic(sim)
+
+
+def _by_squawk(sim, traffic, slots=SLOTS):
+    """They sit in slots with other names, and squawk who they are."""
+    slots = iter(slots)
+    for pilot, _ in traffic:
+        pilot.unit_name = next(slots)
+        pilot.squawk = transponder.code_of(pilot.callsign)
+    return [(pilot, flights.later(pilot, 20, flight))
+            for pilot, flight in traffic]
+
+
+def squawks(sim):
+    """Two in slots of Adder fly as Colt 2 by their squawk. The lead touches it
+    in flight, and stays who they are; another one flies with no code."""
+    ford = _parked(sim, "Ford 5-1", "Ramp North")
+    colt = _by_squawk(sim, _formation(sim, "Colt 2", 2, rolls=3, gap=3))
+    lead = colt[0][0]
+    return [(lead, flights.touches_squawk(lead, colt[0][1], 0.02)), colt[1],
+            (ford, flights.later(ford, 300, flights.whole_flight(ford)))]
+
+
+def random_squawks(sim):
+    """Flights and single ships in any slot, also dynamic ones, with their name
+    from their squawk; some change it when it does not count any more."""
+    pick, chance = random.choice, random.random
+    traffic = []
+    names = random.sample(("Colt 2", "Echo 2", "Savage 1", "Cheetah 4",
+                           "Ford 5"), random.randint(2, 4))
+    for name in names[1:]:
+        if chance() < 0.4:
+            pilot = _inbound(sim, f"{name}-1", random.uniform(60, 120),
+                             random.uniform(30, 45))
+            traffic.append((pilot, flights.arrival(pilot)))
+        else:
+            pilot = _parked(sim, f"{name}-1", pick(("Ramp South", "Ramp North")))
+            traffic.append((pilot, flights.later(
+                pilot, random.uniform(0, 300), flights.whole_flight(pilot))))
+    traffic += _formation(sim, names[0], random.randint(2, 4),
+                          random.randint(0, 6), pick((0, 2, 3, 5)))
+    slots = random.sample(SLOTS, len(SLOTS))
+    return [(pilot, flights.touches_squawk(pilot, flight, 0.01)
+             if chance() < 0.3 else flight)
+            for pilot, flight in _by_squawk(sim, traffic, slots)]
 
 
 def random_traffic(sim):
@@ -1038,7 +1092,7 @@ SCENARIOS = {scenario.__name__: scenario for scenario in
               stingray_tasking, forgetful, slow_to_answer,
               rush_hour, two_ship, formation, three_ship, three_ship_talks, both_sides, touch_and_go, mayday, wind_shift, radar_lost,
               quits_on_final, dogfight, strike, wrong_radio, bad_radio,
-              random_traffic,
+              squawks, random_squawks, random_traffic,
               random_mumbled, random_combat, random_formations)}
 SCENARIOS |= {path.stem: recorded.scenario(path)
               for path in sorted(recorded.FLIGHTS.glob("*.json"))}

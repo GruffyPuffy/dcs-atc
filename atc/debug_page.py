@@ -447,9 +447,7 @@ class DebugPage:
     def _squawk(self, crew: list[str], callsign: str) -> dict | None:
         """The transponder, from the first seat that has a code, and whose code
         it is. None when SRS tells nothing about this aircraft."""
-        known = [self._squawks[name] for name in crew if name in self._squawks]
-        squawk = next((one for one in known if one["code"]),
-                      known[0] if known else None)
+        squawk = transponder.of_crew(crew, self._squawks)
         if squawk is None:
             return None
         listed = transponder.listed_callsign(squawk["code"])

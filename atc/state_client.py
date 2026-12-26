@@ -170,6 +170,7 @@ class StateClient:
         self.host = host
         self.port = port
         self.timeout = timeout
+        self.names = None  # a `SquawkNames`, that gives pilots their callsign
 
     def exchange(self, operation: str, **fields: object) -> dict:
         request = {"v": 1, "id": uuid.uuid4().hex, "op": operation, **fields}
@@ -193,7 +194,7 @@ class StateClient:
             raise RuntimeError(f"state bridge error: {reply.get('error')}")
         return reply["result"]
 
-    def _units(self, players_only: bool) -> list[Aircraft]:
+    def _units(self, players_only: bool, slots: bool = False) -> list[Aircraft]:
         result = self.status()
         out: list[Aircraft] = []
         for group in result.get("groups", []):
@@ -217,11 +218,14 @@ class StateClient:
                     category=int(group.get("category", 0)),
                     speed_kt=float(unit.get("speed", 0.0)) * 1.9438444924,
                 ))
-        return out
+        return self.names.renamed(out) if self.names and not slots else out
 
-    def aircraft(self) -> list[Aircraft]:
-        """All active player-occupied aircraft currently in the mission."""
-        return self._units(players_only=True)
+    def aircraft(self, slots: bool = False) -> list[Aircraft]:
+        """All active player-occupied aircraft currently in the mission.
+
+        `slots`: with the names DCS gives them, not those of their squawk.
+        """
+        return self._units(players_only=True, slots=slots)
 
     def all_units(self) -> list[Aircraft]:
         """Every active unit (players and AI) — used for live map/traffic checks."""

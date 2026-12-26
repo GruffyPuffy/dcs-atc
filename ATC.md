@@ -242,6 +242,31 @@ channel.
 
 ---
 
+### Callsign by squawk
+
+**Until the taxi clearance your squawk is your callsign; after it your callsign is
+fixed.** The codes are those of the MA lineup kneeboard (`transponder.py`): 0300 is
+Adder 1-1, 0301 is Adder 1-2. Any slot will do, also a dynamic one.
+
+| Squawk | Callsign | Told by |
+|---|---|---|
+| of your slot, none, or not in the list | as without a squawk | - |
+| of another callsign, before taxi | that one | text on your screen, and Ground when you had called already: "Adder 1-1, Ground, your squawk is 0204, new callsign Colt 2-1." |
+| of a callsign that somebody has | stays | text, and Ground |
+| changed after the taxi clearance | stays | text only |
+
+- A code counts after 5 seconds, so turning dials past others does nothing, and at the
+  earliest 10 seconds after you took the aircraft (SRS still tells the last code then).
+- A new lead starts afresh with Ground. A new wingman is in the flight of the lead at once.
+  Everybody in the aircraft gets the new callsign, and a new debrief file begins.
+- Two can swap places: the first is told that the code is in use, until the other has changed.
+- Who sits down in a slot whose callsign is in use, has none until they squawk or say one.
+- After landing it counts again once you are cleared to the ramp and stand still. A start in
+  the air (or a restart of the bot) counts until the first call.
+
+All of it is in `squawk_names.py`: the rest of the bot sees an aircraft with another slot
+name, as after a respawn.
+
 ## 3. Phraseology the bot understands
 
 | Pilot says (examples) | Intent | Tower replies |
@@ -952,7 +977,8 @@ back "cleared to land" — no "roger".
 
 ## 8. What the bot does NOT do (yet)
 
-- No squawk/transponder handling (the "squawk 4201" line is canned).
+- Emergency squawks (7500, 7600, 7700) do nothing, and nobody is told to set a
+  missing code. The "squawk 4201" line is canned.
 - No sequencing of multiple arrivals (first-come, first-served).
 - No IFR clearances, holds, or instrument approaches.
 - No taxi route from live airfield data (routes are configured per airfield, see §9).
@@ -1829,8 +1855,8 @@ Each aircraft also shows its **transponder** (mode 3, as SRS knows it): "IFF 030
 when the code belongs to its callsign by the MA lineup kneeboard, "IFF 0204 Colt 2-1"
 when it is the code of another, only the code when it is not in the list, and "none"
 when it is not set or SRS cannot read it in that aircraft. The Hornet's is only known
-after the IFF page on the UFC was opened. **ATC does not use it**; the callsign
-comes from the slot. Every change is also in the session file ("squawk <name>") and in
+after the IFF page on the UFC was opened. How it
+decides the callsign is in §2. Every change is also in the session file ("squawk <name>") and in
 the pilot's debrief (`transponder`). The list is in `transponder.py`.
 
 `/debug?flight=2` (the second live flight) and `/debug?page=tower` (or `ground`,

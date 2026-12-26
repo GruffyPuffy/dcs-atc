@@ -124,6 +124,8 @@
     "runway_check": "{callsign}, {agency}, runway {runway} in use.",
     "wrong_agency": "{callsign}, this is {agency}. {target} is on channel {target_channel}.",
     "wind_check": "{callsign}, {agency}, wind {wind}.",
+    "new_callsign": "{callsign}, {agency}, your squawk is {squawk}, new callsign {new}.",
+    "callsign_in_use": "{callsign}, {agency}, your squawk is {squawk}, that is already in use.",
     "radio_check": "{callsign}, {agency}, loud and clear.",
     "atc_online": "{agency} ATC online.",
     "say_again": "{callsign}, {agency}, say again.",

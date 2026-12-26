@@ -43,6 +43,7 @@ from phonetics import stt_hint
 from srs_client import SrsClient
 from speech import (is_probably_non_speech, speech_confidence,
                     spell_atc_numbers)
+from squawk_names import SquawkNames
 from state_client import (LastKnownTraffic, StateClient, norm_identity,
                           resolve_player_unit, slot_callsign)
 import topgun
@@ -1324,6 +1325,9 @@ def main() -> None:
         map_service.srs_clients = client.tuned
         map_service.srs_seats = client.seats
         map_service.srs_transponders = client.transponders
+        if state is not None:
+            state.names = SquawkNames()
+            state.names.squawk_of = map_service.squawk_of
     for c in all_clients:
         c.start()
     for worker in workers.values():

@@ -48,6 +48,7 @@ _HEADING = re.compile(r"\bheading\s+(\d{1,3})\b", re.IGNORECASE)
 # after it is a whole value.
 _BEARING = re.compile(r"\b(bulls|bullseye|bearing)\s+(\d{3})\b", re.IGNORECASE)
 _WIND = re.compile(r"\bwind\s+(\d{1,3})\b", re.IGNORECASE)
+_SQUAWK = re.compile(r"\b(squawk (?:is )?)(\d{4})\b", re.IGNORECASE)
 # QNH is read as four digits whether written "2992" (controllers) or "29.92"
 # (ATIS): both -> "two niner niner two".
 _QNH = re.compile(r"\bQNH\s+(\d{4}|\d{2}\.\d{2})\b", re.IGNORECASE)
@@ -102,6 +103,7 @@ def spell_atc_numbers(text: str) -> str:
         lambda m: f"{m.group(1)} {digit_words(m.group(2))}", text)
     text = _WIND.sub(
         lambda m: f"wind {digit_words(m.group(1).zfill(3))}", text)
+    text = _SQUAWK.sub(lambda m: f"{m.group(1)}{digit_words(m.group(2))}", text)
     text = _QNH.sub(lambda m: f"QNH {digit_words(_qnh_digits(m.group(1)))}", text)
     text = _TIME.sub(lambda m: f"time {digit_words(m.group(1))}", text)
     text = _RUNWAY.sub(

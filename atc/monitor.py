@@ -114,6 +114,39 @@ class Monitor:
         except Exception as error:  # noqa: BLE001 - a debrief aid only
             self.log(f"situation snapshot failed for {callsign!r}: {error}")
 
+    def _players_by_squawk(self) -> tuple[list, list[tuple]]:
+        """The players, with the callsign of their squawk if that counts, and
+        what to tell those who got another one, once everything knows it."""
+        names = getattr(self.state, "names", None)
+        if names is None:
+            return self.state.aircraft(), []
+        units = self.state.aircraft(slots=True)
+        with self.lock:
+            notices = names.update(units, self.brain, time.monotonic())
+            calls = [self.brain.callsign_by_squawk(notice) for notice in notices]
+        return names.renamed(units), list(zip(notices, calls))
+
+    def _tell_callsign(self, notice, call: str) -> None:
+        self.log(f"SQUAWK {notice.code or '-'}: {notice.player}  {notice.kind}  "
+                 f"{notice.old or '-'} -> {notice.new}")
+        if self.map_service is not None:
+            self.map_service.session_note(
+                "callsign", player=notice.player, what=notice.kind,
+                squawk=notice.code, old=notice.old, new=notice.new)
+        try:
+            self.state.message(notice.text(), player=notice.player,
+                               duration=20.0, mission=True)
+        except (OSError, RuntimeError):
+            pass  # the bridge is down; the debug page shows it too
+        if call:
+            name = notice.new if notice.kind == "new" else notice.old
+            with self.lock:
+                pilot = self.brain._pilot(name)
+                pilot.last_reply = call
+                pilot.last_controller = Controller.GROUND.value
+            self.speak(call, freq=self.freq_for(Controller.GROUND),
+                       controller=Controller.GROUND, callsign=name)
+
     def tick(self) -> None:
         """Run every check once, for every player."""
         self._seen = None
@@ -135,7 +168,7 @@ class Monitor:
         if self.state is None:
             return
         try:
-            players = self.state.aircraft()
+            players, renamed = self._players_by_squawk()
             all_units = self.state.all_units()
             online = {ac.player for ac in players if ac.player}
             with self.lock:
@@ -211,6 +244,8 @@ class Monitor:
                 if self.map_service is not None:
                     self.map_service.begin_spawn(
                         ac.player, callsign, unit=ac.callsign)
+            for notice, call in renamed:
+                self._tell_callsign(notice, call)
             # Greet each newly-seen pilot with the radio setup, so they can
             # tune in without reading the docs. Use the targeted mission
             # message path; it never falls back to a mission-wide broadcast.

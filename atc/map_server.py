@@ -862,6 +862,16 @@ class MapService:
             **{f"pilot {callsign}": state
                for callsign, state in pilots.items()}}
 
+    def squawk_of(self, player: str) -> dict | None:
+        """The transponder in this player's aircraft, or None if unknown."""
+        squawks = self.srs_transponders()
+        if not squawks:
+            return None
+        with self.lock:
+            crew = self.debug_page._crew(player, self.srs_clients(),
+                                         self.srs_seats())
+        return transponder.of_crew(crew, squawks)
+
     def _note_transponders(self) -> dict[str, str]:
         """Keep what changed for the debriefs, and give it for the session file.
         Call with the lock held. Only for the logs, so it never stops the radar."""

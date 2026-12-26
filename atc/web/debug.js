@@ -157,7 +157,7 @@ function figuresOf(ship) {
 }
 
 /** The transponder: a check mark, or whose code it is by the lineup kneeboard.
- * ATC does not use it, so nothing here is red. */
+ * A change after taxi does not count, so then they differ. */
 function squawkOf(ship) {
   const { squawk } = ship;
   if (!ship.online || !squawk) return '';

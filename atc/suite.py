@@ -267,12 +267,15 @@ def jobs_for(names, runways=RUNWAYS):
 
 def random_jobs(seeds, runway=None):
     """Random traffic; every third with bad radios, every third in a fight.
-    And for every fourth seed one more flight, with formations in it."""
+    And for every fourth seed one more flight, with formations in it,
+    and for another fourth with callsigns by squawk."""
     kinds = ("random_mumbled", "random_traffic", "random_combat")
     return [(kinds[seed % 3],
              runway or RUNWAYS[seed % 2], seed) for seed in seeds] + [
         ("random_formations", runway or RUNWAYS[seed // 4 % 2], seed)
-        for seed in seeds if seed % 4 == 0]
+        for seed in seeds if seed % 4 == 0] + [
+        ("random_squawks", runway or RUNWAYS[seed // 4 % 2], seed)
+        for seed in seeds if seed % 4 == 1]
 
 
 def main(argv=None) -> int:
