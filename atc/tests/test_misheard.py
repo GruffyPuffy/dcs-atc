@@ -245,6 +245,9 @@ def test_passing_an_altitude_is_a_departure_check_in(airfield):
     ("control", "Colt 1, flying in formation"),
     ("stingray", "Colt 1, picture"), ("stingray", "Colt 1, marking bulls"),
     ("tower", "Hawk 1, Ford 2 has the lead"),
+    ("tower", "Colt 1, say again the end of the break"),
+    ("control", "Colt 1, end of the break"),
+    ("ground", "Colt 1, do you see our wingman"),
 ])
 def test_ordinary_words_are_left_alone(callsigns, agency, said):
     assert hearing.expected(said, agency, callsigns) == said
@@ -256,9 +259,20 @@ def test_ordinary_words_are_left_alone(callsigns, agency, said):
     ("tower", "Gentleman, for takeoff, runway 25", "cleared"),
     ("tower", "Colt one, only shot two, five", "holding short two, five"),
     ("tower", "Power, Colt one, runway in sight", "Tower, Colt one"),
+    ("tower", "Colt one, end of the break.", "Colt one, in the break."),
+    ("tower", "End of the break, Colt one", "in the break, Colt one"),
+    ("ground", "taxi, see our echo, and hold short", "sierra echo"),
+    ("ground", "taxi whiskey see our, runway 07", "whiskey sierra"),
 ])
 def test_heard_in_a_debrief(callsigns, agency, said, meant):
     assert meant in hearing.expected(said, agency, callsigns)
+
+
+def test_a_wrong_route_is_still_caught_when_sierra_is_misheard(airfield):
+    step = next(call for call in FLIGHT if "taxi Sierra Echo" in call.say)
+    reply = fly_to(airfield, step.say).say(
+        "Cleared taxi see our alpha and hold short runway 25, Colt 1", step.to)
+    assert "negative, taxi route Sierra Echo" in reply
 
 
 def test_a_flight_named_like_an_agency_keeps_its_name():

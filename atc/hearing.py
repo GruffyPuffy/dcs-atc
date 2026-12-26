@@ -81,6 +81,9 @@ _ANYWHERE = [
     # Taxiways.
     (r"\b(?:ciara|sarah|siara|cierra|sierras)(?=[\s,]+(?:echo|echoes|ecko|eko|"
      r"ecco|eco|a co)\b)", "sierra"),
+    (r"\bsee our(?=[\s,]+(?:echo|whiske?y|alpha|bravo|charlie|delta|"
+     r"november)\b)", "sierra"),
+    (r"\b(whiske?y|echo)([\s,]+)see our\b", r"\1\2sierra"),
     (r"\b(sierra[\s,]+)(?:echoes|ecko|eko|ecco|eco|a co|acho)\b", r"\1echo"),
     # Figures.
     (r"\b(?:thousands|thousan|tousand|thousend|tousands|thouzand)\b",
@@ -96,6 +99,13 @@ _ANYWHERE = [
     # The bullseye.
     (r"\b(?:bulls|bull's|bull|bowls|both|balls|bulls')\s+(?:eyes?|i|ai|side)"
      rf"(?=[\s,]+(?:at\s+)?{_FIGURE})|\bbullseyes\b", "bullseye"),
+]
+
+# Only when talking to Tower. "End of the break" is the whole report, next to a
+# callsign or a pause: "say again the end of the break" is something else.
+_TOWER = [
+    (rf"(^\W*|[,.]\s*|\b{_FIGURE}\s+)(?:and|end)\s+(?:of\s+)?the\s+"
+     r"(?:break|brakes?|breaks)(?=\s*(?:[,.]|$))", r"\1in the break"),
 ]
 
 # Only when talking to Stingray.
@@ -162,6 +172,7 @@ _FIELD = re.compile(
     + "|".join(sounds for _, sounds in _AGENCIES.values()) + r")\b)",
     re.IGNORECASE)
 _ANYWHERE = _compiled(_ANYWHERE)
+_TOWER = _compiled(_TOWER)
 _STINGRAY = _compiled(_STINGRAY)
 _CALLED = {agency: re.compile(
     rf"^(\W*(?:hello\s+|and\s+)?(?:kutaisi\s+)?)(?:{sounds})"
@@ -196,6 +207,9 @@ def expected(text: str, agency: str, callsigns=None) -> str:
     if (agency == "control" and _COMING_HOME.search(text)
             and not _SAYS_WHERE_TO.search(text)):
         text = text.rstrip(" .") + ", inbound"
+    if agency == "tower":
+        for heard, said in _TOWER:
+            text = heard.sub(said, text)
     if agency == "stingray":
         for heard, said in _STINGRAY:
             text = heard.sub(said, text)

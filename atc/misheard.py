@@ -163,7 +163,7 @@ HEARD = {
     "runway": ("run way", "one way", "running", "runaway", "run away",
         "runways"),
     "short": ("shorts", "sort", "shot", "chart", "shorter"),
-    "sierra": ("siera", "ciara", "see era", "sarah"),
+    "sierra": ("siera", "ciara", "see era", "sarah", "see our"),
     "sight": ("site", "side", "cite", "insight", "fight", "sigh"),
     "south": ("self", "mouth", "sauce"),
     "spiked": ("spike", "spiced", "spied"),
