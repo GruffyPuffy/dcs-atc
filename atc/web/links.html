@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ATC debug page</title>
+  <title>ATC live</title>
   <style>
     body { margin: 0 auto; padding: 24px 20px; max-width: 760px; background: #0d1117; color: #e6edf3;
       font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -14,21 +14,23 @@
     button, .open { font: inherit; font-weight: 600; padding: 6px 14px; border-radius: 5px; border: 0;
       cursor: pointer; background: #1f6feb; color: #fff; text-decoration: none; }
     .open { background: #30363d; }
+    .watch { background: #1f6feb; }
+    h1:not(:first-of-type) { margin-top: 36px; }
     .who input { flex-basis: 100%; box-sizing: border-box; padding: 7px 9px; font: 13px ui-monospace, monospace;
       color: #aab4bf; background: #161b22; border: 1px solid #30363d; border-radius: 4px; }
     #note { color: #aab4bf; }
   </style>
 </head>
 <body>
-  <p><a href="/">← ATC Viewer</a></p>
-  <h1>Live debug page for OpenKneeboard</h1>
-  <ol>
-    <li>Connect to the server's SRS. Your name then shows up below.</li>
-    <li>Copy your own link.</li>
-    <li>In OpenKneeboard, add a <b>Web Dashboard</b> tab with that link, 768 × 1024.</li>
-  </ol>
+  <p><a href="/">ATC Viewer</a> · <a href="/help">Help</a></p>
+  <h1>Watch live</h1>
+  <p>See what ATC thinks of everyone who flies now. You need not be on SRS for this.</p>
+  <p><a class="open watch" href="/watch/debug/test">Watch now</a></p>
+  <h1>Your own page in OpenKneeboard</h1>
+  <p>Connect to SRS and your name shows up below. Copy your link into a <b>Web Dashboard</b> tab;
+    the <a href="/help">help</a> has every step, with pictures.</p>
   <p>The link stays the same, so you do this once. It shows live data only while you are on
-    SRS with that name. Anyone with the link can use it, so keep it to yourself.</p>
+    SRS with that name.</p>
   <p id="note">Looking who is on SRS…</p>
   <div id="list"></div>
   <script>

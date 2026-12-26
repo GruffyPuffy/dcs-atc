@@ -43,8 +43,6 @@ atc/.viewer-cert.pem
 atc/.viewer-key.pem
 atc/.viewer-*.pem.old
 atc/.viewer-tiles/
-# Signs the personal links to the debug page
-atc/.viewer-secret
 
 # TopGun easter egg: personal marker + dropped-in clips (never committed)
 atc/topgun.txt

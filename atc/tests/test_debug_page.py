@@ -7,6 +7,8 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
+import debug_page
+
 from brain import Phase
 from map_server import MapService, make_handler
 from srs_client import SrsClient
@@ -363,3 +365,12 @@ def test_awacs_sees_contacts_tankers_and_tasks(service):
     ((ship,),) = [flight["ships"] for flight in page["flights"]]
     assert [(task["open"], task["completed"], task["text"]) for task in ship["tasks"]] == [
         (False, True, "131 for 24 · A12"), (True, False, "131 for 24 · A12")]
+
+
+@pytest.mark.parametrize("agency, answered, waiting", [
+    ("tower", False, "readback"), ("tower", True, ""), ("control", True, ""),
+    ("ground", True, "readback")])  # Ground says "readback correct"
+def test_a_good_readback_is_no_longer_waited_for(service, agency, answered, waiting):
+    pilot = service.brain._pilot("Colt 1")
+    pilot.last_controller, pilot.readback_pending = agency, True
+    assert debug_page.waiting_for(service.brain, pilot, {}, answered) == waiting

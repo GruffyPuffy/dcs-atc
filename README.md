@@ -264,14 +264,19 @@ API clients (`curl -u user:pass ...`). HTTPS is on by default (a self-signed
 certificate, until you install a real one); `--no-tls` serves plain HTTP for
 LAN testing.
 
-**Live debug page for friends.** After login, *Live debug page* lists everyone who is
+**Live debug page for friends.** After login, *Live* has a button to watch everyone in the
+browser (`/watch/debug`), also without being on SRS. It also lists everyone who is
 on SRS now, each with a personal link to the [debug page](ATC.md#debug-page-for-openkneeboard):
-`https://<host>:18443/k/<SRS name>-<signature>/debug`. They put it in a Web Dashboard
+`https://<host>:18443/k/<SRS name>/debug`. They put it in a Web Dashboard
 tab of OpenKneeboard once; it needs no login, and shows data only while that name is on
-SRS (and two minutes after). Links are made from the name and `atc/.viewer-secret`;
-delete that file and restart the bot to make all of them invalid. The page is the bot's
+SRS (and two minutes after). Anything but letters and figures becomes `_`: "[MA] Goose" is
+`/k/MA_Goose/debug`. A link can be guessed, but only shows something while that person
+is on SRS, and nobody can change anything with it. The page is the bot's
 own: the viewer passes on that page and its data from `--bot-url` (default
 `http://127.0.0.1:$ATC_MAP_PORT`), and nothing else (`atc/share.py`).
+
+*Help* explains the page and how to set it up in OpenKneeboard. It is a static page
+(`atc/web/help.html`, with pictures from the simulator).
 
 **A real certificate**, without opening port 80 or 443:
 

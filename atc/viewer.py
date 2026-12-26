@@ -525,13 +525,18 @@ def make_handler(service: "ViewerService"):
             self._send(401, body, "text/html; charset=utf-8")
 
         def _shared(self) -> None:
-            """The debug page of one person: the address is the password."""
+            """The debug page: /k/ is for one person, /watch/ for who has logged in."""
             if service.share is None:
                 self.send_error(404)
                 return
-            self._send(*service.share.answer(
-                urlsplit(self.path).path,
-                lambda url: _proxy_tile(service, url)), referrer="strict-origin")
+            path = urlsplit(self.path).path
+
+            def tile(url):
+                return _proxy_tile(service, url)
+            self._send(*(
+                service.share.page(path[len("/watch/"):], None, tile)
+                if path.startswith("/watch/") else service.share.answer(path, tile)),
+                referrer="strict-origin")
 
         def do_GET(self) -> None:
             if self.path.startswith("/k/"):
@@ -539,6 +544,9 @@ def make_handler(service: "ViewerService"):
                 return
             if not self._authorized():
                 self._challenge()
+                return
+            if self.path.startswith("/watch/"):
+                self._shared()
                 return
             try:
                 self._route()
@@ -654,8 +662,14 @@ def make_handler(service: "ViewerService"):
                 "/map.js": (WEB / "map.js", "text/javascript; charset=utf-8"),
                 "/map.css": (WEB / "map.css", "text/css; charset=utf-8"),
                 "/live": (WEB / "links.html", "text/html; charset=utf-8"),
+                "/help": (WEB / "help.html", "text/html; charset=utf-8"),
                 "/viewer.js": (WEB / "viewer.js", "text/javascript; charset=utf-8"),
             }
+            if path.startswith("/help/") and path.endswith(".webp"):
+                picture = WEB / "help" / Path(path).name
+                if picture.is_file():
+                    self._send(200, picture.read_bytes(), "image/webp")
+                    return
             if path.startswith("/overlays/") and path.endswith(".png"):
                 overlay = OVERLAYS / Path(path).name
                 if overlay.is_file():
@@ -690,8 +704,7 @@ class ViewerService:
                 self.tile_hosts.add(urlsplit(url).netloc)
         # On-disk tile cache (tiles never change; keeps dcsmaps load light).
         self.tile_cache = Path(debrief_dir).parent / ".viewer-tiles"
-        self.share = (DebugShare(bot_url, self.debrief_dir.parent / ".viewer-secret")
-                      if bot_url else None)
+        self.share = DebugShare(bot_url) if bot_url else None
         # user -> sha256(password); secrets are never kept in memory as-is.
         self._credentials = {
             user: hashlib.sha256(pw.encode()).digest()

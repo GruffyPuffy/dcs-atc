@@ -76,9 +76,10 @@ def waiting_for(brain: AtcBrain, pilot: PilotState | None,
         return "readback of runway and QNH"
     if brain._join_readback_owed(pilot):
         return "readback of the join"
-    # Control takes any answer to a climb or descent, and leaves the flag set.
+    # Control and Tower say nothing to a good readback and leave the flag set; to
+    # a wrong one they answer, and then the latest call is not the pilot's.
     if pilot.readback_pending and not (
-            answered and pilot.last_controller == "control"):
+            answered and pilot.last_controller in ("control", "tower")):
         return "readback"
     if pilot.awaiting_takeoff:
         return "runway free for takeoff"

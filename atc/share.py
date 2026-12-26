@@ -3,27 +3,25 @@
 A narrow proxy: the page itself comes from `web/`, as for the bot's own `/debug`, and
 its data from two fixed addresses of the bot. Nothing a visitor sends reaches the bot.
 
-Everyone has their own address, `/k/<SRS name>-<signature>/debug`, made from their
-name on SRS and a secret. So there is no list to keep. It shows data only while that
-name is on SRS.
+Everyone has their own address, `/k/<SRS name>/debug`, so there is no list to keep. It
+can be guessed, and that is fine: it shows data only while that name is on SRS, and
+nobody can change anything.
+
+Who has logged in to the viewer sees the same page at `/watch/debug`, also without SRS.
 """
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
-import os
 import re
-import secrets
 import threading
 import time
+import unicodedata
 import urllib.request
 from pathlib import Path
 from urllib.parse import quote, unquote
 
 from map_server import OVERLAYS, WEB
-from state_client import norm_identity
 
 FRESH_S = 1.0  # however many look, the bot is asked once in this time
 GRACE_S = 120.0  # SRS may drop out for a moment in the middle of a flight
@@ -33,38 +31,31 @@ PAGES = {"debug": ("debug.html", "text/html; charset=utf-8"),
          "debug.js": ("debug.js", "text/javascript; charset=utf-8")}
 
 
-def _secret(path: Path) -> bytes:
-    """Kept in a file, so that addresses still work after a restart."""
-    try:
-        return bytes.fromhex(path.read_text(encoding="ascii"))
-    except FileNotFoundError:
-        secret = secrets.token_bytes(32)
-        with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600),
-                  "w", encoding="ascii") as file:
-            file.write(secret.hex())
-        return secret
+def link_name(name: str) -> str:
+    """A name on SRS as it is in the address: "[MA] Åke" is "MA_Ake"."""
+    plain = "".join(letter for letter in unicodedata.normalize("NFKD", name)
+                    if not unicodedata.combining(letter))
+    return re.sub(r"\W+", "_", plain).strip("_")
 
 
 class DebugShare:
-    def __init__(self, bot_url: str, secret_file: Path):
+    def __init__(self, bot_url: str):
         self.bot_url = bot_url.rstrip("/")
-        self._key = _secret(secret_file)
         self._lock = threading.Lock()
         self._answers: dict[str, tuple[float, dict | None]] = {}
         self._seen: dict[str, float] = {}  # who was on SRS, and when
 
-    # ---- the addresses ----
-
-    def _sign(self, name: str) -> str:
-        return hmac.new(self._key, name.encode(), hashlib.sha256).hexdigest()[:32]
-
     def path_for(self, name: str) -> str:
-        return f"/k/{quote(name, safe='')}-{self._sign(name)}/debug"
+        return f"/k/{quote(link_name(name))}/debug"
 
-    def _name_in(self, part: str) -> str | None:
-        name, _, signature = unquote(part).rpartition("-")
-        good = hmac.compare_digest(signature.encode(), self._sign(name).encode())
-        return name if name and good else None
+    def _is_here(self, who: str) -> bool:
+        """On SRS now, or a moment ago."""
+        self._ask("/api/debug")
+        return time.monotonic() - self._seen.get(who, float("-inf")) <= GRACE_S
+
+    def _may_look(self, who: str | None) -> bool:
+        """`who` is None for somebody with a login."""
+        return who is None or self._is_here(who.casefold())
 
     # ---- the bot ----
 
@@ -82,7 +73,7 @@ class DebugShare:
             now = time.monotonic()
             self._answers[path] = now, answer
             for name in (answer or {}).get("on_srs", ()):
-                self._seen[norm_identity(name)] = now
+                self._seen[link_name(name).casefold()] = now
             return answer
 
     def links(self) -> dict:
@@ -92,13 +83,12 @@ class DebugShare:
             {"name": name, "path": self.path_for(name)}
             for name in (data or {}).get("on_srs", [])]}
 
-    def _data(self, name: str) -> tuple[int, dict]:
+    def _data(self, who: str | None) -> tuple[int, dict]:
         data = self._ask("/api/debug")
         if data is None:
             return 503, {"error": "The bot does not answer"}
-        seen = self._seen.get(norm_identity(name), float("-inf"))
-        if time.monotonic() - seen > GRACE_S:
-            return 403, {"error": f"Not logged in. Connect to SRS as {name}."}
+        if not self._may_look(who):
+            return 403, {"error": f"Not logged in: {who} is not on SRS."}
         return 200, {key: value for key, value in data.items() if key != "on_srs"}
 
     def _airfield(self) -> tuple[int, dict]:
@@ -129,16 +119,20 @@ class DebugShare:
     def answer(self, path: str, fetch_tile) -> tuple[int, bytes, str]:
         """(status, body, type) for a path that starts with /k/."""
         part, _, rest = path[len("/k/"):].partition("/")
-        name = self._name_in(part)
-        if name is None:
+        who = link_name(unquote(part))
+        if not who or len(who) > 64:
             return 404, b"Not found", "text/plain"
+        return self.page(rest, who, fetch_tile)
+
+    def page(self, rest: str, who: str | None, fetch_tile) -> tuple[int, bytes, str]:
+        """The page or something it asks for; `who` is None with a login."""
         if rest in PAGES:
             file, kind = PAGES[rest]
             return 200, (WEB / file).read_bytes(), kind
         if rest in ("api/debug", "api/debug/airfield"):
-            status, data = self._data(name) if rest == "api/debug" else self._airfield()
+            status, data = self._data(who) if rest == "api/debug" else self._airfield()
             return status, json.dumps(data, separators=(",", ":")).encode(), JSON
-        if rest.startswith("tiles/"):
+        if rest.startswith("tiles/") and self._may_look(who):
             url = self._tile_url(rest[len("tiles/"):])
             tile = fetch_tile(url) if url else None
             if tile is not None:

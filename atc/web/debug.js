@@ -761,7 +761,7 @@ async function poll() {
       refused = (await answer.json()).error;
       throw new Error(refused);
     }
-    refused = '';
+    refused = answer.status === 401 ? 'Your login has ended. Reload to log in.' : '';
     if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
     const next = await answer.json();
     // The bot was restarted on another airfield: a new map is needed.

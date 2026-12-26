@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ATC live page: help</title>
+  <style>
+    body { margin: 0 auto; padding: 24px 20px 60px; max-width: 980px; background: #0d1117; color: #e6edf3;
+      font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    h1 { font-size: 26px; margin: 18px 0 6px; } h2 { font-size: 21px; margin: 40px 0 8px; }
+    h3 { font-size: 18px; margin: 0 0 6px; }
+    a { color: #58a6ff; } p, li { max-width: 70ch; } li { margin: 5px 0; }
+    code { padding: 1px 6px; border-radius: 4px; background: #161b22; color: #d2dae3;
+      font: 14px ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+    table { border-collapse: collapse; margin: 10px 0; }
+    td, th { padding: 7px 18px 7px 0; border-bottom: 1px solid #30363d; text-align: left; vertical-align: top; }
+    th { color: #aab4bf; font-weight: 600; }
+    .page { display: grid; grid-template-columns: 340px 1fr; gap: 24px; padding: 24px 0;
+      border-top: 1px solid #30363d; }
+    .page img { display: block; width: 100%; height: auto; border: 1px solid #30363d; border-radius: 6px; }
+    .page ul { margin: 8px 0; padding-left: 20px; }
+    .good { color: #5fd47a; } .bad { color: #ff9d92; } .wait { color: #ffd873; }
+    .muted { color: #aab4bf; }
+    @media (max-width: 720px) { .page { grid-template-columns: 1fr; } .page img { max-width: 420px; } }
+  </style>
+</head>
+<body>
+  <p><a href="/">ATC Viewer</a> · <a href="/live">Live</a></p>
+  <h1>The live ATC page</h1>
+  <p>It shows what ATC thinks you are doing: your phase, the channel you should be on, what ATC
+    is waiting for, a map, and the latest radio calls. You can only look, so you cannot break
+    anything.</p>
+  <ul>
+    <li><b>In DCS:</b> a tab in OpenKneeboard, see below.</li>
+    <li><b>In a browser:</b> open <a href="/live">Live</a> and press <b>Watch now</b>. For that you
+      need not fly or be on SRS.</li>
+  </ul>
+
+  <h2>Set it up in OpenKneeboard</h2>
+  <p>You do this once.</p>
+  <ol>
+    <li>Find your link, see <a href="#link">Your link</a>.</li>
+    <li>In OpenKneeboard, go to <b>Settings → Tabs → Add a tab</b> and choose <b>Web Dashboard</b>.</li>
+    <li>Paste your link as the <b>Dashboard Address</b> and press <b>Add Dashboard</b>. The page
+      sets its own size.</li>
+    <li>In the settings of that tab, <b>Allow web pages to integrate with OpenKneeboard</b> must
+      be on. Without it you cannot turn pages.</li>
+    <li>In <b>Settings → Input</b>, choose your stick or throttle and bind <b>Next page</b> and
+      <b>Previous page</b>.</li>
+  </ol>
+  <p>Leave the tab where it is after that. It starts by itself when you are on SRS.</p>
+
+  <h2 id="link">Your link</h2>
+  <p>The link has your name on SRS in it. Everything that is not a letter or a figure becomes
+    one <code>_</code>, and there is none at the beginning or the end:</p>
+  <table>
+    <tr><th>Name on SRS</th><th>Link</th></tr>
+    <tr><td>Goose</td><td><code><span class="site">https://…</span>/k/Goose/debug</code></td></tr>
+    <tr><td>[MA] Goose</td><td><code><span class="site">https://…</span>/k/MA_Goose/debug</code></td></tr>
+    <tr><td>Goose 2-1</td><td><code><span class="site">https://…</span>/k/Goose_2_1/debug</code></td></tr>
+  </table>
+  <p>Not sure? Connect to SRS and open <a href="/live">Live</a>: it lists everyone who is on SRS
+    now, with a button to copy the link. If you change your name on SRS, change the link too.</p>
+
+  <h2>Turn the pages</h2>
+  <p>They come in this order:</p>
+  <table>
+    <tr><th>Page</th><th>What it shows</th></tr>
+    <tr><td>1 · EVERYONE</td><td>All aircraft, and the page number of each flight</td></tr>
+    <tr><td>2 · AUTO</td><td>The flight that called last</td></tr>
+    <tr><td>3 and on</td><td>One page per flight, for up to nine flights</td></tr>
+    <tr><td>The last four</td><td>GROUND, TOWER, CONTROL and AWACS</td></tr>
+  </table>
+  <ul>
+    <li>Flights that come or go are added or removed <b>only while you look at page 1</b>. Another
+      page tells you at the top: "1 new flight, see page 1".</li>
+    <li>To get from page 1 straight to AWACS with <b>Previous page</b>, set <b>Settings → Advanced →
+      Looping → Pages</b> to <b>First and last pages loop</b>. That counts for all your tabs.</li>
+  </ul>
+
+  <h2>The pages</h2>
+  <p class="muted">These pictures are from simulated flights.</p>
+
+  <div class="page">
+    <img src="/help/everyone.webp" width="768" height="1024" alt="The page EVERYONE with five flights">
+    <div>
+      <h3>EVERYONE</h3>
+      <p>One line per aircraft, with the wingmen under their lead.</p>
+      <ul>
+        <li>The number on the left is the page of that flight.</li>
+        <li>The colour is the agency they should talk to now: Ground, Tower, Control or Stingray.</li>
+        <li><span class="good">✓</span> has that frequency on a radio in SRS.</li>
+        <li><span class="bad">✗ on Control</span> does not, and is on Control instead. You see this for
+          a moment at every change of channel.</li>
+        <li><span class="wait">Yellow</span> is what ATC is waiting for, and for how long.</li>
+        <li>In a two-seater you see both names: "Rooster + Bob".</li>
+      </ul>
+      <p>When it gets full, each flight takes one line.</p>
+    </div>
+  </div>
+
+  <div class="page">
+    <img src="/help/flight.webp" width="768" height="1024" alt="The page of a flight of three">
+    <div>
+      <h3>A flight</h3>
+      <p>Everything about one flight. A formation shares one page.</p>
+      <ul>
+        <li>At the top: what they do, and which agency and channel they should be on.</li>
+        <li>The yellow bar is what ATC is waiting for. Here ATC sent them to Stingray, and they have not
+          checked in yet.</li>
+        <li>The map follows the flight, and zooms out as it goes faster.</li>
+        <li>At the bottom: the latest radio calls, the newest on top. Pilots are on the left, ATC on the
+          right. The number on the jet is who spoke, and the small "2" and "3" are the wingmen who
+          checked in.</li>
+      </ul>
+      <p>You read what ATC <b>understood</b>. If that is not what you said, you know why it answered
+        as it did.</p>
+    </div>
+  </div>
+
+  <div class="page">
+    <img src="/help/two-seater.webp" width="768" height="1024" alt="The page of a two-seater">
+    <div>
+      <h3>A two-seater</h3>
+      <p>Both seats share one page. Each call shows who spoke, and each name has its own
+        <span class="good">✓</span>.</p>
+    </div>
+  </div>
+
+  <div class="page">
+    <img src="/help/ground.webp" width="768" height="1024" alt="The page GROUND with the airport chart">
+    <div>
+      <h3>GROUND</h3>
+      <p>Who taxies, by which taxiways, and all calls on Ground.</p>
+    </div>
+  </div>
+
+  <div class="page">
+    <img src="/help/tower.webp" width="768" height="1024" alt="The page TOWER with the runway free">
+    <div>
+      <h3>TOWER</h3>
+      <p>The bar tells if the runway is <span class="good">free</span> or
+        <span class="bad">taken</span>, and by whom, who is landing, and who is next to depart.</p>
+      <p>Look here when Tower lets you wait and you wonder why.</p>
+    </div>
+  </div>
+
+  <div class="page">
+    <img src="/help/control.webp" width="768" height="1024" alt="The page CONTROL with the entry and exit points">
+    <div>
+      <h3>CONTROL</h3>
+      <p>Who comes and goes, their entry or exit point, and the heading and altitude they were
+        given. North, East, South and West are the entry and exit points.</p>
+    </div>
+  </div>
+
+  <div class="page">
+    <img src="/help/awacs.webp" width="768" height="1024" alt="The page AWACS with two hostile groups">
+    <div>
+      <h3>AWACS</h3>
+      <p>The channel of Stingray.</p>
+      <ul>
+        <li>The bar has the hostile groups, from the bullseye: "007 for 78 · A22" is bearing 007,
+          78 miles, Angels 22.</li>
+        <li>A group outside the map is shown on its edge.</li>
+        <li>A <span class="good">green</span> ring means radar contact, a dashed orange one not yet.</li>
+        <li>Tankers and training tasks are on the map too.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>If something is wrong</h2>
+  <table>
+    <tr><th>You see</th><th>What to do</th></tr>
+    <tr><td>"Not logged in: Goose is not on SRS."</td><td>Connect to SRS. Already on? Then the name in your link is
+      not the one you have there; copy the right link from <a href="/live">Live</a>.</td></tr>
+    <tr><td>A new flight is missing</td><td>Go to page 1. The flight is then added.</td></tr>
+    <tr><td>The pages do not turn</td><td>Check the two bindings, and that <b>Allow web pages to integrate with
+      OpenKneeboard</b> is on for the tab.</td></tr>
+    <tr><td>A red bar at the top</td><td>The bot or DCS does not answer. What you see is old; it goes on by itself
+      when they are back.</td></tr>
+  </table>
+  <script>
+for (const site of document.querySelectorAll('.site')) site.textContent = location.origin;
+  </script>
+</body>
+</html>

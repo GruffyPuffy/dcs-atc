@@ -1,6 +1,7 @@
 """The debug page for friends: who gets it, and that nothing else gets out."""
 
 import json
+import re
 import socket
 import ssl
 import threading
@@ -90,12 +91,24 @@ def test_a_link_gives_the_page_and_its_data_without_login(site):
         assert field["basemap"]["url"].startswith("tiles/http://dcsmaps.com/")
 
 
-def test_a_wrong_signature_or_another_name_gets_nothing(site):
-    base = _links(site)["Goose"]
-    for wrong in (base[:-1] + ("0" if base[-1] != "0" else "1"),
-                  base.replace("Goose", "Maverick"), "/k/Goose", "/k/", "/k/-"):
-        assert _get(site, wrong + "/debug")[0] == 404
-        assert _get(site, wrong + "/api/debug")[0] == 404
+@pytest.mark.parametrize("name, link", [
+    ("Caveman", "Caveman"), ("[MA] frefeh", "MA_frefeh"), ("Åke / 2-1", "Ake_2_1")])
+def test_links_are_readable(name, link):
+    assert share.DebugShare("").path_for(name) == f"/k/{link}/debug"
+
+
+def test_the_name_may_be_typed_in_any_way(site):
+    for name in ("Goose", "goose", "ake_2_1", "%C3%85ke%20%2F%202-1"):
+        assert _get(site, f"/k/{name}/api/debug")[0] == 200
+
+
+def test_somebody_else_only_hears_that_they_are_not_on_srs(site):
+    assert _get(site, "/k/Maverick/debug")[0] == 200
+    status, body = _get(site, "/k/Maverick/api/debug")
+    assert status == 403 and json.loads(body).keys() == {"error"}
+    assert _get(site, "/k/Maverick/tiles/http://dcsmaps.com/caucasus/9/310/321.png")[0] == 404
+    for nobody in ("/k/", "/k//debug", "/k/_/debug", f"/k/{'x' * 99}/debug"):
+        assert _get(site, nobody)[0] == 404
 
 
 @pytest.mark.parametrize("path", [
@@ -107,6 +120,28 @@ def test_nothing_else_comes_through(site, bot, path):
     base = _links(site)["Goose"]
     assert _get(site, base + path)[0] == 404
     assert set(bot.asked) <= {"/api/debug", "/api/debug/airfield"}
+
+
+def test_with_a_login_you_can_watch_without_srs(site, bot):
+    bot.on_srs.clear()
+    for path in ("debug", "debug/test", "debug.js", "api/debug", "api/debug/airfield",
+                 "tiles/http://dcsmaps.com/caucasus/9/310/321.png"):
+        assert _get(site, f"/watch/{path}")[0] == 401
+        assert _get(site, f"/watch/{path}", login=True)[0] == 200
+    assert json.loads(_get(site, "/watch/api/debug", login=True)[1]) == {"flights": []}
+    for path in ("api/control/stop", "api/atc", "tiles/http://127.0.0.1:8090/api/atc"):
+        assert _get(site, f"/watch/{path}", login=True)[0] == 404
+    assert set(bot.asked) <= {"/api/debug", "/api/debug/airfield"}
+
+
+def test_the_help_and_all_its_pictures_are_there_after_login(site):
+    assert _get(site, "/help")[0] == _get(site, "/help/tower.webp")[0] == 401
+    status, body = _get(site, "/help", login=True)
+    pictures = re.findall(r'src="(/help/[^"]+)"', body.decode())
+    assert status == 200 and len(pictures) == 7
+    for picture in pictures:
+        assert _get(site, picture, login=True)[1][8:12] == b"WEBP"
+    assert _get(site, "/help/../viewer.py", login=True)[0] == 404
 
 
 def test_tiles_of_the_map_do(site):
@@ -122,7 +157,7 @@ def test_no_data_after_leaving_srs(site, bot, monkeypatch):
     assert _get(site, base + "/api/debug")[0] == 200  # just gone: maybe a glitch
     monkeypatch.setattr(share, "GRACE_S", 0.0)
     status, body = _get(site, base + "/api/debug")
-    assert status == 403 and b"Connect to SRS as Goose" in body
+    assert status == 403 and b"Goose is not on SRS" in body
     assert _get(site, base + "/debug")[0] == 200  # the page itself tells them
     bot.on_srs.append("goose")
     monkeypatch.setattr(share, "GRACE_S", 5.0)
@@ -136,17 +171,8 @@ def test_the_bot_is_asked_once_for_many_visitors(site, bot):
     assert len(bot.asked) <= 3
 
 
-def test_links_stay_the_same_until_the_secret_is_deleted(tmp_path):
-    file = tmp_path / "secret"
-    first = share.DebugShare("http://127.0.0.1:1", file).path_for("Goose")
-    assert share.DebugShare("http://127.0.0.1:1", file).path_for("Goose") == first
-    assert file.stat().st_mode & 0o777 == 0o600
-    file.unlink()
-    assert share.DebugShare("http://127.0.0.1:1", file).path_for("Goose") != first
-
-
-def test_a_silent_bot_is_told(tmp_path):
-    quiet = share.DebugShare("http://127.0.0.1:1", tmp_path / "secret")
+def test_a_silent_bot_is_told():
+    quiet = share.DebugShare("http://127.0.0.1:1")
     status, body, _ = quiet.answer(
         quiet.path_for("Goose").replace("/debug", "/api/debug"), None)
     assert status == 503 and b"does not answer" in body
