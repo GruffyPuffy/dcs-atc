@@ -13,6 +13,13 @@ AGENCIES = list(Controller)
 
 # (wording, kind). The first of each kind is also used in the flight below.
 WORDINGS = [
+    ("say my speed", "speed"), ("speed check", "speed"),
+    ("what's my ground speed", "speed"), ("how fast am I going", "speed"),
+    ("any speed restrictions", "speed_limit"),
+    ("is there a speed limit", "speed_limit"),
+    ("say my cleared airspeed", "speed_limit"),
+    ("any speed restriction inside the control zone", "speed_limit"),
+    ("what speed should I fly", "speed_limit"),
     ("say altimeter", "qnh"), ("request QNH", "qnh"),
     ("what's the current pressure at the field", "qnh"),
     ("can I get the altimeter setting please", "qnh"),
@@ -254,3 +261,16 @@ def test_a_question_keeps_the_readback_reminder(brain):
     brain.handle("Colt 1, say altimeter", controller=Controller.GROUND,
                  speaker="Pilot")
     assert pilot.readback_pending and pilot.readback_reminder_deadline == 123.0
+
+
+def test_speed_and_its_limit(flight, airfield):
+    assert _ask(flight, "say my speed") == (
+        "ground speed 300 knots, "
+        "300 knots or less inside the control zone.")
+    assert _ask(flight, "any speed restrictions") == (
+        "300 knots or less inside the control zone.")
+    flight.lon = airfield.ctr.center_lon + 1
+    assert _ask(flight, "speed check", Controller.CONTROL) == (
+        "ground speed 300 knots, no speed restriction.")
+    assert _ask(flight, "say my cleared airspeed", Controller.CONTROL) == (
+        "no speed restriction.")

@@ -1272,8 +1272,7 @@ def test_speed_restriction_answer_uses_ctr_position(airfield, brain):
     outside.lat = airfield.ctr.center_lat + 0.5
     reply = outside.say("Control, Colt 1, is there a speed limit?",
                         Controller.CONTROL)
-    assert "no additional speed restriction" in reply.lower()
-    assert "outside the control zone" in reply.lower()
+    assert "no speed restriction" in reply.lower()
 
 
 def test_speed_restriction_without_radar_requests_position(brain):

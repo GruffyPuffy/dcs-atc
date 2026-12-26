@@ -78,6 +78,18 @@ _PATTERNS: tuple[tuple[str, str], ...] = (
                 r"|weather check|how is it looking (?:over|at|down)?.*field"),
     ("time", rf"{_ASK}(?:time|local time|mission time)(?: is it| check)?"
              r"|time check"),
+    ("speed_limit",
+     rf"{_ASK}(?:(?:maximum|max|cleared|assigned|allowed|approach|restricted) "
+     r"(?:air ?|ground ?)?speed|(?:air ?)?speed (?:restrictions?|limits?))"
+     r"(?: (?:here|in|for|inside|outside|on)(?: \w+){0,4})?"
+     r"|(?:is there |are there )?(?:any|a) (?:speed (?:restrictions?|limits?)|speed)"
+     r"(?: (?:here|in|for|inside|outside|on)(?: \w+){0,4})?"
+     r"|(?:speed (?:restrictions?|limits?)|maximum speed)"
+     r"|how fast (?:can|may|should) i (?:fly|go|be)"
+     r"|what speed (?:can|may|should) i (?:fly|go|keep|maintain|be)"),
+    ("speed",
+     rf"{_ASK}(?:ground ?|air ?)?speed(?: (?:check|readout))?"
+     r"|(?:ground ?|air ?)?speed check|how fast am i(?: (?:going|flying))?"),
     ("elevation", rf"{_ASK}(?:field )?(?:elevation|height)(?: of field)?"),
     ("runway_clear",
      rf"(?:is|confirm|check(?: if)?|say if) {_RUNWAY} (?:is )?"

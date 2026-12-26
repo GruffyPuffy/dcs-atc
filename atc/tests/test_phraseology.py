@@ -56,7 +56,7 @@ REQUIRED_TEMPLATES = {
     "help_escape",
     "position_challenge", "directions_gate", "directions_field",
     "directions_unknown", "vectors", "speed_restriction_ctr",
-    "speed_restriction_none", "speed_restriction_outside",
+    "speed_restriction_none", "stingray_tanker_approved",
     "speed_position_unknown",
 }
 
@@ -108,6 +108,7 @@ def test_every_template_renders_with_common_fields():
                   count="1 group", mission="CAP",
                   groups="Bulls 065 for 40, Angels 20, single.")
     common["speed"] = "300"
+    common["tanker"] = "Texaco 2 on channel 20"
     for key in REQUIRED_TEMPLATES:
         text = ph.render(key, **common)
         assert "{" not in text, f"{key} left a placeholder unfilled"

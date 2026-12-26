@@ -68,6 +68,9 @@ _ANYWHERE = [
      "cleared"),
     (r"\btake-off\b", "takeoff"),
     # The circuit.
+    (r"\b((?:re|we )?-?join(?:ing)?\W+(?:the\W+)?(?:left|right)\W+)(?:hand\W+)?"
+     r"(?:alvin|down ?win|down when|down wing|town ?wind|down wind)\b",
+     r"\1downwind"),
     (r"\bin the (?:brakes?|breaks|bray|brick|beak|bleak|breaker)\b", "in the break"),
     (r"\b(on|turning|short|long)\s+(?:a\s+)?(?:finals|finally|vinyl|fine all|"
      r"finale|finely)\b", r"\1 final"),

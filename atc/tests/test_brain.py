@@ -6818,3 +6818,41 @@ def test_an_old_push_does_not_stand_in_the_way_of_the_rtb(brain, monkeypatch):
     assert push and "contact Kutaisi Control" in push
     clock[0] += 30  # missed that one: they ask again
     assert "ontrol on channel" in say("Stingray, Colt 1, RTB")
+
+
+def _training_task(brain, airfield, monkeypatch):
+    from airspace import _destination
+
+    pilot = _stingray(brain)
+    pilot.stingray_radar_contact_confirmed = True
+    lat, lon = brain.bullseye
+    target = _destination(lat, lon, 42.0 - brain.cockpit_bearing_offset_deg, 44.0)
+    monkeypatch.setattr(airfield, "random_stingray_training_target",
+                        lambda: target)
+    track = _track(airfield, lat, lon, alt_ft=15000.0)
+
+    def say(text):
+        return brain.handle(f"{text}, Colt 1", track,
+                            controller=Controller.STINGRAY)
+    assert "Bulls 042 for 44, Angels 15" in say("Stingray, request training task")
+    return pilot, say
+
+
+def test_a_training_task_can_be_read_back_in_parts(brain, airfield, monkeypatch):
+    pilot, say = _training_task(brain, airfield, monkeypatch)
+    assert say("Proceed to Bulls 042 for 44, Angels 50").endswith(
+        "negative, Angels 15.")
+    assert "readback correct" in say("Angels 15")
+    assert pilot.stingray_training_tasks[-1]["readback_complete"]
+
+
+def test_a_late_task_readback_is_no_position(brain, airfield, monkeypatch):
+    pilot, say = _training_task(brain, airfield, monkeypatch)
+    say("Proceed to Bulls 050 for 20, Angels 15")
+    assert "No further readback" in say("Proceed to Bulls 050 for 20, Angels 15")
+    assert "readback correct" in say("Bulls 042 for 44")
+    # Afterwards a position is a position again, also right after a mistake.
+    pilot, say = _training_task(brain, airfield, monkeypatch)
+    say("Proceed to Bulls 050 for 20, Angels 15")
+    say("Proceed to Bulls 050 for 20, Angels 15")
+    assert "readback correct" not in say("marking Bulls 042 for 44, Angels 15")

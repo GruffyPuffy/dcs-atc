@@ -265,6 +265,7 @@ BLUE_COALITION = 2  # DCS side of a pilot we cannot find among the live units
 # base. Use a single midpoint trigger; a pilot can still request Control early.
 RTB_CONTROL_HANDOFF_NM = 50.0
 RTB_CONTROL_HANDOFF_DELAY_SEC = 5.0
+LATE_READBACK_S = 60.0  # of a training task, after "no further readback needed"
 
 # Bullseye picture-call tolerance. The pilot reads bullseye off their HSI and
 # STT mangles numbers, so a call is only "off" when it is clearly wrong; an off
@@ -1515,6 +1516,9 @@ class PilotState:
     # Internal DCS mission-log destination for radio echo; toggled by the
     # existing per-pilot echo on/off command.
     mission_radio_log: bool = False
+    # The tanker this flight left Stingray for ("Texaco 2", or "tanker"), until
+    # they call again. Stingray does not call them there.
+    with_tanker: str = ""
     # Private, opt-in state-change trace for debugging this pilot's ATC flow.
     trainer_state_info: bool = False
     last_trainer_state_info: str = ""
@@ -3748,6 +3752,13 @@ class AtcBrain:
                 callsign = own
             else:
                 callsign = self._resolve_speaker(text, speaker)
+        # Whoever calls is back with us, except to end the push itself, and
+        # "two" in the flight.
+        if callsign and not (
+                small_talk in ("thanks", "farewell") or self._ends_push(text)
+                or flight_checkin and not self._is_callsign_only_call(
+                    text, speaker, callsign)):
+            self._note_tanker(callsign, "")
         if fight is not None:
             return self._combat_reply(fight, callsign, controller, track,
                                       traffic, speaker) if callsign else ""
@@ -4210,6 +4221,15 @@ class AtcBrain:
                 return info(f"no {kind} assigned yet")
             return info(f"your {kind} is "
                         + (self._exit_label(gate) if kind == "exit" else gate))
+        if kind == "speed_limit":
+            return self._speed_limit(callsign, track, agency)
+        if kind == "speed" and track is not None:
+            # What the radar measures. Their own dial shows less up high.
+            speed = f"ground speed {track.speed_kt:.0f} knots"
+            if self.airfield is None or self._on_the_ground(track):
+                return info(speed)
+            limit = self._speed_limit(callsign, track, agency)
+            return info(f"{speed}, {limit.split(', ', 2)[2].rstrip('.')}")
         if kind == "altitude":
             if pilot.phase == Phase.AIRBORNE and pilot.climb_issued:
                 return info(f"your climb is to Angels "
@@ -4247,6 +4267,17 @@ class AtcBrain:
             return info(f"minimum safe altitude {safe} feet within 5 miles")
         return info(self._traffic_answer(kind, callsign, text, track,
                                          controller, traffic, speaker))
+
+    def _speed_limit(self, callsign: str, track: AircraftTrack | None,
+                     agency: str) -> str:
+        """The speed limit where the aircraft is: only the control zone has one."""
+        if track is None or self.airfield is None:
+            return self._say("speed_position_unknown", callsign, agency=agency)
+        limit = self.airfield.ctr_speed_limit_kt
+        if limit is None or not self._inside_ctr(track):
+            return self._say("speed_restriction_none", callsign, agency=agency)
+        return self._say("speed_restriction_ctr", callsign, agency=agency,
+                         speed=f"{limit:g}")
 
     def _channel_answer(self, name: str, info) -> str:
         """ "What channel is Tower?" """
@@ -4505,6 +4536,10 @@ class AtcBrain:
 
         # On Stingray the pilot can ask for any service at any time.
         if controller == Controller.STINGRAY:
+            reply = self._leaves_for_tanker(callsign, pilot, low, track,
+                                            traffic, speaker)
+            if reply is not None:
+                return reply
             reply = self._stingray_service(callsign, pilot, low, track,
                                            traffic, speaker)
             if reply is not None:
@@ -4534,20 +4569,20 @@ class AtcBrain:
 
         if re.search(r"\b(speed restriction|speed limit|restricted speed|"
                      r"maximum speed|any speed|how fast)\b", low):
-            agency = self._agency(controller)
-            if track is None or self.airfield is None:
-                return self._say("speed_position_unknown", callsign,
-                                 agency=agency)
-            inside_ctr = self._inside_ctr(track)
-            if inside_ctr:
-                speed = self.airfield.ctr_speed_limit_kt
-                if speed is not None:
-                    return self._say("speed_restriction_ctr", callsign,
-                                     agency=agency, speed=f"{speed:g}")
-                return self._say("speed_restriction_none", callsign,
-                                 agency=agency)
-            return self._say("speed_restriction_outside", callsign,
-                             agency=agency)
+            return self._speed_limit(callsign, track, self._agency(controller))
+
+        # "Vectors for Entry East" on Stingray is the way there. It is not yet
+        # going home, just as "vector to home plate" is not.
+        if (controller == Controller.STINGRAY and self.airfield is not None
+                and re.search(r"\bvectors?\s+(?:to|for)\b.*"
+                              r"\b(?:entry|entries)\b", low)):
+            gate = (self._spoken_gate(low) or pilot.entry_gate
+                    or self._pick_entry_gate(track, low, pilot) or "")
+            point = self.airfield.gates.get(gate.split()[-1] if gate else "")
+            if point is not None:
+                pilot.stingray_service_reply = self._steer(
+                    callsign, track, gate, point)
+                return pilot.stingray_service_reply
 
         # Consume a readback of the assigned vector before handling requests.
         # Without this, "281, vectors, runway 07" was mistaken for a new
@@ -5294,6 +5329,7 @@ class AtcBrain:
         pilot.tower_handoff_announced = False
         pilot.pending_handoff_to = ""
         pilot.requested_handoff_to = ""
+        pilot.with_tanker = ""
         pilot.pending_coach = ""
         pilot.pending_trainer_info = ""
         if controller == Controller.GROUND:
@@ -5620,6 +5656,7 @@ class AtcBrain:
         vacated_report = re.search(
             r"\b(vacated|clear of the runway|off the runway|"
             r"runway vacated|clear of runway|rolling off|rolling out|"
+            r"vacating|exiting (?:to the )?(?:left|right|runway)|"
             r"(?<!take )off runway)\b", low)
         # Straight after landing, "requesting taxi" means to parking. Only a
         # pilot who names the runway or a departure wants to go out again.
@@ -7342,7 +7379,7 @@ class AtcBrain:
         pilot = self.pilots.get(callsign)
         if (pilot is None or track is None or pilot.phase != Phase.STINGRAY
                 or pilot.last_controller != Controller.STINGRAY.value
-                or self._on_the_ground(track)):
+                or pilot.with_tanker or self._on_the_ground(track)):
             return None
         units = list(traffic or [])
         own = tactical.own_unit(units, track, speaker)
@@ -7375,6 +7412,55 @@ class AtcBrain:
         if name == callsign or f"{name}-1" == callsign:
             return None
         return tactical.Request("friendly", name)
+
+    def _note_tanker(self, callsign: str, tanker: str) -> None:
+        """This flight goes to a tanker, or is back (""). The lead speaks for
+        the wingmen."""
+        names = {callsign}
+        if callsign.endswith("-1"):
+            names |= {name for name in self.pilots
+                      if self._same_flight(name, callsign)}
+        for name in names:
+            if name in self.pilots:
+                self.pilots[name].with_tanker = tanker
+
+    def _ends_push(self, text: str) -> bool:
+        """"Approved, channel 20": only confirms the push to a tanker."""
+        return tactical.ends_push(
+            self.callsigns.strip(text.lower()),
+            getattr(self.airfield, "tankers", None) or {})
+
+    def _leaves_for_tanker(self, callsign: str, pilot: PilotState, low: str,
+                           track: AircraftTrack | None, traffic: list | None,
+                           speaker: str) -> str | None:
+        """ "Channel 20, push" and "request channel 20"; None for other calls.
+
+        A push needs no answer, as with every other channel. A request gets
+        one, and is not taken for a wish to go to Control.
+        """
+        known = getattr(self.airfield, "tankers", None) or {}
+        push = tactical.push_to_tanker(self.callsigns.strip(low), known)
+        if push is None and pilot.with_tanker and self._ends_push(low):
+            return ""
+        if (push is None or _RTB_INTENT_RE.search(low)
+                or not self._join_tactical(pilot, track)):
+            return None
+        name = push.name or tactical.tanker_name(pilot.stingray_service_reply)
+        units = list(traffic or [])
+        own = tactical.own_unit(units, track, speaker)
+        here = track or own
+        if not name and here is not None:
+            tanker = tactical.find_tanker(
+                units, getattr(own, "coalition", None) or BLUE_COALITION,
+                (here.lat, here.lon), getattr(own, "type", "") or "", "", known)
+            name = tactical.tanker_name(tanker.callsign) if tanker else ""
+        self._note_tanker(callsign, name or "tanker")
+        if not push.asks:
+            return ""
+        channel = known.get(name, {}).get("channel")
+        return self._say("stingray_tanker_approved", callsign, tanker=(
+            (name or "contact the tanker")
+            + (f" on channel {channel}" if channel else "")))
 
     def _tanker(self, callsign: str, units: list, side: int, own, here,
                 wanted: str) -> str:
@@ -7553,7 +7639,7 @@ class AtcBrain:
             # picture-call verifier, which would otherwise challenge it as an
             # incorrect live Bullseye report.
             if active_task.get("readback_complete", False):
-                return ""
+                return self._late_task_readback(callsign, active_task, low) or ""
             return self._stingray_training_readback(
                 callsign, pilot, active_task, low)
         if (active_task is not None
@@ -7561,6 +7647,12 @@ class AtcBrain:
                 and re.search(r"\b(bulls?|bull'?s?eye|booth|both|angels?)\b", low)):
             return self._stingray_training_readback(
                 callsign, pilot, active_task, low)
+
+        if (active_task is not None
+                and re.search(r"\b(bulls?|bull'?s?eye|booth|both|angels?)\b", low)):
+            reply = self._late_task_readback(callsign, active_task, low)
+            if reply is not None:
+                return reply
 
         # Asking for the position, or giving it as a compass direction, is
         # answered from radar. It is not the picture call that unlocks tasking.
@@ -8636,6 +8728,12 @@ class AtcBrain:
         pilot.last_readback = True
         pilot.readback_replay = clearance
         item = self._readback_item(normalized, clearance)
+        right = self._right_in_task(normalized, task)
+        if item is not None and task.get("read_back"):
+            # What was right before does not have to be said again.
+            missing = [part for part in self._task_parts(task) if part not in right]
+            item = self._join_readback_items(missing) if missing else None
+        task["read_back"] = right
         if item is None:
             pilot.readback_pending = False
             task["readback_fails"] = 0
@@ -8649,8 +8747,40 @@ class AtcBrain:
         if exhausted:
             task["readback_complete"] = True
             task["readback_fails"] = 0
+            task["readback_let_go_at"] = time.time()
             pilot.readback_pending = False
         return reply
+
+    @staticmethod
+    def _task_parts(task: dict) -> dict[str, str]:
+        """What to read back of a task: how we name it, and how it is said."""
+        return {f"Bulls {task['bearing']}": f"Bulls {task['bearing']}",
+                f"Bulls range {task['range']}": f"for {task['range']}",
+                f"Angels {task['angels']}": f"Angels {task['angels']}"}
+
+    def _right_in_task(self, low: str, task: dict) -> list[str]:
+        """The parts of a task that were read back right, now or before."""
+        return [name for name, said in self._task_parts(task).items()
+                if name in task.get("read_back", ())
+                or self._readback_item(low, said) is None]
+
+    def _late_task_readback(self, callsign: str, task: dict,
+                            low: str) -> str | None:
+        """The rest of a readback, after "no further readback needed". None for
+        another call: a position report has none of the figures of the task."""
+        since = time.time() - task.get("readback_let_go_at", 0.0)
+        if (not 0 <= since <= LATE_READBACK_S
+                or re.search(r"\b(?:marking|request\w*|say again)\b", low)):
+            return None
+        said = self._task_figures(low, task)
+        if not self._right_in_task(said, {**task, "read_back": ()}):
+            return None
+        task["read_back"] = self._right_in_task(said, task)
+        if len(task["read_back"]) < len(self._task_parts(task)):
+            return ""
+        task["readback_let_go_at"] = 0.0
+        return self._say("readback_correct", callsign,
+                         agency=self.stingray_short)
 
     @staticmethod
     def _abandon_stingray_training_task(pilot: PilotState) -> None:
@@ -8679,7 +8809,7 @@ class AtcBrain:
         """Complete an assigned task after stable entry into its 3D cylinder."""
         pilot = self._pilot(callsign)
         if (pilot.phase != Phase.STINGRAY or pilot.rtb_requested
-                or track is None):
+                or pilot.with_tanker or track is None):
             return None
         task = next((item for item in reversed(pilot.stingray_training_tasks)
                      if not item["completed"] and not item["abandoned"]),
@@ -8721,7 +8851,7 @@ class AtcBrain:
         """
         pilot = self._pilot(callsign)
         if (pilot.phase != Phase.STINGRAY or not pilot.rtb_requested
-                or pilot.rtb_control_handoff_announced
+                or pilot.with_tanker or pilot.rtb_control_handoff_announced
                 or pilot.pending_handoff_to == Controller.CONTROL.value
                 or track is None):
             return None

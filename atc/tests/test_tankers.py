@@ -108,3 +108,89 @@ def test_going_home_is_still_going_home(flight):
 
 def test_tacan_is_spoken_digit_by_digit():
     assert spell_atc_numbers("TACAN 102 Yankee") == "TACAN one zero two Yankee"
+
+
+# ---- leaving Stingray for the frequency of the tanker ----
+
+def with_tanker(flight, name="Colt 1-1"):
+    return flight.brain._pilot(name).with_tanker
+
+
+@pytest.mark.parametrize("text,answer", [
+    ("request channel 20", "Texaco 2 on channel 20."),
+    ("request push to 20", "Texaco 2 on channel 20."),
+    ("request push to tanker", "Texaco 2 on channel 20."),
+    ("request handoff to tanker", "Texaco 2 on channel 20."),
+    ("request push channel eleven", "Texaco 4 on channel 11."),
+    ("request to switch to Arco 5", "Arco 5 on channel 12."),
+    ("request channel one nine", "Shell 3 on channel 19.")])
+def test_asking_to_go_to_a_tanker(flight, text, answer):
+    assert ask(flight, "F-16C_50", text) == (
+        f"Colt 1-1, Stingray, approved, {answer}")
+    assert f"{with_tanker(flight)} on channel" in answer
+    for more in ("channel 20, Colt 1", "roger", "thanks", "push channel 20"):
+        ask(flight, "F-16C_50", more)
+        assert with_tanker(flight), more
+
+
+@pytest.mark.parametrize("text,name", [
+    ("channel 20, push", "Texaco 2"), ("pushing 20", "Texaco 2"),
+    ("push channel two zero", "Texaco 2"), ("channel 14, push", "Arco 1"),
+    ("switching to tanker", "Texaco 2"), ("off to the tanker", "Texaco 2"),
+    ("going to tanker frequency", "Texaco 2")])
+def test_a_push_to_a_tanker_needs_no_answer(flight, text, name):
+    ask(flight, "F-16C_50", "need gas")
+    assert ask(flight, "F-16C_50", text) == ""
+    assert with_tanker(flight) == name
+    assert flight.brain._pilot("Colt 1-1").pending_handoff_to == ""
+
+
+@pytest.mark.parametrize("text", [
+    "Texaco 2, channel 20", "copy, Texaco 2, 102 Yankee, channel 20",
+    "channel 8, push", "push channel 8", "what channel is Texaco",
+    "tanker in sight", "contact, Texaco on the nose", "request picture"])
+def test_these_do_not_leave_for_a_tanker(flight, text):
+    ask(flight, "F-16C_50", "need gas")
+    ask(flight, "F-16C_50", text)
+    assert with_tanker(flight) == ""
+
+
+def test_asking_for_control_is_as_before(flight):
+    assert "contact Control on channel 8" in ask(
+        flight, "F-16C_50", "request channel 8")
+    assert with_tanker(flight) == ""
+
+
+@pytest.mark.parametrize("call", [
+    "back on station", "need gas", "speed check", "bogey dope"])
+def test_any_later_call_is_back_with_us(flight, call):
+    ask(flight, "F-16C_50", "channel 20, push")
+    reply = ask(flight, "F-16C_50", call)
+    assert reply and "say again" not in reply and "bullseye" not in reply
+    assert with_tanker(flight) == ""
+
+
+def test_stingray_does_not_call_a_flight_at_the_tanker(flight):
+    flight._traffic.append(live_unit(flight, "Bandit", 0, 14, 15000.0, side=1))
+
+    def threat():
+        return flight.brain.check_threat("Colt 1-1", flight._track(),
+                                         flight._traffic, "Pilot")
+    ask(flight, "F-16C_50", "channel 20, push")
+    assert threat() is None
+    ask(flight, "F-16C_50", "back on station")
+    assert "threat, bearing" in threat()
+
+
+def test_the_lead_pushes_for_the_flight(flight):
+    brain = flight.brain
+    brain.remember_speaker("Wing", "Colt 1-2")
+    brain._pilot("Colt 1-2")
+    brain._pilot("Ford 1-1")
+    ask(flight, "F-16C_50", "channel 20, push")
+    assert with_tanker(flight, "Colt 1-2") == "Texaco 2"
+    assert with_tanker(flight, "Ford 1-1") == ""
+    brain.handle("two", flight._track(), controller=S, speaker="Wing")
+    assert with_tanker(flight, "Colt 1-2") == "Texaco 2"
+    ask(flight, "F-16C_50", "back on station")
+    assert with_tanker(flight, "Colt 1-2") == ""

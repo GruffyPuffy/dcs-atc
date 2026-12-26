@@ -310,6 +310,8 @@ understood. They answer the pilot without changing the flow:
 | Pilot says (examples) | Reply |
 | --- | --- |
 | "Tower, Colt 1, wind check" / "…say wind" | "Colt 1, Tower, wind 210, 8 knots." Tower still expects the same next call. |
+| "speed check" / "say my speed" | What radar measures, and the limit there: "ground speed 485 knots, no speed restriction." or "ground speed 320 knots, 300 knots or less inside the control zone." On the ground only the speed. |
+| "any speed restrictions?" / "say my cleared airspeed" | Only the limit: "no speed restriction." or "300 knots or less inside the control zone." There is none outside the control zone. |
 | "Ground, Colt 1, ready to copy clearance, exit north" | The clearance with Exit North, if the active runway allows it. Otherwise "unable Exit East, after departure Exit West, …". Also: "northern departure", "exit north if possible", "heading out to the north" at check-in. |
 | "Colt 1, request exit north" after the clearance | Ground gives a new clearance with that exit, also while taxiing. Tower, before line-up: "Exit North approved." |
 | "Colt 1, button seven" / "preset seven" / "push to tactical" | *(silent)*, the same as "channel seven" / "push to Stingray" |
@@ -1360,8 +1362,11 @@ is required before another: a request is a check-in too.
 | "bogey dope" / "snap" / "vector to nearest bandit" | The nearest enemy group from the pilot: "bearing 347, 40 miles, Angels 22, hot, 2 aircraft" (hot, flanking, beaming or cold) |
 | "declare, Bulls 065 for 40" | "hostile", "friendly", "neutral", "furball" (both sides) or "clean", within 5 NM of the position. Without "Bulls", the bearing is from the pilot. |
 | "vector to home plate" / "how far to base" | "Kutaisi, heading 256, 36 miles". This does not start the RTB. |
-| "vector to tanker" / "need gas" / "need fuel" / "request refueling" | The nearest friendly tanker **the aircraft can use**: "Texaco 2, heading 027, 23 miles, Angels 16, TACAN 102 Yankee, channel 20", or "no boom tanker on radar" |
+| "vectors for Entry East" | "Entry East, heading 259, 28 miles". This does not start the RTB either. |
+| "vector to tanker" / "vectors for fuel" / "need gas" / "need fuel" / "request refueling" | The nearest friendly tanker **the aircraft can use**: "Texaco 2, heading 027, 23 miles, Angels 16, TACAN 102 Yankee, channel 20", or "no boom tanker on radar" |
 | "vector to Arco 1" / "where is Shell 3" | That tanker, whatever the aircraft. "boom" or "basket" is added when it does not fit. |
+| "request channel 20" / "request push to tanker" | "approved, Texaco 2 on channel 20." |
+| "channel 20, push" / "switching to tanker" | *(silent)*, see *Tankers* below |
 | "where is Colt 2" / "where's my wingman" | Heading, distance and Angels to that aircraft |
 | "on station", "fuel state 6.5", "splash one", "heading to Bulls 090 for 30" | "roger" |
 | "fox three", "rifle", "magnum", "pitbull", "defending", "missile inbound", "tally", "no joy", "going hot" … | *(silent: talk within the flight)* |
@@ -1390,6 +1395,12 @@ altitude and TACAN come from the unit in DCS (`TEXACO2 102Y (USAF)`). The
 channels are the kneeboard's and stand in `tankers` in `atc/airspace.json`,
 with which tanker is slow and which is only given by name (Shell 3, the
 carrier's). Refueling itself is between the pilot and the DCS tanker.
+
+A flight that pushes to a tanker's channel, with or without asking, is at the
+tanker until it calls again. The lead's push counts for the wingmen. Meanwhile
+Stingray makes no calls of its own to it (threats, end of a training task,
+handoff to Control), because nobody would hear them. Any later call is back
+with us, without a new check-in.
 
 Stingray sees every aircraft in the air; there is no radar horizon or terrain
 masking. Aircraft within 5 NM of each other are one group. Parked aircraft and
@@ -1486,6 +1497,8 @@ understand are not answered with "say again", unless Stingray is called by name.
   "roger", and after the answer to a question (*"wind calm. Contact Control on
   channel 8."*). A readback of the push and combat calls stay silent. A call that
   moves the flight on (such as "inbound" to Control) cancels the old push.
+- **Two players in one group**: DCS lists such a group once for each of them.
+  Every aircraft is counted once (`each_once` in `state_client.py`).
 - **Two-seaters**: DCS names only the pilot of an aircraft. The other crew
   member is linked to it by the callsign they use, if exactly one aircraft on
   the server has it.
@@ -1506,7 +1519,9 @@ understand are not answered with "say again", unless Stingray is called by name.
   circles appear live; task history is saved with the pilot's debrief and shown
   on replay. The configured annulus itself is not drawn. Targets are selected
   independently per flight; pilots remain responsible for visual SA around
-  nearby traffic.
+  nearby traffic. A readback can come in parts: what was right does not have to
+  be said again. For a minute after "no further readback needed" the rest is
+  still taken as a readback, not as a position report.
 
 **Not implemented yet:** RAMROD authentication (the two-letter challenge with
 the in-between answer). The SOP has it, but it needs a prebriefed key, which is
@@ -1524,7 +1539,8 @@ from the trail, without re-running the check. The actual position is the
 aircraft's **key-up** position (captured from the bridge at transmission
 start), not the parse-time one: Whisper takes seconds, and the aircraft has
 moved on by the time the call text exists (the pilot read the instruments
-while speaking).
+while speaking). The arrow follows what the bot understood ("marking balls" is
+Bulls); the readback of a training task gets none.
 
 **Practising.** A pilot can fly around and make as many bullseye calls as they
 like; each is checked on its own merits. An **air-start** can check in with

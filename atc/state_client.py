@@ -162,6 +162,19 @@ class Aircraft:
     speed_kt: float = 0.0  # ground speed (from the velocity vector)
 
 
+def each_once(units: list[Aircraft]) -> list[Aircraft]:
+    """Every aircraft once. DCS lists a group again for every other player in
+    it, and an aircraft that is there twice cannot be told apart from two
+    players with one name: that pilot had no position (2026-12-26)."""
+    seen, once = set(), []
+    for unit in units:
+        key = unit.callsign, unit.player, unit.coalition
+        if not (unit.callsign and key in seen):
+            once.append(unit)
+        seen.add(key)
+    return once
+
+
 class StateClient:
     """Reads live state from the DCS bridge."""
 
@@ -218,6 +231,7 @@ class StateClient:
                     category=int(group.get("category", 0)),
                     speed_kt=float(unit.get("speed", 0.0)) * 1.9438444924,
                 ))
+        out = each_once(out)
         return self.names.renamed(out) if self.names and not slots else out
 
     def aircraft(self, slots: bool = False) -> list[Aircraft]:

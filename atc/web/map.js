@@ -631,7 +631,7 @@ function parsePictureCall(text, af, lat = null, lon = null) {
            angels: a ? Number(a[1]) : null };
 }
 
-function drawBullseyeCalls(aircraft, af) {
+function drawBullseyeCalls(aircraft, af, tasksByCallsign = {}) {
   // Show the literal STT reading and plausible "for"-joined repairs. The
   // recorded position marks which interpretation, if any, agrees with the
   // flight; it does not erase the raw reading from the review.
@@ -660,8 +660,15 @@ function drawBullseyeCalls(aircraft, af) {
       // not a marking call.
       if (c.kind !== 'rx' && c.kind !== 'checkin') continue;
       if (/\bproceed\s+to\b/i.test(c.text || '')) continue;
-      const call = parsePictureCall(c.text, af, c.lat, c.lon);
+      // What the bot understood comes first: "marking balls" is Bulls there.
+      const call = parsePictureCall(c.understood, af, c.lat, c.lon)
+        || parsePictureCall(c.text, af, c.lat, c.lon);
       if (!call) continue;
+      // Reading back a training task is not where they are.
+      if (!/\bmarking\b/i.test(c.text || '')
+          && (tasksByCallsign[ac.callsign] || []).some((task) =>
+            Number(task.bearing) === call.bearing
+            && Number(task.range) === call.range)) continue;
       const bearings = [call.bearing];
       const ranges = [call.range];
       const withoutJoinedFour = (value) => {
@@ -1455,7 +1462,8 @@ async function tick() {
       fitReplayPaths(data.aircraft, data.airfield.bullseye);
     }
     displayedReplayName = replayName;
-    drawBullseyeCalls(data.aircraft, data.airfield);
+    drawBullseyeCalls(data.aircraft, data.airfield,
+                      data.stingray_training_tasks || {});
     drawTable(data.aircraft);
     drawChatter(data.chatter || [], data.airfield.agencies || []);
     drawDebugMarkers(data.debug_markers || []);

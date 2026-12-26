@@ -147,6 +147,9 @@ function crewOf(ship, noMarks = false) {
 
 function agencyOf(ship) {
   if (!ship.agency) return 'no agency yet';
+  if (ship.tanker) {
+    return capital(ship.tanker) + (ship.channel ? ` ch ${ship.channel}` : '');
+  }
   return capital(ship.agency) + (ship.channel ? ` ch ${ship.channel}` : ` ${ship.mhz}`);
 }
 

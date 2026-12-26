@@ -403,6 +403,10 @@ class DebugPage:
         agency = ((radio.pending_handoff_to or radio.checked_in_at
                    or radio.last_controller) if radio else "")
         mhz, channel = self._frequency(agency)
+        tanker = pilot.with_tanker if pilot else ""
+        if tanker:  # they left our frequency, so no radio is set wrong
+            known = getattr(service.airfield, "tankers", None) or {}
+            mhz, channel = None, known.get(tanker, {}).get("channel", "")
         airfield = service.airfield
         miles = airfield.ctr.distance_nm(ac.lat, ac.lon) if ac else None
         return {
@@ -418,7 +422,7 @@ class DebugPage:
                               - airfield.elevation_ft < GROUND_FT),
             "distance_nm": round(miles, 1) if ac else None,
             "phase": pilot.phase.value if pilot else "Unknown",
-            "agency": agency, "lead": lead, "mhz": mhz, "channel": channel,
+            "agency": agency, "tanker": tanker, "lead": lead, "mhz": mhz, "channel": channel,
             # `tuned`: is the frequency of the agency set in one of their
             # radios? None when that cannot be told. `on`: if not, what is.
             "crew": [self._radio(name, mhz, tuned) for name in crew],

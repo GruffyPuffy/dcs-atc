@@ -396,3 +396,15 @@ def test_a_good_readback_is_no_longer_waited_for(service, agency, answered, wait
     pilot = service.brain._pilot("Colt 1")
     pilot.last_controller, pilot.readback_pending = agency, True
     assert debug_page.waiting_for(service.brain, pilot, {}, answered) == waiting
+
+
+def test_a_flight_at_the_tanker(service, airfield):
+    service.srs_clients = lambda: {"Caveman": [999.0]}
+    pilot = service.brain._pilot("Colt 1")
+    pilot.last_controller = "stingray"
+    assert _only(service)["tanker"] == ""
+    assert _only(service)["crew"][0]["tuned"] is False
+    pilot.with_tanker = "Texaco 2"
+    ship = _only(service)
+    assert (ship["tanker"], ship["channel"]) == ("Texaco 2", "20")
+    assert ship["crew"][0]["tuned"] is None

@@ -1093,3 +1093,14 @@ def test_start_autosave_noop_for_replay(brain, airfield, tmp_path):
     before = tracks_file.read_text()
     time.sleep(0.2)
     assert tracks_file.read_text() == before  # untouched
+
+
+def test_the_viewer_gets_the_training_tasks(airfield, tmp_path):
+    import viewer
+    path = tmp_path / "tracks_x.json"
+    task = {"task_id": 1, "target_lat": 42.0, "target_lon": 42.0,
+            "radius_nm": 2.0, "completed": True}
+    path.write_text(json.dumps({"tracks": {}, "comms": {}, "chatter": [],
+                                "stingray_training_tasks": {"Colt 1-1": [task]}}))
+    payload = viewer.debrief_snapshot(path, airfield, None)
+    assert payload["stingray_training_tasks"] == {"Colt 1-1": [task]}

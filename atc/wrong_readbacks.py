@@ -17,6 +17,8 @@ _NOT_A_READBACK = re.compile(
     r"\b(request(?:ing)?|ready|say again|repeat|confirm|unable|when|if|can|"
     r"may|could|would|waiting|expect(?:ing)?|negative|not|instead|correction|"
     r"am i|are we|passing|through|currently|go(?:ing)? around|before)\b")
+# Part of the clearance itself, so not a report or a plan.
+_WHEN_CLEAR = re.compile(r"\bwhen clear (?:of|off)\b")
 _TAKEOFF = re.compile(r"\bclear(?:ed)? (?:for )?(?:the )?take ?off\b")
 _LINE_UP = re.compile(r"\bline up\b|\blining up\b")
 _HOLD = re.compile(r"\bhold(?:ing)? short\b")
@@ -26,7 +28,7 @@ _DOWN = re.compile(r"\b(?:descen\w+|down|maintain\w*|level\w*)\b")
 
 
 def find(brain, pilot, low: str, controller: str, on_ground: bool) -> str:
-    text = brain.callsigns.strip(low)
+    text = _WHEN_CLEAR.sub("clear of", brain.callsigns.strip(low))
     if _NOT_A_READBACK.search(text):
         return ""
     phase = pilot.phase.value

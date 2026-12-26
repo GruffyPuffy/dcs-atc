@@ -30,7 +30,7 @@ from ctr import CtrTracker
 from monitor import TICK_S, Monitor
 from scenario import Scenario, _bearing_range_point, _runway_point
 from squawk_names import SquawkNames
-from state_client import Aircraft
+from state_client import Aircraft, each_once
 
 SPOKEN_S = 4.0  # how long every transmission takes
 
@@ -87,6 +87,7 @@ class FakeState:
         if self.down:
             raise OSError("bridge down")
         units = [pilot.unit() for pilot in self.sky.pilots if pilot.online]
+        units = each_once(units + units)  # as DCS does for players in one group
         return units if slots else self.names.renamed(units)
 
     def all_units(self):

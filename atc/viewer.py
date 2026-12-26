@@ -323,6 +323,7 @@ def debrief_snapshot(path: Path, airfield, basemap: str | None) -> dict:
     # Coalition bullseye, saved with the sortie (None for older files). Drawn
     # on the map so a bullseye call can be checked by eye during review.
     af["bullseye"] = TrackHistory.read_bullseye(path)
+    tasks = TrackHistory.read_stingray_training(path)
     # The dcsmaps tiles are plain http:// — an https:// viewer page must not
     # load them directly (mixed content = blocked = black map). Rewrite the
     # URL to the viewer's own tile proxy, which fetches from dcsmaps over
@@ -344,6 +345,7 @@ def debrief_snapshot(path: Path, airfield, basemap: str | None) -> dict:
         "replay": True,
         "replay_name": path.name,
         "control": None,
+        "stingray_training_tasks": tasks,
     }
 
 

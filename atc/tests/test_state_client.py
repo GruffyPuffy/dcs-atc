@@ -141,3 +141,23 @@ def test_units_exclude_explicitly_inactive_placeholders_but_keep_legacy(monkeypa
     assert [item.callsign for item in client.aircraft()] == [
         "Active pilot", "Legacy bridge unit",
     ]
+
+
+def test_a_group_that_dcs_lists_twice_is_counted_once(monkeypatch):
+    """Two players in one group: each of them is there two times."""
+    client = StateClient()
+
+    def unit(name, player=""):
+        return {"name": name, "player": player, "type": "F-16C_50",
+                "lat": 42.0, "lon": 42.5, "alt": 1000, "heading": 90,
+                "speed": 120, "active": True}
+
+    group = {"name": "Echo 2", "coalition": 2, "category": 0,
+             "units": [unit("Echo21", "One"), unit("Echo22", "Two")]}
+    other = {"name": "Nameless", "coalition": 2, "category": 0,
+             "units": [unit(""), unit("")]}
+    monkeypatch.setattr(client, "status",
+                        lambda: {"groups": [group, group, other]})
+    assert [item.callsign for item in client.all_units()] == [
+        "Echo21", "Echo22", "", ""]
+    assert [item.player for item in client.aircraft()] == ["One", "Two"]

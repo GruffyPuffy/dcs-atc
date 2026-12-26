@@ -113,7 +113,9 @@ _GROUND_THING = (
     r"enemy (?:ships?|boats?|positions?))")
 _FUEL_REQUEST_RE = re.compile(
     r"\b(?:need|request\w*|want|like|looking for)\s+(?:\w+\s+){0,2}?"
-    r"(?:gas|refuel\w*|fuel|tanking)\b(?!\s+(?:check|state|status))")
+    r"(?:gas|refuel\w*|fuel|tanking)\b(?!\s+(?:check|state|status))|"
+    r"\b(?:vectors?|steer)\s+(?:to|for)\s+(?:the\s+|some\s+)?"
+    r"(?:gas|refuel\w*|fuel)\b")
 
 # Reports that only count when nothing else understood the call.
 _LATE_HOME_RE = re.compile(
@@ -253,6 +255,87 @@ def parse_report(text: str) -> str:
     if _LATE_APPROVED_RE.search(low):
         return "approved"
     return "roger" if _LATE_ROGER_RE.search(low) else ""
+
+
+_PUSH_WORD = (r"(?:push(?:ing)?|switch(?:ing)?|chang(?:e|ing)(?: over)? to|"
+              r"dial(?:l?ing)?|hand ?off)")
+_PUSH_TO_TANKER_RE = re.compile(
+    rf"\b{_PUSH_WORD}\b.*\b(?:tanker|{_TANKER_NAME})\b|"
+    rf"\b(?:tanker|{_TANKER_NAME})\b.*\b{_PUSH_WORD}\b|"
+    rf"\bcontact(?:ing)? (?:the |our )?(?:tanker|{_TANKER_NAME})\b|"
+    rf"\b(?:off to|leaving for) (?:the |our )?(?:tanker|{_TANKER_NAME})\b|"
+    r"\b(?:going to|moving to|on|request\w*|like|want|need)\b.*"
+    rf"\b(?:tanker|{_TANKER_NAME})\b.*\b(?:channel|frequency|freq)\b")
+_ASKS_TO_PUSH_RE = re.compile(
+    r"\b(?:request\w*|like|want|need|can|may|permission|ask\w*)\b")
+_CHANNEL_RE = re.compile(r"\b(?:channel|button|preset|push(?:ing)?(?: to)?|"
+                         r"switch(?:ing)?(?: to)?)\s*(?!channel|button|preset)"
+                         r"(\d+|[a-z]+)"
+                         r"(?:[\s-]+([a-z]+))?")
+_CHANNEL_WORDS = {"eleven": "11", "one one": "11", "twelve": "12",
+                  "one two": "12", "fourteen": "14", "one four": "14",
+                  "nineteen": "19", "one nine": "19", "one niner": "19",
+                  "twenty": "20", "two zero": "20"}
+
+
+@dataclass
+class Push:
+    """A flight that leaves Stingray for a tanker."""
+
+    name: str  # "Texaco 2", or "" when they did not say which
+    asks: bool  # "request channel 20", as opposed to "channel 20, push"
+
+
+_ENDS_PUSH_RE = re.compile(
+    r"(?:(?:roger|copy|wilco|approved|to|on|the|for|now|and|tanker|channel|"
+    rf"push(?:ing)?|switch(?:ing)?|\d{{1,2}}|twenty|zero|{_TANKER_NAME}|"
+    r"one|two|three|four|five|nine|eleven|twelve|fourteen|nineteen)\b\s*)+")
+
+
+def _said_channel(low: str) -> str:
+    """The number of the channel that a call names, or ""."""
+    said = _CHANNEL_RE.search(low)
+    if not said:
+        return ""
+    first, second = said.groups()
+    return (first if first.isdigit() else _CHANNEL_WORDS.get(f"{first} {second}")
+            or _CHANNEL_WORDS.get(first, ""))
+
+
+def _tanker_on(number: str, known: dict) -> str:
+    return next((name for name, tanker in known.items()
+                 if number and tanker.get("channel") == number), "")
+
+
+def ends_push(text: str, known: dict) -> bool:
+    """Only confirms the push to a tanker: "approved, channel 20", "roger"."""
+    low = _without_agency(re.sub(r"[\s,.]+", " ", text).strip())
+    number = _said_channel(low)
+    return (bool(_ENDS_PUSH_RE.fullmatch(low))
+            and (not number or bool(_tanker_on(number, known))))
+
+
+def push_to_tanker(text: str, known: dict) -> Push | None:
+    """Goes to the frequency of a tanker, or asks for that; None if neither.
+
+    `text` has the caller's callsign removed, `known` has the channel of every
+    tanker. Reading back where the tanker is, or seeing it, is no push.
+    """
+    low = _without_agency(re.sub(r"[\s,.]+", " ", text).strip())
+    if re.search(r"\b(?:heading|tacan|miles?|angels|vectors?|what|which|where|say|"
+                 r"not|negative|unable|copy|roger|nose|sight|visual|tally|"
+                 r"radar|o'?clock)\b", low):
+        return None
+    asks = bool(_ASKS_TO_PUSH_RE.search(low))
+    number = _said_channel(low)
+    if number:  # "push channel 8" is not to a tanker
+        name = _tanker_on(number, known)
+        moves = asks or re.search(
+            rf"\b{_PUSH_WORD}\b|\b(?:going|moving|leaving|off|contact\w*)\b", low)
+        return Push(name, asks) if name and moves else None
+    if _PUSH_TO_TANKER_RE.search(low):
+        return Push(tanker_name(low), asks)
+    return None
 
 
 def asks_where(text: str) -> str:

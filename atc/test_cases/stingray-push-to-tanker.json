@@ -1,0 +1,457 @@
+{
+  "name": "stingray-push-to-tanker",
+  "why": "The flight left for the tanker and stayed as a listener on Stingray",
+  "source": {
+    "sortie": "Echo 2-1 20261226-184441",
+    "at": "19:17:59",
+    "state": "recorded"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "weather": "CAVOK",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "next_climb_angels": 15,
+    "mode": "coach",
+    "solo": false,
+    "active_pilots": [
+      "Adder 1-1",
+      "Echo 2-1",
+      "Echo 2-2"
+    ],
+    "flights": [
+      "Springfield",
+      "Enfield4 F",
+      "Palehorse",
+      "Rattler",
+      "Enfield",
+      "Pontiac",
+      "Apache",
+      "Python",
+      "Heavy",
+      "Dodge",
+      "Devil",
+      "Chevy",
+      "Venom",
+      "Adder",
+      "Colt",
+      "Hawk",
+      "Ford",
+      "Hawg",
+      "Crow",
+      "Echo",
+      "Pig",
+      "Uzi"
+    ],
+    "speaker": "Pilot",
+    "speaker_known": true,
+    "callsign": "Echo 2-1",
+    "agency": "stingray",
+    "pilots": {
+      "Echo 2-1": {
+        "checked_in_at": "stingray",
+        "climb_issued": true,
+        "control_checkin_received": true,
+        "control_replay": "Echo 2-1, Control, contact Stingray on channel 3.",
+        "departure_climb_angels": 13,
+        "departure_handoff_announced": true,
+        "departure_handoff_gate": "West",
+        "departure_handoff_zone_seen": true,
+        "exit_gate": "West",
+        "formation": 2,
+        "ground_checkin_seen": true,
+        "ground_information_complete": true,
+        "last_clearance": "Echo 2-1, Stingray, training task: proceed to Bulls 042 for 44, Angels 13.",
+        "last_controller": "stingray",
+        "last_reply": "Echo 2-1, Stingray, Texaco 2, heading 236, 34 miles, Angels 16, TACAN 102 Yankee, channel 20.",
+        "line_up_at": 75820.956635749,
+        "mission_radio_log": true,
+        "origin_ramp": "Ramp South",
+        "phase": "Stingray",
+        "stingray_handoff_announced": true,
+        "stingray_radar_contact_confirmed": true,
+        "stingray_service_reply": "Echo 2-1, Stingray, Texaco 2, heading 236, 34 miles, Angels 16, TACAN 102 Yankee, channel 20.",
+        "stingray_training_tasks": [
+          {
+            "task_id": 1,
+            "target_lat": 42.60983511533878,
+            "target_lon": 42.45471963478724,
+            "angels": 13,
+            "radius_nm": 2.0,
+            "altitude_tolerance_ft": 1000.0,
+            "assigned_at": 1798311889.6345174,
+            "completed": true,
+            "completed_at": 1798312564.9924774,
+            "abandoned": false,
+            "inside_samples": 3,
+            "altitude_cue_sent": false,
+            "readback_complete": true,
+            "readback_fails": 0,
+            "bearing": "042",
+            "range": "44",
+            "readback_clearance": "Echo 2-1, Stingray, training task: proceed to Bulls 042 for 44, Angels 13."
+          }
+        ]
+      },
+      "Echo 2-2": {
+        "origin_ramp": "Ramp South",
+        "takeoff_covered_at": 75838.788174131
+      },
+      "Adder 1-1": {
+        "checked_in_at": "stingray",
+        "climb_issued": true,
+        "control_checkin_received": true,
+        "control_replay": "Adder 1-1, Control, contact Stingray on channel 3.",
+        "departure_climb_angels": 14,
+        "departure_handoff_announced": true,
+        "departure_handoff_gate": "West",
+        "departure_handoff_zone_seen": true,
+        "exit_gate": "West",
+        "formation": 1,
+        "ground_checkin_seen": true,
+        "ground_information_complete": true,
+        "last_clearance": "Adder 1-1, Tower, fly runway heading, cleared for takeoff runway 25.",
+        "last_controller": "stingray",
+        "last_reply": "Adder 1-1, Stingray, radar contact.",
+        "line_up_at": 76001.847718561,
+        "origin_ramp": "Ramp South",
+        "phase": "Stingray",
+        "stingray_handoff_announced": true,
+        "stingray_radar_contact_confirmed": true
+      }
+    },
+    "track": {
+      "lat": 42.468873935977,
+      "lon": 42.212355065934,
+      "alt_ft": 15195.4230360488,
+      "heading": 253.00089643467,
+      "speed_kt": 508.9684929060529
+    },
+    "traffic": [
+      {
+        "callsign": "Adder11",
+        "player": "Other 1",
+        "lat": 42.201162738238,
+        "lon": 42.700502021096,
+        "alt_ft": 14033.11341447799,
+        "type": "FA-18C_hornet",
+        "heading": 57.444994269387,
+        "speed_kt": 306.2986734022454,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "FormupOrbit_3#002-01",
+        "player": "",
+        "lat": 41.961738870454,
+        "lon": 42.667255782972,
+        "alt_ft": 15999.448280570845,
+        "type": "F-16C_50",
+        "heading": 234.92747362979,
+        "speed_kt": 367.0481854722161,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "FormupOrbit_1#002-01",
+        "player": "",
+        "lat": 41.915090995408,
+        "lon": 42.646582374832,
+        "alt_ft": 12002.23747508946,
+        "type": "A-10C_2",
+        "heading": 226.79848432626,
+        "speed_kt": 248.35901004651402,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "STINGRAY1 @IFF:6001",
+        "player": "",
+        "lat": 41.952816195056,
+        "lon": 42.739288676588,
+        "alt_ft": 29000.000640673043,
+        "type": "E-3A",
+        "heading": 327.14221888997,
+        "speed_kt": 421.7793725365804,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "FormupOrbit_2#002-01",
+        "player": "",
+        "lat": 41.862073912613,
+        "lon": 42.53819997055,
+        "alt_ft": 17968.701940749976,
+        "type": "F-15ESE",
+        "heading": 183.42542150741,
+        "speed_kt": 363.74473193505185,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "Echo21",
+        "player": "Pilot",
+        "lat": 42.468684396836,
+        "lon": 42.211064065562,
+        "alt_ft": 15197.318169640655,
+        "type": "F-16C_50",
+        "heading": 253.28977550396,
+        "speed_kt": 509.4463535284382,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "Echo22",
+        "player": "Other 2",
+        "lat": 42.468937638564,
+        "lon": 42.211557191002,
+        "alt_ft": 15149.606619546357,
+        "type": "F-16C_50",
+        "heading": 253.12618437566,
+        "speed_kt": 506.8977073708175,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "TEXACO4 104Y (USAF) @IFF:6104",
+        "player": "",
+        "lat": 41.912514257933,
+        "lon": 42.069862123531,
+        "alt_ft": 13983.522750518214,
+        "type": "KC-135",
+        "heading": 214.62525172111,
+        "speed_kt": 246.80301224191584,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "TEXACO2 102Y (USAF) @IFF:6102",
+        "player": "",
+        "lat": 42.36286406714,
+        "lon": 41.836489536132,
+        "alt_ft": 15999.99935914696,
+        "type": "KC-135",
+        "heading": 87.845033112101,
+        "speed_kt": 351.7122106596488,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "ARCO1 101Y (USN) @IFF:6101",
+        "player": "",
+        "lat": 42.531537611571,
+        "lon": 41.981566853886,
+        "alt_ft": 18020.001909479102,
+        "type": "KC135MPRS",
+        "heading": 268.70167160857,
+        "speed_kt": 362.5487289097658,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "F-4Drone_3#002-01",
+        "player": "",
+        "lat": 40.856500746467,
+        "lon": 42.285202787323,
+        "alt_ft": 24999.99679595479,
+        "type": "F-4E-45MC",
+        "heading": 215.54077054674,
+        "speed_kt": 452.9511887955794,
+        "coalition": 1,
+        "category": 0
+      },
+      {
+        "callsign": "F-4Drone_2#002-01",
+        "player": "",
+        "lat": 40.857106435514,
+        "lon": 42.234043895759,
+        "alt_ft": 19999.727664577153,
+        "type": "F-4E-45MC",
+        "heading": 251.99098911893,
+        "speed_kt": 449.9869172014815,
+        "coalition": 1,
+        "category": 0
+      },
+      {
+        "callsign": "ARCO5 105Y (USN) @IFF:6105",
+        "player": "",
+        "lat": 43.560812677735,
+        "lon": 41.45956437162,
+        "alt_ft": 20000.001601892443,
+        "type": "KC135MPRS",
+        "heading": 168.73252368832,
+        "speed_kt": 365.39544893472583,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "F-4Drone_1#002-01",
+        "player": "",
+        "lat": 40.356295771164,
+        "lon": 42.262128940745,
+        "alt_ft": 19999.99999992,
+        "type": "F-4E-45MC",
+        "heading": 179.98652032501,
+        "speed_kt": 455.2019684709168,
+        "coalition": 1,
+        "category": 0
+      },
+      {
+        "callsign": "F-4Drone_4#002-01",
+        "player": "",
+        "lat": 40.296338524456,
+        "lon": 42.144916025705,
+        "alt_ft": 24999.999999900003,
+        "type": "F-4E-45MC",
+        "heading": 14.498028850014,
+        "speed_kt": 443.8810259460194,
+        "coalition": 1,
+        "category": 0
+      },
+      {
+        "callsign": "An-26Drone_1#002-01",
+        "player": "",
+        "lat": 40.258091316981,
+        "lon": 42.048786824883,
+        "alt_ft": 25999.99775713419,
+        "type": "Tu-95MS",
+        "heading": 62.122208378918,
+        "speed_kt": 449.6914286856496,
+        "coalition": 1,
+        "category": 0
+      },
+      {
+        "callsign": "AWACS_RED1",
+        "player": "",
+        "lat": 40.005608476267,
+        "lon": 42.015721709113,
+        "alt_ft": 29000.000640673043,
+        "type": "E-3A",
+        "heading": 96.034564975375,
+        "speed_kt": 433.8233431550632,
+        "coalition": 1,
+        "category": 0
+      },
+      {
+        "callsign": "CVN_SHELL3 103Y (USN)_01#001-01",
+        "player": "",
+        "lat": 41.651402456478,
+        "lon": 39.283287237901,
+        "alt_ft": 7999.993271683224,
+        "type": "S-3B Tanker",
+        "heading": 243.84084852392,
+        "speed_kt": 301.10557420386795,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "AWACS_RED3",
+        "player": "",
+        "lat": 44.709034001532,
+        "lon": 42.5190709331,
+        "alt_ft": 29000.003844618255,
+        "type": "E-3A",
+        "heading": 266.95346022993,
+        "speed_kt": 426.43812051491295,
+        "coalition": 1,
+        "category": 0
+      },
+      {
+        "callsign": "CVN_RescueHelicopter_01#001-01",
+        "player": "",
+        "lat": 41.605880875626,
+        "lon": 39.143256170691,
+        "alt_ft": 255.03911996974756,
+        "type": "SH-60B",
+        "heading": 232.73719482607,
+        "speed_kt": 20.99013919907061,
+        "coalition": 2,
+        "category": 1
+      },
+      {
+        "callsign": "Drone_61#002-01",
+        "player": "",
+        "lat": 42.734706662673,
+        "lon": 38.494152424951,
+        "alt_ft": 20000.00320386521,
+        "type": "Tu-22M3",
+        "heading": 178.46969996793,
+        "speed_kt": 455.22776153724885,
+        "coalition": 1,
+        "category": 0
+      },
+      {
+        "callsign": "Drone_62#002-02",
+        "player": "",
+        "lat": 42.74921221796,
+        "lon": 38.48199958934,
+        "alt_ft": 19998.34516221922,
+        "type": "Tu-22M3",
+        "heading": 178.31827107147,
+        "speed_kt": 464.9023069673211,
+        "coalition": 1,
+        "category": 0
+      },
+      {
+        "callsign": "STINGRAY2 @IFF:6002",
+        "player": "",
+        "lat": 43.316594910081,
+        "lon": 38.314452211225,
+        "alt_ft": 29000.000640673043,
+        "type": "E-3A",
+        "heading": 353.20416882645,
+        "speed_kt": 422.3420034610266,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "AWACS_RED2",
+        "player": "",
+        "lat": 43.725913239595,
+        "lon": 37.365041586792,
+        "alt_ft": 29999.99999988,
+        "type": "E-3A",
+        "heading": 196.32390062472,
+        "speed_kt": 435.0989869301165,
+        "coalition": 1,
+        "category": 0
+      }
+    ]
+  },
+  "steps": [
+    {
+      "say": "Echo two, channel 20, push",
+      "also": [
+        "Stingray, Echo 2, switching to tanker",
+        "Echo 2, pushing 20",
+        "Echo 2, going to tanker frequency"
+      ],
+      "expect": {
+        "silent": true,
+        "state": {
+          "with_tanker": "Texaco 2",
+          "phase": "Stingray"
+        }
+      }
+    },
+    {
+      "say": "Stingray, Echo 2, back on station",
+      "expect": {
+        "understood": true,
+        "not_contains": [
+          "bullseye"
+        ],
+        "state": {
+          "with_tanker": "",
+          "phase": "Stingray"
+        }
+      },
+      "logged_reply": []
+    }
+  ]
+}

@@ -35,7 +35,9 @@ async function loadDebrief(name) {
     drawAirspace(data.airfield);
     drawAircraft(data.aircraft);
     fitReplayPaths(data.aircraft);
-    drawBullseyeCalls(data.aircraft, data.airfield);
+    drawStingrayTrainingTasks(data.stingray_training_tasks || {});
+    drawBullseyeCalls(data.aircraft, data.airfield,
+                      data.stingray_training_tasks || {});
     drawTable(data.aircraft);
     drawChatter(data.chatter || [], data.airfield.agencies || []);
     const status = document.getElementById('status');
