@@ -31,6 +31,9 @@
     #figures { color: #cbd5df; font-variant-numeric: tabular-nums; }
     .crew { color: #cbd5df; font-size: 21px; }
     .good { color: #5fd47a; }
+    .squawk { color: #aab4bf; white-space: nowrap; }
+    .squawk .other { color: #f2c14e; }
+    td .squawk { display: block; font-size: 20px; line-height: 22px; }
     .ship { display: flex; flex-wrap: wrap; justify-content: space-between;
       align-items: baseline; padding: 4px 20px; border-top: 1px solid #30363d; }
     .gone { opacity: .5; }
@@ -101,7 +104,7 @@
     tr.wing td:nth-child(2) { padding-left: 24px; }
     .many table { font-size: 23px; }
     .many td { padding: 4px 6px; }
-    .many td .crew, .many td .small, .many td .wait { font-size: 18px; }
+    .many td .crew, .many td .small, .many td .squawk, .many td .wait { font-size: 18px; }
     td .wait { color: #ffd873; font-size: 23px; display: block; }
     #empty { display: grid; place-content: center; text-align: center; font-size: 34px; color: #aab4bf; }
     .name { font: 700 19px "Segoe UI", system-ui, sans-serif; color: #fff;

@@ -29,11 +29,12 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urlsplit
 
+import transponder
 from airspace import Airfield
 from brain import AtcBrain
 from debug_page import DebugPage
 from session_log import SessionLog
-from state_client import StateClient
+from state_client import StateClient, norm_identity
 from topgun import BUST_RADIUS_M
 
 # Debrief saving is best-effort, but a *silent* failure is what let a whole
@@ -724,6 +725,9 @@ class MapService:
         self.about: dict = {}  # more about this bot, from atc_bot
         self.srs_clients: Callable[[], dict] = dict  # who is on SRS, and where
         self.srs_seats: Callable[[], dict] = dict  # in which aircraft, and seat
+        self.srs_transponders: Callable[[], dict] = dict  # and what they squawk
+        self._squawks: deque[dict] = deque(maxlen=2000)  # changes, by speaker
+        self._squawk_failed = False
         self._session_pilots: set[str] = set()
         self.session = (
             SessionLog(self.debrief_dir, airfield.name, self.log,
@@ -779,6 +783,7 @@ class MapService:
         data["airfield"] = self.airfield.name
         data["situations"] = list(self._situations)
         data["automatic"] = list(self._automatic)
+        data["transponder"] = list(self._squawks)
         data["bot"] = self._bot_info()
         data["stingray_training_tasks"] = (
             self._stingray_training_tasks(include_inactive=True))
@@ -856,6 +861,43 @@ class MapService:
             **{f"pilot {callsign}": None for callsign in gone},
             **{f"pilot {callsign}": state
                for callsign, state in pilots.items()}}
+
+    def _note_transponders(self) -> dict[str, str]:
+        """Keep what changed for the debriefs, and give it for the session file.
+        Call with the lock held. Only for the logs, so it never stops the radar."""
+        try:
+            return self._changed_transponders()
+        except Exception as error:  # noqa: BLE001 - a debrief aid only
+            if not self._squawk_failed:
+                self._squawk_failed = True
+                self.log(f"[!] transponder log failed: {error}")
+            return {}
+
+    def _changed_transponders(self) -> dict[str, str]:
+        now, latest = time.time(), {}
+        for entry in self._squawks:
+            latest[entry["speaker"]] = entry
+        squawks = self.srs_transponders()
+        for speaker, squawk in squawks.items():
+            before = latest.get(speaker, {})
+            if any(before.get(key) != value for key, value in squawk.items()):
+                self._squawks.append({
+                    "ts": now, "t": time.strftime("%H:%M:%S"),
+                    "speaker": speaker, **squawk,
+                    "listed": transponder.listed_callsign(squawk["code"])})
+        return {f"squawk {speaker}": transponder.described(squawk)
+                for speaker, squawk in squawks.items()}
+
+    def _transponder_of(self, speakers: list[str], started: float) -> list[dict]:
+        """The changes of these speakers since `started`, and before those what
+        each had set then. Call with the lock held."""
+        names = {norm_identity(name) for name in speakers}
+        mine = [entry for entry in self._squawks
+                if norm_identity(entry["speaker"]) in names]
+        before = {entry["speaker"]: entry for entry in mine
+                  if entry["ts"] < started}
+        return [*before.values(),
+                *(entry for entry in mine if entry["ts"] >= started)]
 
     def _drop_finished(self) -> None:
         """Forget events from before the oldest open flight."""
@@ -940,6 +982,7 @@ class MapService:
             if s["ts"] >= started
             and (s["speaker"] in speakers
                  or (callsign and s["callsign"] == callsign))]
+        data["transponder"] = self._transponder_of(speakers, started)
         data["automatic"] = [a for a in self._automatic if a["ts"] >= started
                              and a["speaker"] == player]
         data["bot"] = self._bot_info()
@@ -1139,8 +1182,9 @@ class MapService:
                 {self.brain.callsign_for_speaker(ac.player) for ac in players})
             state = (self._general_state(players)
                      if players and self.session is not None else None)
+            squawks = self._note_transponders() if players else {}
         if state is not None:
-            self.session_state(srs=self.srs_clients(), **state)
+            self.session_state(srs=self.srs_clients(), **squawks, **state)
         self._maybe_save_tracks()
 
     def log_chatter(self, kind: str, freq_mhz: float, who: str,

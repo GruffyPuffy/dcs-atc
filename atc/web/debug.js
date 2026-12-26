@@ -156,6 +156,18 @@ function figuresOf(ship) {
     `${ship.speed_kt} kt`, `${ship.distance_nm} NM`].join(' · ');
 }
 
+/** The transponder: a check mark, or whose code it is by the lineup kneeboard.
+ * ATC does not use it, so nothing here is red. */
+function squawkOf(ship) {
+  const { squawk } = ship;
+  if (!ship.online || !squawk) return '';
+  const text = span('squawk', `IFF ${squawk.code || 'none'}`);
+  if (squawk.code && squawk.status !== 'on') text.append(` ${squawk.status}`);
+  if (squawk.same) text.append(span('good', ' ✓'));
+  else if (squawk.listed) text.append(span('other', ` ${squawk.listed}`));
+  return text;
+}
+
 /** "1-2" for Colt 1-2, on a page that has the name of the flight. */
 const shortName = (ship) => (/\d+-\d+$/.exec(ship.callsign) || [nameOf(ship)])[0];
 
@@ -177,6 +189,7 @@ function drawFlight(flight) {
   setText('figures', [lead.type, alone ? figuresOf(lead) : '', lead.entry_gate
     || (lead.exit_gate ? `Exit ${lead.exit_gate.replace(/^Exit /, '')}` : '')]
     .filter(Boolean).join(' · '));
+  if (alone && lead.online && lead.squawk) el('figures').append(' · ', squawkOf(lead));
 
   el('ships').hidden = alone;
   el('flight').className = ships.length > 2 ? 'big' : '';
@@ -356,6 +369,7 @@ function shipRow(ship) {
   who.append(span('ship-name', nameOf(ship)), crewOf(ship));
   row.append(who, span('ship-figures', ship.online ? [ship.lead ? '' : ship.phase,
     `${ship.alt_ft} ft`, `${ship.distance_nm} NM`].filter(Boolean).join(' · ') : 'left'));
+  if (ship.online && ship.squawk) row.lastChild.append(' · ', squawkOf(ship));
   return row;
 }
 
@@ -388,7 +402,7 @@ function everyoneRow(ship, number, wing, title = '', size = 0) {
   // A wingman does what the lead does; their own phase says nothing.
   cell(!ship.online ? 'Left' : ship.lead ? '' : ship.phase, ...(ship.online && ship.waiting
     ? [span('wait', waitOf(ship))] : []));
-  cell(span(ship.agency, ship.agency ? capital(ship.agency) : '-'));
+  cell(span(ship.agency, ship.agency ? capital(ship.agency) : '-'), squawkOf(ship));
   cell(ship.online ? `${ship.alt_ft} ft` : '',
     span('small', ship.online ? `${ship.distance_nm} NM` : ''));
   return row;

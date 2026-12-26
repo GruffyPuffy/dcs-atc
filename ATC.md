@@ -1825,6 +1825,14 @@ map view; the handoff zone of an arrival's own gate is brighter. The time since 
 when the bot or DCS stops answering, so a frozen page does not look like a silent
 ATC.
 
+Each aircraft also shows its **transponder** (mode 3, as SRS knows it): "IFF 0300 ✓"
+when the code belongs to its callsign by the MA lineup kneeboard, "IFF 0204 Colt 2-1"
+when it is the code of another, only the code when it is not in the list, and "none"
+when it is not set or SRS cannot read it in that aircraft. The Hornet's is only known
+after the IFF page on the UFC was opened. **ATC does not use it**; the callsign
+comes from the slot. Every change is also in the session file ("squawk <name>") and in
+the pilot's debrief (`transponder`). The list is in `transponder.py`.
+
 `/debug?flight=2` (the second live flight) and `/debug?page=tower` (or `ground`,
 `control`, `awacs`, `everyone`, `auto`) always show that page, for a tab of its own. An ordinary browser is sent to `/debug/test`, where the
 same page has Previous and Next buttons (or the arrow keys) that work as in

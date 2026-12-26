@@ -16,6 +16,7 @@ import time
 from dataclasses import dataclass, field
 
 import tactical
+import transponder
 from airspace import bearing_distance
 from brain import BLUE_COALITION, AtcBrain, PilotState
 from callsigns import flight_name
@@ -186,6 +187,7 @@ class DebugPage:
         self._last_id = 0
         self._waiting: dict[str, tuple[str, float]] = {}  # and since when
         self._units: tuple[float, list] = (float("-inf"), [])  # and AI
+        self._squawks: dict[str, dict] = {}
 
     def _players(self) -> tuple[list, float, str]:
         """The live players, how old their positions are, and any error."""
@@ -294,6 +296,7 @@ class DebugPage:
         chatter = [entry for entry in service.chatter()
                    if entry["kind"] in ("rx", "tx")]
         tuned, seats = service.srs_clients(), service.srs_seats()
+        self._squawks = service.srs_transponders()
         with service.lock:
             by_name = {ac.player: ac for ac in players if ac.player}
             self._update_flights(list(by_name.values()), time.monotonic())
@@ -419,6 +422,7 @@ class DebugPage:
             # `tuned`: is the frequency of the agency set in one of their
             # radios? None when that cannot be told. `on`: if not, what is.
             "crew": [self._radio(name, mhz, tuned) for name in crew],
+            "squawk": self._squawk(crew, callsign),
             "waiting": waiting,
             "waiting_s": round(time.monotonic() - since) if waiting else None,
             "clearance": (pilot.last_clearance
@@ -439,6 +443,17 @@ class DebugPage:
             "trail": [[point[0], point[1]] for point in
                       service.tracks.path(callsign)[-TRAIL_POINTS:]],
         }
+
+    def _squawk(self, crew: list[str], callsign: str) -> dict | None:
+        """The transponder, from the first seat that has a code, and whose code
+        it is. None when SRS tells nothing about this aircraft."""
+        known = [self._squawks[name] for name in crew if name in self._squawks]
+        squawk = next((one for one in known if one["code"]),
+                      known[0] if known else None)
+        if squawk is None:
+            return None
+        listed = transponder.listed_callsign(squawk["code"])
+        return {**squawk, "listed": listed, "same": listed == callsign}
 
     def _radio(self, name: str, mhz: float, tuned: dict) -> dict:
         freqs = tuned.get(name)

@@ -99,6 +99,7 @@ class SrsClient:
         self.clients: dict[str, dict] = {}
         self._tuned: dict[str, list[float]] = {}  # last known, see tuned()
         self._units: dict[str, int] = {}  # the same, see seats()
+        self._squawks: dict[str, dict] = {}  # and transponders()
         self.on_transmission_start = None  # callable(freq, client_name)
         self.on_transmission_end = None  # callable(freq, client_name, pcm, duration)
         self.on_tx_event = None  # callable(event, freq, label, elapsed_seconds)
@@ -347,6 +348,31 @@ class SrsClient:
             unit = self._units.get(guid, 0)
             if 0 < unit < NOT_AN_AIRCRAFT:
                 result[name] = unit, client.get("Seat") or 0
+        return result
+
+    def transponders(self) -> dict[str, dict]:
+        """The transponder of everyone else on SRS in an aircraft: the mode 3
+        `code` as four digits ("" for none) and its `status`.
+
+        SRS reads it in the cockpit, or from its own overlay. It says "off" and
+        no code for an aircraft where it can do neither.
+        """
+        aircraft = self.seats()
+        result = {}
+        for guid, client in list(self.clients.items()):
+            name = client.get("Name")
+            if name not in aircraft or guid == self.guid or guid in self.ignore_guids:
+                continue
+            info = client.get("RadioInfo")
+            if info is not None:
+                iff = info.get("iff") or {}
+                code, status = iff.get("mode3"), iff.get("status")
+                self._squawks[guid] = {
+                    "code": (f"{code:04d}" if isinstance(code, int)
+                             and 0 <= code <= 7777 else ""),
+                    "status": {1: "on", 2: "ident"}.get(status, "off")}
+            if guid in self._squawks:
+                result[name] = self._squawks[guid]
         return result
 
     def client_position(self, name: str) -> tuple[float, float] | None:

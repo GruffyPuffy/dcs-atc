@@ -177,6 +177,28 @@ def test_both_seats_of_an_aircraft_are_shown(service):
     assert [call["who"] for call in flight["calls"]] == ["Goose"]
 
 
+@pytest.mark.parametrize("code, listed, same", [
+    ("0204", "Colt 2-1", False), ("0301", "Adder 1-2", False),
+    ("1200", "", False), ("", "", False)])
+def test_the_transponder_is_shown_with_whose_code_it_is(service, code, listed,
+                                                       same):
+    squawk = {"code": code, "status": "on"}
+    service.srs_transponders = lambda: {"Caveman": squawk}
+    ship = _only(service)
+    assert ship["squawk"] == {**squawk, "listed": listed, "same": same}
+    assert ship["callsign"] == "Colt 1"  # the code changes nothing
+
+
+def test_the_transponder_of_the_right_flight(service):
+    _fly(service, Al="Adder 1-2", Bo="Adder 1-1")
+    service.srs_transponders = lambda: {
+        "Al": {"code": "0301", "status": "on"}}
+    (flight,) = _flights(service)
+    assert [(ship["callsign"], ship["squawk"] and ship["squawk"]["same"])
+            for ship in flight["ships"]] == [("Adder 1-1", None),
+                                             ("Adder 1-2", True)]
+
+
 def test_seats_from_srs():
     client = SrsClient("127.0.0.1", 5002, "bot", [257e6])
 

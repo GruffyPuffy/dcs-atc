@@ -223,6 +223,53 @@ def test_who_is_on_srs_and_where():
     assert client.tuned() == {"Al": [124.5, 257.0]}
 
 
+def test_transponders_from_srs():
+    client = SrsClient("127.0.0.1", 5002, "bot", [257e6])
+
+    def update(name, unit=77, **info):
+        client.clients[name] = {"ClientGuid": name, "Name": name, **(
+            {"RadioInfo": {"unitId": unit, **info}} if info else {})}
+    update("Al", iff={"mode3": 301, "status": 1})
+    update("Bo", iff={"mode3": -1, "status": 0})  # nothing set, or not known
+    update("Cy", radios=[])
+    update("Di", iff={"mode3": 40, "status": 2})
+    update("On the ground", unit=100000001, iff={"mode3": 300, "status": 1})
+    expected = {"Al": {"code": "0301", "status": "on"},
+                "Bo": {"code": "", "status": "off"},
+                "Cy": {"code": "", "status": "off"},
+                "Di": {"code": "0040", "status": "ident"}}
+    assert client.transponders() == expected
+    update("Al")  # an update without the radios
+    assert client.transponders() == expected
+
+
+def test_the_transponder_is_in_the_session_file_and_the_debrief(service):
+    colt, _ = service.sky.pilots
+    codes = {colt.speaker: {"code": "", "status": "off"}}
+    service.srs_transponders = lambda: codes
+    before = dict(service.brain.speaker_callsigns)
+    service.sky.run(colt.wait(3))
+    codes[colt.speaker] = {"code": "0204", "status": "on"}
+    service.sky.run(colt.wait(3))
+    assert service.brain.speaker_callsigns.items() >= before.items()
+    told = [event[key] for event in read(service.session.path)
+            for key in event if key == f"squawk {colt.speaker}"]
+    assert told == ["no code", "0204 = Colt 2-1"]
+    changes = service._transponder_of([colt.speaker.upper()], 0)
+    assert [(c["code"], c["listed"]) for c in changes] == [
+        ("", ""), ("0204", "Colt 2-1")]
+    # What was set before this flight began still counts for it.
+    assert [c["code"] for c in service._transponder_of(
+        [colt.speaker], time.time() + 1e9)] == ["0204"]
+
+
+def test_a_fault_in_the_transponder_data_does_not_stop_the_radar(service):
+    colt, _ = service.sky.pilots
+    service.srs_transponders = lambda: {colt.speaker: None}
+    service.sky.run(colt.wait(3))
+    assert any(event["event"] == "state" for event in read(service.session.path))
+
+
 def test_the_viewers_open_the_new_files(service, tmp_path, monkeypatch,
                                         airfield):
     import viewer

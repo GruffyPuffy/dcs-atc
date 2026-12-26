@@ -1323,6 +1323,7 @@ def main() -> None:
     if map_service is not None:
         map_service.srs_clients = client.tuned
         map_service.srs_seats = client.seats
+        map_service.srs_transponders = client.transponders
     for c in all_clients:
         c.start()
     for worker in workers.values():
