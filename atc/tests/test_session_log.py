@@ -19,6 +19,9 @@ from test_monitor import from_north, silent_flight, whole_flight
 
 @pytest.fixture
 def service(airfield, monkeypatch, tmp_path):
+    # A simulator in an earlier test leaves its own clock behind.
+    for module in (map_server, session_log):
+        monkeypatch.setattr(module, "time", time)
     sky = Sky(airfield, monkeypatch, "25", ("Colt 1", "Ford 2"))
     service = MapService(sky.airfield, sky.brain, sky.state, log=print,
                          debrief_dir=tmp_path)

@@ -165,6 +165,7 @@ working tree without committing, bind-mount it and skip the git update:
   `terrain.py` + `terrain_caucasus.json` (ground heights for altitudes),
   `callsigns.py` + `phonetics.py` (STT tolerance), `hearing.py` (misheard words), `airspace.py` + `ctr.py`
   (geometry), `atis.py`, `phraseology.json`, `map_server.py` + `web/` (map),
+  `debug_page.py` (kneeboard debug page),
   `simulator.py` (test flights without DCS) on `flying.py` (moving aircraft and
   a simulated clock), `flights.py` (what the pilots fly and say) and
   `scenario.py` (positions and calls of one pilot), `recorded.py` (real flights

@@ -17,6 +17,7 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden;
   background: var(--panel); border-bottom: 1px solid var(--line);
   position: relative; z-index: 1100; }
 .topbar strong { font-size: 15px; letter-spacing: .04em; }
+.topbar a { color: #58a6ff; white-space: nowrap; }
 .build-version { color: var(--muted); font: 11px ui-monospace, SFMono-Regular, monospace; }
 .status { color: var(--muted); }
 .status.ok { color: var(--tower); }

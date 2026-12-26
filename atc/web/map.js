@@ -23,7 +23,7 @@ let vectorTimer = null;
 const markers = new Map();  // callsign -> L.marker
 const aiMarkers = new Map();
 const paths = new Map();    // callsign -> L.layerGroup of path segments
-const commMarkers = new Map();  // callsign -> L.layerGroup
+const commSources = new Map();  // callsign -> { comms, active } as last reported
 const debugMarkers = new Map(); // GUID + callsign -> DEBUG map marker
 // Which comm popup the user wants open (null = none). The map redraws every
 // 2 s, so we reopen only the popup the user actually opened, and a map click
@@ -1065,8 +1065,9 @@ function drawAircraft(list) {
       }
     }
     drawPath(ac);
-    drawComms(ac);
+    commSources.set(ac.callsign, { comms: ac.comms || [], active: ac.active !== false });
   }
+  drawComms();
   // Drop only the *markers* for aircraft no longer reported. Paths and comm
   // markers are kept client-side (the server retains them too), so a trail
   // never disappears mid-review during a transient server hiccup.
@@ -1162,7 +1163,7 @@ function commColor(kind) {
 // The sender label is one bold token showing the agency: an ATC reply reads
 // "ATC-<agency>" (e.g. "ATC-GROUND") and a pilot call "PILOT-<agency>" (the
 // channel the pilot keyed, so a wrong-channel call is visible), else "PILOT".
-function commLine(c) {
+function commLine(c, callsign = '') {
   let sender;
   if (c.kind === 'tx') sender = 'ATC' + (c.controller ? '-' + c.controller : '');
   else if (c.kind === 'handoff') sender = 'HANDOFF';
@@ -1175,30 +1176,40 @@ function commLine(c) {
   else if (c.kind === 'llm') sender = 'LLM';
   else sender = 'PILOT' + (c.controller ? '-' + c.controller : '');
   sender = sender.toUpperCase();
-  const body = c.kind === 'state' ? `phase → <b>${c.text}</b>` : c.text;
-  return `<b>${c.t} ${sender}</b><br>${body}`;
+  const body = c.kind === 'state' ? `phase → <b>${c.text}</b>`
+    : c.understood || c.text;
+  return `<b>${c.t} ${callsign ? `${callsign} · ` : ''}${sender}</b><br>${body}`;
 }
 
 // Small dots on the path where the pilot called / the reply came / the brain
 // changed phase. Click to see the text (a debug aid: "where was I when I said
 // that?"). Calls at (almost) the same spot — e.g. several while holding short —
 // are merged into one numbered marker, so a busy point is not a pile of dots.
-function drawComms(ac) {
-  const comms = ac.comms || [];
-  const active = ac.active !== false;
-  let group = commMarkers.get(ac.callsign);
-  if (!group) { group = L.layerGroup().addTo(commLayer); commMarkers.set(ac.callsign, group); }
-
+// Aircraft that stand together share the badge too: one badge each would lie on
+// top of each other, and only the calls of the last one could be opened.
+function drawComms() {
   const EPS = 0.0007;  // ~75 m: below this, treat two calls as the same place
-  const clusters = [];
-  for (const c of comms) {
-    const last = clusters[clusters.length - 1];
-    if (last && Math.abs(last.lat - c.lat) < EPS
-             && Math.abs(last.lon - c.lon) < EPS) {
-      last.items.push(c);
-    } else {
-      clusters.push({ lat: c.lat, lon: c.lon, items: [c] });
+  const near = (a, b) => Math.abs(a.lat - b.lat) < EPS && Math.abs(a.lon - b.lon) < EPS;
+  const visits = [];
+  for (const [callsign, { comms, active }] of commSources) {
+    let last = null;
+    for (const c of comms) {
+      if (!last || !near(last, c)) {
+        last = { lat: c.lat, lon: c.lon, items: [], active };
+        visits.push(last);
+      }
+      last.items.push({ ...c, callsign });
     }
+  }
+  // The oldest gives the place, so a badge does not move when others arrive.
+  visits.sort((a, b) => (a.items[0].ts || 0) - (b.items[0].ts || 0));
+  const clusters = [];
+  for (const visit of visits) {
+    const place = clusters.find((cl) => near(cl, visit));
+    if (!place) { clusters.push(visit); continue; }
+    place.items.push(...visit.items);
+    place.items.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+    place.active = place.active || visit.active;
   }
 
   // Reuse the existing markers instead of clearing and recreating them: a
@@ -1209,10 +1220,12 @@ function drawComms(ac) {
     const last = cl.items[cl.items.length - 1];
     const color = commColor(last.kind);
     const n = cl.items.length;
+    const active = cl.active;
+    const who = [...new Set(cl.items.map((c) => c.callsign))].sort();
     const tip = n === 1
-      ? commLine(cl.items[0])
-      : `<b>${n} calls</b><hr>`
-        + cl.items.map(commLine).join('<hr>');
+      ? commLine(cl.items[0], who[0])
+      : `<b>${who.join(', ')} · ${n} calls</b><hr>`
+        + cl.items.map((c) => commLine(c, who.length > 1 ? c.callsign : '')).join('<hr>');
     // Every comm is a numbered badge — a single call is just a "1". Same size,
     // same click-to-open popup, so a lone call is as easy to spot as a cluster.
     // Scale the badge to the count so a busy stop stays legible (1-2 digits
@@ -1224,7 +1237,7 @@ function drawComms(ac) {
       + `font-size:${label.length <= 1 ? 10 : 9}px">${label}</div>`;
     const key = `${cl.lat.toFixed(5)},${cl.lon.toFixed(5)}`;
     seen.add(key);
-    let marker = group.getLayers().find((m) => m._commKey === key);
+    let marker = commLayer.getLayers().find((m) => m._commKey === key);
     if (marker) {
       // Same spot: update the badge and the popup body in place. Both
       // `setIcon` and `setPopupContent` rebuild DOM (Leaflet's setIcon even
@@ -1257,7 +1270,7 @@ function drawComms(ac) {
       title: n === 1 ? '1 call (click)' : `${n} calls (click)`,
     }).bindPopup(`<div class="comm-tip">${tip}</div>`,
                  { maxWidth: 360, maxHeight: 320, className: 'comm-popup' }
-    ).addTo(group);
+    ).addTo(commLayer);
     marker._commKey = key;
     marker._commTip = tip;
     marker._commHtml = html;
@@ -1270,8 +1283,8 @@ function drawComms(ac) {
     });
   }
   // Drop markers whose cluster is gone (e.g. after a debrief reload).
-  for (const m of group.getLayers().slice()) {
-    if (!seen.has(m._commKey)) group.removeLayer(m);
+  for (const m of commLayer.getLayers().slice()) {
+    if (!seen.has(m._commKey)) commLayer.removeLayer(m);
   }
 }
 
@@ -1390,7 +1403,7 @@ function renderChatter(list) {
     return `<div class="${cls}"><span class="t">${e.t}</span>`
       + `<span class="f">${e.freq.toFixed(3)}</span>`
       + `<span class="who">${tag}</span>`
-      + `<span class="txt">${e.text}</span></div>`;
+      + `<span class="txt">${e.understood || e.text}</span></div>`;
   }).join('');
   log.scrollTop = log.scrollHeight;
 }
@@ -1680,8 +1693,8 @@ function resetClientState() {
   if (arrivalHandoffLayer) arrivalHandoffLayer.clearLayers();
   for (const p of paths.values()) pathLayer.removeLayer(p);
   paths.clear();
-  for (const g of commMarkers.values()) commLayer.removeLayer(g);
-  commMarkers.clear();
+  commLayer.clearLayers();
+  commSources.clear();
   for (const m of aiMarkers.values()) aiLayer.removeLayer(m);
   aiMarkers.clear();
   commPopupKey = null;

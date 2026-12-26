@@ -4,8 +4,10 @@ A sidecar service for sharing the map on the Internet with *no authority*:
 
 - GET-only: there is no POST handler, so no request can restart, stop or
   mutate anything. The stdlib answers other methods with 501.
-- Live view = the newest debrief file (the bot autosaves one per pilot spawn
-  every ~10 s), so the viewer never talks to the DCS bridge or the bot.
+- The map = the newest debrief file (the bot autosaves one per pilot spawn
+  every ~10 s), so it never needs the DCS bridge or the bot.
+- The live debug page is passed on from the bot for who is on SRS, and nothing
+  else of the bot is (`share.py`).
 - Debrief playback is client-side: the browser fetches a saved file and renders
   it. The server holds no replay state.
 - Basic auth (constant-time compare) + optional self-signed TLS, so the
@@ -45,6 +47,32 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 
+HANDSHAKE_S = 10.0
+ANSWER_S = 60.0  # to send a whole sortie to a slow line
+
+
+class Certificate:
+    """The certificate in use. A new file is picked up without a restart."""
+
+    def __init__(self, cert: Path, key: Path):
+        self.files, self._stamp, self._context = (cert, key), None, None
+        self._lock = threading.Lock()
+        self.context()
+
+    def context(self) -> ssl.SSLContext:
+        with self._lock:
+            try:
+                stamp = [file.stat().st_mtime_ns for file in self.files]
+                if stamp != self._stamp:
+                    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                    context.load_cert_chain(*self.files)
+                    self._context, self._stamp = context, stamp
+            except OSError:  # ssl.SSLError too: half replaced, try again later
+                if self._context is None:
+                    raise
+            return self._context
+
+
 class _ViewerHTTPServer(ThreadingHTTPServer):
     """A threading server hardened against stalled clients.
 
@@ -59,6 +87,34 @@ class _ViewerHTTPServer(ThreadingHTTPServer):
 
     daemon_threads = True
     timeout = 30
+    tls: "Certificate | None" = None
+    busy = threading.BoundedSemaphore(64)  # visitors at the same moment
+
+    def process_request(self, request, client_address) -> None:
+        if not self.busy.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:  # no thread came of it
+            self.busy.release()
+            raise
+
+    def process_request_thread(self, request, client_address) -> None:
+        """The handshake is done here and not while accepting: there, one who
+        connects and then says nothing would keep everybody else out."""
+        try:
+            request.settimeout(HANDSHAKE_S)
+            if self.tls is not None:
+                try:
+                    request = self.tls.context().wrap_socket(request, server_side=True)
+                except (OSError, ValueError):
+                    self.shutdown_request(request)
+                    return
+            request.settimeout(ANSWER_S)
+            super().process_request_thread(request, client_address)
+        finally:
+            self.busy.release()
 
     def handle_error(self, request, client_address) -> None:
         # A timed-out or aborted connection is routine (browsers preload,
@@ -74,6 +130,7 @@ class _ViewerHTTPServer(ThreadingHTTPServer):
 from map_server import (DEBRIEF_DIR, OVERLAYS, WEB, _airspace_payload,
                         _basemap_payload, _debrief_slug, flight_label,
                         TrackHistory)
+from share import DebugShare
 
 MS_TO_KT = 1.943844  # DCS weather is m/s; the map shows knots (same as bot)
 # How long the newest-debrief scan result may be reused (see newest_debrief).
@@ -408,7 +465,8 @@ def make_handler(service: "ViewerService"):
         def log_message(self, *args) -> None:
             pass  # keep the log clean; auth failures are logged explicitly
 
-        def _send(self, status: int, body: bytes, content_type: str) -> None:
+        def _send(self, status: int, body: bytes, content_type: str,
+                  referrer: str = "no-referrer") -> None:
             try:
                 self.send_response(status)
                 self.send_header("Content-Type", content_type)
@@ -418,7 +476,7 @@ def make_handler(service: "ViewerService"):
                 # action, and no script may be injected into the page.
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("X-Frame-Options", "DENY")
-                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("Referrer-Policy", referrer)
                 self.end_headers()
                 self.wfile.write(body)
             except (BrokenPipeError, ConnectionResetError):
@@ -466,7 +524,19 @@ def make_handler(service: "ViewerService"):
             body = (WEB / "login.html").read_bytes()
             self._send(401, body, "text/html; charset=utf-8")
 
+        def _shared(self) -> None:
+            """The debug page of one person: the address is the password."""
+            if service.share is None:
+                self.send_error(404)
+                return
+            self._send(*service.share.answer(
+                urlsplit(self.path).path,
+                lambda url: _proxy_tile(service, url)), referrer="strict-origin")
+
         def do_GET(self) -> None:
+            if self.path.startswith("/k/"):
+                self._shared()
+                return
             if not self._authorized():
                 self._challenge()
                 return
@@ -542,6 +612,10 @@ def make_handler(service: "ViewerService"):
                     separators=(",", ":")).encode(),
                     "application/json; charset=utf-8")
                 return
+            if path == "/api/links" and service.share is not None:
+                self._send(200, json.dumps(service.share.links()).encode(),
+                           "application/json; charset=utf-8")
+                return
             if path == "/api/debriefs":
                 self._send(200, json.dumps(
                     {"debriefs": list_debriefs(service.debrief_dir)}).encode(),
@@ -579,6 +653,7 @@ def make_handler(service: "ViewerService"):
                 "/": (WEB / "viewer.html", "text/html; charset=utf-8"),
                 "/map.js": (WEB / "map.js", "text/javascript; charset=utf-8"),
                 "/map.css": (WEB / "map.css", "text/css; charset=utf-8"),
+                "/live": (WEB / "links.html", "text/html; charset=utf-8"),
                 "/viewer.js": (WEB / "viewer.js", "text/javascript; charset=utf-8"),
             }
             if path.startswith("/overlays/") and path.endswith(".png"):
@@ -599,7 +674,8 @@ class ViewerService:
     """Stateless holder of the viewer's configuration (no mutable bot state)."""
 
     def __init__(self, airfield, debrief_dir: Path, basemap: str | None,
-                 credentials: dict[str, str], tls: bool = False):
+                 credentials: dict[str, str], tls: bool = False,
+                 bot_url: str | None = None):
         self.airfield = airfield
         self.debrief_dir = Path(debrief_dir)
         self.basemap = basemap
@@ -614,6 +690,8 @@ class ViewerService:
                 self.tile_hosts.add(urlsplit(url).netloc)
         # On-disk tile cache (tiles never change; keeps dcsmaps load light).
         self.tile_cache = Path(debrief_dir).parent / ".viewer-tiles"
+        self.share = (DebugShare(bot_url, self.debrief_dir.parent / ".viewer-secret")
+                      if bot_url else None)
         # user -> sha256(password); secrets are never kept in memory as-is.
         self._credentials = {
             user: hashlib.sha256(pw.encode()).digest()
@@ -652,11 +730,12 @@ def start_viewer(airfield, port: int, host: str = "127.0.0.1",
                  basemap: str | None = None,
                  credentials: dict[str, str] | None = None,
                  tls: bool = False,
-                 tls_hostname: str | None = None) -> ThreadingHTTPServer | None:
+                 tls_hostname: str | None = None,
+                 bot_url: str | None = None) -> ThreadingHTTPServer | None:
     """Start the read-only viewer. Returns None if the port is busy."""
     debrief_dir = Path(debrief_dir) if debrief_dir else DEBRIEF_DIR
     service = ViewerService(airfield, debrief_dir, basemap,
-                            credentials or {}, tls=tls)
+                            credentials or {}, tls=tls, bot_url=bot_url)
     try:
         server = _ViewerHTTPServer((host, port), make_handler(service))
     except OSError as error:
@@ -678,11 +757,8 @@ def start_viewer(airfield, port: int, host: str = "127.0.0.1",
                 print(f"[*] Generated self-signed certificate: {cert} "
                       f"(CN={name})")
         if cert.is_file() and key.is_file():
-            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            context.load_cert_chain(cert, key)
-            server.socket = context.wrap_socket(server.socket,
-                                                server_side=True)
-            print("[*] TLS enabled (self-signed; the browser will warn once).")
+            server.tls = Certificate(cert, key)
+            print(f"[*] TLS enabled ({cert})")
     scheme = "https" if tls else "http"
     print(f"[*] Viewer (read-only) on {scheme}://{host}:{port}/  "
           f"(airfield {airfield.name}, debriefs: {debrief_dir})")
@@ -721,10 +797,10 @@ def main() -> None:
     parser.add_argument("--password", default=None,
                         help="single-account fallback when no --auth-file")
     parser.add_argument("--tls", dest="tls", action="store_true", default=True,
-                        help="serve HTTPS (default). With --hostname, a "
-                             "Let's Encrypt certificate is obtained/renewed "
-                             "automatically; otherwise a self-signed "
-                             "certificate is generated on first start")
+                        help="serve HTTPS (default) with .viewer-cert.pem and "
+                             ".viewer-key.pem (scripts/viewer-cert.sh gets a "
+                             "real one); a self-signed certificate is "
+                             "generated on first start")
     parser.add_argument("--no-tls", dest="tls", action="store_false",
                         help="serve plain HTTP (the password crosses the "
                              "network in the clear; LAN/testing only)")
@@ -732,6 +808,10 @@ def main() -> None:
                         help="public hostname for the self-signed "
                              "certificate's CN (your DNS name); the bind "
                              "host is added as a SAN too")
+    parser.add_argument("--bot-url", default="http://127.0.0.1:"
+                        + os.environ.get("ATC_MAP_PORT", "8090"),
+                        help="the bot's own map server, for the live debug page "
+                             "(only that page is passed on; '' for none)")
     args = parser.parse_args()
 
     auth_path = (Path(args.auth_file) if args.auth_file
@@ -759,7 +839,8 @@ def main() -> None:
                           basemap=args.base_map,
                           credentials=credentials,
                           tls=args.tls,
-                          tls_hostname=args.tls_hostname)
+                          tls_hostname=args.tls_hostname,
+                          bot_url=args.bot_url)
     if server is None:
         raise SystemExit("viewer could not start")
     try:

@@ -39,6 +39,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import flights
+import debug_page
 import map_server
 import recorded
 import session_log
@@ -133,7 +134,7 @@ class Simulation(Sky):
         self._quiet_from: dict[object, float] = {}  # by frequency and pilot
         # The map needs simulated time for what it stores, but real time to
         # decide how often to write its files.
-        for module in (map_server, session_log):
+        for module in (map_server, session_log, debug_page):
             module.time = SimpleNamespace(
                 time=lambda: self._said_at or clock.now,
                 monotonic=time.monotonic, sleep=time.sleep,
@@ -174,6 +175,7 @@ class Simulation(Sky):
             transcribe=self._heard_by_atc, speak=self._answer,
             log=self.log.append, traffic=LastKnownTraffic(self.state, clock),
             record_situation=self.service.record_situation,
+            understood=lambda _, *call: self.service.understood(*call),
             problem=self.problem)
         self.workers = {role: ControllerWorker(role, mhz * 1e6, shared)
                         for role, mhz in self.frequencies.items() if mhz}

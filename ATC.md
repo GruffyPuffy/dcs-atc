@@ -487,7 +487,7 @@ a mixed strict/relaxed trainer would be confusing on broadcast radio).
 | Pilot says | Effect | Reply |
 | --- | --- | --- |
 | **"Trainer, Colt 1, help"** | A short, state-aware hint for the current phase (see §3a) | "Colt 1, Apollo suggests: …" |
-| **"Trainer, Colt 1, echo on"** | Echo this pilot's radio exchanges (what was heard + the reply) into their **in-game DCS message feed** | "Colt 1, Tower, trainer echo on. I will echo our exchanges to your in-game message feed." |
+| **"Trainer, Colt 1, echo on"** | Echo this pilot's radio exchanges (what the bot understood + the reply) into their **in-game DCS message feed** | "Colt 1, Tower, trainer echo on. I will echo our exchanges to your in-game message feed." |
 | **"Trainer, Colt 1, echo off"** | Stop the echo | "Colt 1, Tower, trainer echo off." |
 | **"Trainer, Colt 1, volume 0.3"** | Set the ATC voice output volume (0–1, clamped) for the rest of the session | "Colt 1, Tower, trainer volume set to 0.30." |
 | **"Trainer, Colt 1, coach mode"** / **"teaching mode"** | The teaching persona (the **default**): wording suggestions are spoken when a call is poorly phrased | "Colt 1, Tower, trainer coach mode. I will suggest the better call when your wording is off." |
@@ -841,6 +841,13 @@ likely said. `hearing.py` repairs a word when the words around it leave no doubt
 Figures of a position that ran together are settled by radar: "bullseye 04440"
 is 040 for 40 when that is where the aircraft is. If no reading fits, nothing is
 guessed.
+
+People see the call **as the bot understood it**: in the radio log, the map and its
+debriefs, the debug page and `echo on` (`brain.understood`). "Cold one, marking goes
+266, 4, 41" reads "Colt 1, marking Bulls 266 for 41". What was not understood stays
+as it was heard. The debrief file keeps both: `text` is what speech recognition
+wrote, which `cases.py` replays, and `understood` is what people read. The bot's own
+log shows both when they differ.
 
 One word such as "inbound", "entry" or "base" does not turn a
 departing aircraft into an arrival. A first call to Control from more than 20 NM
@@ -1764,13 +1771,71 @@ controllers are saying. The JSON endpoint is `/api/atc`; the page polls it every
 ### Chatter log
 
 The map has a collapsible **Chatter** drawer at the bottom showing recent radio
-traffic: every pilot transmission (what Whisper heard), every ATC reply, and the
+traffic: every pilot transmission (as the bot understood it), every ATC reply, and the
 ATIS broadcast — each with time, frequency, agency and text. It is useful for
 live debugging ("did the bot hear me? what did it reply?").
 
 Each agency has a **checkbox filter** (Ground / Tower / Control / ATIS), so you
 can hide the ATIS spam and watch just the controller you care about. The log
 keeps the last 200 events.
+
+### Debug page for OpenKneeboard
+
+`http://<host>:8090/debug` shows live what ATC thinks of each pilot, for a
+developer in the cockpit. It is made for one portrait **Web Dashboard** tab in
+OpenKneeboard, without mouse or zoom. Bind *Next page* and *Previous page* there:
+
+- **EVERYONE** — one line per aircraft, with what ATC is waiting for. When they do not
+  all fit (about 16), each flight gets one line ("Colt 1 4-ship"); a wingman then only
+  has their own when ATC waits for them, a frequency is wrong or they are more than 5 NM
+  from the lead. Is that still too much, then flights with nothing to do are left out
+  first and counted: "and 3 more flights";
+- **AUTO** — the flight that called last;
+- **one page per live flight**, at most nine. A flight keeps its page until a minute
+  after everybody has left;
+- **GROUND, TOWER, CONTROL, AWACS** — one page per agency: its part of the map, who
+  it talks to and what they were given, and all calls on its frequency. TOWER also
+  tells who has the runway, who lands and who is next to depart, by the rules the
+  bot itself uses. The map stays still, except that AWACS zooms out from the field
+  and the bullseye as far as its flights need. AWACS also shows the hostile groups as
+  "request picture" gives them (on the edge when they are outside the map), tankers, radar contact (a green ring, dashed orange
+  when there is none yet) and training tasks (purple, green when done).
+
+A formation is one page, as is an aircraft with a crew: everyone on SRS in the
+same aircraft is named, also who never speaks. OpenKneeboard goes back to page 1
+when the list of pages changes, so pages come and go **only while page 1 shows**;
+other pages say "1 new flight, see page 1".
+
+`/debug?loop` has no such limit: flights come and go on any page. OpenKneeboard then
+only knows three pages, and the page sees from those which way you turned. It needs
+**First and last pages loop** in OpenKneeboard's advanced settings (for all tabs), and
+OpenKneeboard's own page numbers and bookmarks mean nothing for this tab.
+
+A flight page shows phase, agency and whether that frequency is set on SRS (a red
+"✗ on Ground" tells what they listen to instead), what
+ATC is **waiting for** and since when, the sub-state from `trainer, info`, a map
+that keeps the flight in the middle and picks its own zoom by airspeed (taxi,
+circuit, or free flight), and the
+latest radio calls, the last one on top: pilots on the left with a jet
+and their number, ATC on the right with the icon and colour of the agency (tower,
+tug, radar picture, AWACS). An ATC call is shown without the callsign and agency it
+opens with. The "2", "3" of the wingmen are small jets on the line of the check-in
+they answer. The map has the same check zones in the same colours as the
+map view; the handoff zone of an arrival's own gate is brighter. The time since the last call is at the top. A red bar tells
+when the bot or DCS stops answering, so a frozen page does not look like a silent
+ATC.
+
+`/debug?flight=2` (the second live flight) and `/debug?page=tower` (or `ground`,
+`control`, `awacs`, `everyone`, `auto`) always show that page, for a tab of its own. An ordinary browser is sent to `/debug/test`, where the
+same page has Previous and Next buttons (or the arrow keys) that work as in
+OpenKneeboard. The page always shows live data, also
+while the map replays a debrief. The data is `/api/debug` (`debug_page.py`).
+
+Friends on the internet get the same page through the public viewer, by a personal link
+that works while they are on SRS; see *Public viewer* in the [README](README.md).
+
+The pages use OpenKneeboard's experimental `PageBasedContent` feature. Bookmarks
+on them, except on the first page, are lost when OpenKneeboard restarts.
 
 ### Simulation
 

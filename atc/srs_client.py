@@ -23,6 +23,9 @@ PACKET_HEADER_LENGTH = 6  # packet length + audio length + freq part length
 FREQUENCY_SEGMENT_LENGTH = 10  # double freq + modulation + encryption
 FIXED_PACKET_LENGTH = 4 + 8 + 1 + GUID_LENGTH + GUID_LENGTH
 
+# SRS gives unit ids from here to people who are not in an aircraft.
+NOT_AN_AIRCRAFT = 100_000_000
+
 MSG_UPDATE = 0
 MSG_PING = 1
 MSG_SYNC = 2
@@ -95,6 +98,7 @@ class SrsClient:
         self._frequencies = {round(freq) for freq in freqs_hz}
         self.clients: dict[str, dict] = {}
         self._tuned: dict[str, list[float]] = {}  # last known, see tuned()
+        self._units: dict[str, int] = {}  # the same, see seats()
         self.on_transmission_start = None  # callable(freq, client_name)
         self.on_transmission_end = None  # callable(freq, client_name, pcm, duration)
         self.on_tx_event = None  # callable(event, freq, label, elapsed_seconds)
@@ -326,6 +330,23 @@ class SrsClient:
             result[name] = self._tuned[guid] = sorted({
                 round(radio["freq"] / 1e6, 3) for radio in radios
                 if radio.get("freq", 0) > 1e6 and radio.get("modulation") != 2})
+        return result
+
+    def seats(self) -> dict[str, tuple[int, int]]:
+        """Everyone else on SRS who sits in an aircraft: its unit id and the
+        seat (0 is the front). A crew shares the unit id; that is also how SRS
+        connects their intercom."""
+        result = {}
+        for guid, client in list(self.clients.items()):
+            name = client.get("Name")
+            if not name or guid == self.guid or guid in self.ignore_guids:
+                continue
+            info = client.get("RadioInfo")
+            if info is not None:
+                self._units[guid] = info.get("unitId") or 0
+            unit = self._units.get(guid, 0)
+            if 0 < unit < NOT_AN_AIRCRAFT:
+                result[name] = unit, client.get("Seat") or 0
         return result
 
     def client_position(self, name: str) -> tuple[float, float] | None:

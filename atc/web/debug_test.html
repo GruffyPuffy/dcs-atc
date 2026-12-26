@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <base href="..">
+  <title>ATC debug · OpenKneeboard test</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #2b2f36;
+      color: #f0f4f8; font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
+    #controls { height: 44px; display: flex; align-items: center; gap: 10px;
+      padding: 0 12px; box-sizing: border-box; background: #161b22; white-space: nowrap; }
+    button { font: inherit; font-weight: 600; padding: 5px 16px; cursor: pointer;
+      color: #fff; background: #1f6feb; border: 0; border-radius: 5px; }
+    button:focus-visible, input:focus-visible { outline: 2px solid #ffd23f; }
+    #last { color: #aab4bf; overflow: hidden; text-overflow: ellipsis; }
+    iframe { display: block; width: 768px; height: 1024px; border: 0;
+      transform-origin: 0 0; background: #0d1117; }
+  </style>
+</head>
+<body>
+  <div id="controls">
+    <button id="prev">◀ Prev</button><button id="next">Next ▶</button>
+    <span id="at"></span>
+    <label><input type="checkbox" id="loop" checked> Loop</label>
+    <span id="last"></span>
+  </div>
+  <iframe id="kneeboard" title="Kneeboard page"></iframe>
+  <script>
+// Turns the pages of /debug as OpenKneeboard does, to test without it. This
+// copies what its source does (TabView.cpp, ChromiumPageSource_Client.cpp):
+// - Next and Previous only move within the pages that were declared;
+// - SetPages() gives every page a new identity, so the view goes to page 1;
+// - a web dashboard may not turn pages itself.
+const el = (id) => document.getElementById(id);
+let pages = [];
+let at = 0;
+let target = null;  // the OpenKneeboard object inside the page
+
+function note(text) {
+  el('at').textContent = pages.length ? `Page ${at + 1} of ${pages.length}` : 'No pages';
+  el('last').textContent = `${new Date().toLocaleTimeString('sv-SE')}  ${text}`;
+}
+
+function show(index, why) {
+  at = index;
+  note(why);
+  const { CustomEvent } = el('kneeboard').contentWindow;
+  target.dispatchEvent(new CustomEvent('pageChanged', {
+    detail: { page: structuredClone(pages[at]) } }));
+}
+
+function turn(step) {
+  if (!target || pages.length < 2) return;
+  let index = at + step;
+  if (index < 0 || index >= pages.length) {
+    if (!el('loop').checked) return;
+    index = (index + pages.length) % pages.length;
+  }
+  show(index, step > 0 ? 'Next page' : 'Previous page');
+}
+
+window.install = (inside) => {
+  target = new inside.EventTarget();
+  pages = [];
+  Object.assign(target, {
+    GetVersion: async () => ({ HumanReadable: 'test page' }),
+    EnableExperimentalFeatures: async () => {
+      target.GetPages = async () => (pages.length ? { havePages: true, pages } : { havePages: false });
+      target.SetPages = async (list) => {
+        pages = structuredClone(list);
+        setTimeout(() => show(0, `SetPages: ${pages.length} pages, back to page 1`));
+      };
+      target.RequestPageChange = async () => { throw new Error('Not allowed for web dashboards'); };
+      return {};
+    },
+  });
+  inside.TEST_QUERY = location.search;
+  inside.OpenKneeboard = target;
+  inside.addEventListener('keydown', onKey);
+};
+
+function onKey(event) {
+  if (event.key === 'ArrowRight') turn(1);
+  else if (event.key === 'ArrowLeft') turn(-1);
+  else return;
+  event.preventDefault();
+}
+
+function fit() {
+  const scale = Math.min(1, innerWidth / 768, (innerHeight - 44) / 1024);
+  el('kneeboard').style.transform = `scale(${scale})`;
+  el('kneeboard').style.marginLeft = `${Math.max(0, (innerWidth - 768 * scale) / 2)}px`;
+}
+
+el('prev').addEventListener('click', () => turn(-1));
+el('next').addEventListener('click', () => turn(1));
+addEventListener('keydown', onKey);
+addEventListener('resize', fit);
+fit();
+note('Loading');
+// The real page, with this stand-in there before its own script runs.
+fetch('debug', { cache: 'no-store' }).then((answer) => answer.text()).then((html) => {
+  el('kneeboard').srcdoc = html.replace('<script src="debug.js">',
+    '<script>parent.install(window)<\/script>$&');
+});
+  </script>
+</body>
+</html>

@@ -777,8 +777,23 @@ def main() -> None:
             elif args.debug:
                 _mirror(f"TX {who}: {text}", _debug_reply_to[0])
             pilot = who if kind == "rx" else _debug_reply_to[0]
-            if kind in {"rx", "tx"} and _mission_log_for(pilot):
+            # A pilot's own call is echoed as it was understood, see below.
+            if ((kind == "tx" or kind == "rx" and text == UNHEARD)
+                    and _mission_log_for(pilot)):
                 _mission_radio_line(kind, freq_hz, controller, text, pilot)
+
+    def understood_as(controller: Controller, who: str, text: str,
+                      understood: str) -> None:
+        """Show people the call as the bot understood it."""
+        if understood != text:
+            log(f"[{controller.value}] {who} understood as: \"{understood}\"")
+        if map_service is not None:
+            map_service.understood(who, text, understood)
+        if state is not None and _mission_log_for(who):
+            _mission_radio_line("rx", freq_for(controller), controller,
+                                understood or text, who)
+
+    shared.understood = understood_as
 
     def _mission_log_for(who: str) -> bool:
         if not who:
@@ -1307,6 +1322,7 @@ def main() -> None:
     client = clients[Controller.TOWER]  # SRS roster (positions) is shared
     if map_service is not None:
         map_service.srs_clients = client.tuned
+        map_service.srs_seats = client.seats
     for c in all_clients:
         c.start()
     for worker in workers.values():

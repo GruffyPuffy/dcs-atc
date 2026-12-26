@@ -328,6 +328,18 @@ _READBACK_NUMBER_ALIASES = {
     "fife": "five",
     "ait": "eight", "ate": "eight",
 }
+# What STT wrote for the taxiways of a clearance.
+_TAXIWAY_SOUNDS = {
+    "is here": "sierra",  # observed for "Sierra" in the MP debrief
+    "see era": "sierra",
+    "sea era": "sierra",
+    "siera": "sierra",
+    "cr echo": "sierra echo",
+    "cra go": "sierra echo",  # observed for "Sierra Echo"
+    "number": "november",
+    "no member": "november",
+    "whisky": "whiskey",
+}
 # Words that Whisper writes for a compass name after "exit", "entry" or "ramp".
 # Used only to look for the value the clearance expects.
 _COMPASS_SOUNDS = {
@@ -510,6 +522,39 @@ def _fold_spoken_hundreds(text: str) -> str:
 
     return re.sub(rf"\b(?:({small})\s+thousand\s+(?:and\s+)?)?"
                   rf"({small})\s+hundred\b", fold, text, flags=re.IGNORECASE)
+
+
+def _join_figures(text: str) -> str:
+    """ "Runway two-five", "2-5 in use" and "Q5 in use" as 25, for reading."""
+    figure = rf"(?:\d|{'|'.join(_ONES)}|niner)"
+
+    def joined(figures: str) -> str:
+        return "".join(
+            word if word.isdigit() else _ONES.get(word.lower(), "9")
+            for word in re.findall(r"\d|[a-z]+", figures, re.IGNORECASE))
+
+    # Only where a number belongs: "Ford 2-1" is a callsign.
+    run = rf"{figure}(?:-{figure})+\b"
+    text = re.sub(rf"\b(runway|heading|qnh|channel|altitude|angels)([\s,]+)({run})",
+                  lambda m: m.group(1) + m.group(2) + joined(m.group(3)), text,
+                  flags=re.IGNORECASE)
+    text = re.sub(rf"\b{run}(?=\s+in use\b)", lambda m: joined(m.group(0)),
+                  text, flags=re.IGNORECASE)
+    text = re.sub(r"\bq(?=\d\b)", "2", text, flags=re.IGNORECASE)
+    return re.sub(rf"\b{figure}\s+{figure}(?=\s+in use\b)",
+                  lambda m: joined(m.group(0)), text, flags=re.IGNORECASE)
+
+
+def _normalize_phrases(text: str) -> str:
+    """Repair "marking bulls" and "hold short" as STT has written them."""
+    for heard, said in (
+            (r"\bmocking\s+(bulls?|bullseye)\b", r"marking \1"),
+            (r"\bhold\s+in\s+short\b", "holding short"),
+            (r"\b(?:hold\s+(?:sort|shot|shirt)|(?:hole|old)\s+short)\b",
+             "hold short"),
+            (r"\bholding\s+(?:sort|shot|shirt)\b", "holding short")):
+        text = re.sub(heard, said, text, flags=re.IGNORECASE)
+    return text
 
 
 def _normalize_radio_stt(text: str) -> str:
@@ -1590,6 +1635,7 @@ class AtcBrain:
         # immediately after the reply is produced without changing reply text.
         self._radio_policy = RADIO_NORMAL_POLICY
         self._unparsed_say_again = False
+        self.understood = ""  # the latest call, see `_as_understood`
         self._next_departure_climb_angels = DEPARTURE_CLIMB_ANGELS_MIN
         self.terrain = terrain.for_airfield(airfield)
         # For `check_deviation`: what the radar saw of each pilot before, and
@@ -2861,22 +2907,71 @@ class AtcBrain:
                 return True
         return False
 
+    def _as_understood(self, text: str, controller: Controller,
+                       track: AircraftTrack | None, speaker: str) -> str:
+        """The call as we understand it, for people to read. Changes nothing.
+
+        The same repairs as `handle` makes on its own copy, but the text keeps
+        its capitals. `text` has been through `hearing.expected`.
+        """
+        callsign = self.extract_callsign(text, speaker) or ""
+        pilot = self.pilots.get(callsign)
+        said = _normalize_radio_stt(_normalize_phrases(_join_figures(text)))
+        # "Angels, fifteen": the pause was written as a comma.
+        said = re.sub(rf"\b(angels),\s+(?={_FIGURE_WORD}\b|\d)", r"\1 ", said,
+                      flags=re.IGNORECASE)
+        given = said
+        radar = controller in (Controller.STINGRAY, Controller.CONTROL)
+        if radar:
+            repeats = bool(pilot and pilot.stingray_service_reply
+                           and pilot.last_reply == pilot.stingray_service_reply)
+            said = _name_the_reference(
+                said, self._radio_request_body(said, controller),
+                controller == Controller.STINGRAY and not repeats)
+            if said.startswith("marking bulls") and callsign:
+                said = f"{callsign}, {said}"  # it was cut off with the address
+        said = _fold_bullseye_figures(_fold_spoken_figures(
+            _normalize_picture_transcription(said)))
+        said = _normalize_gate_transcription(said)
+        if (said != given and "bull" in said.lower()
+                and "bull" not in given.lower()):
+            said = self._measured_from_home(said, track)
+        if radar:
+            said = self._position_by_radar(said, track)
+        task = (pilot.stingray_training_tasks[-1]
+                if pilot is not None and pilot.stingray_training_tasks else None)
+        if (task and task.get("readback_clearance")
+                and not task.get("readback_complete")
+                and controller == Controller.STINGRAY):
+            said = re.sub(r"\bBulls(?:\s+Bulls)+\b", "Bulls",
+                          self._task_figures(said, task), flags=re.IGNORECASE)
+            said = re.sub(r"\b(Bulls \d{3}) range (?=\d)", r"\1 for ", said)
+        if pilot is not None and pilot.readback_pending:
+            # The words that the readback check takes for those of the clearance.
+            clearance = (pilot.last_clearance or pilot.last_reply).lower()
+            route = re.search(r"\btaxi\s+(?:via\s+)?(.+?)(?: and |[.,]|$)", clearance)
+            for heard, word in _TAXIWAY_SOUNDS.items():
+                if route and word in route.group(1):
+                    said = re.sub(r"\b" + r"[\s,]+".join(heard.split()) + r"\b",
+                                  word.title(), said, flags=re.IGNORECASE)
+            said = self._repair_compass_sounds(said, clearance)
+        if callsign:
+            said = self.callsigns.respell(said, callsign)
+        if self.airfield is not None:
+            said = re.sub(rf"\b{re.escape(self.airfield.name)}\b",
+                          self.airfield.name, said, flags=re.IGNORECASE)
+        said = re.sub(r"(?<=\bheading )\d{1,2}\b",
+                      lambda m: m.group(0).zfill(3), said, flags=re.IGNORECASE)
+        said = re.sub(r"(?<=\d) angels\b", ", Angels", said, flags=re.IGNORECASE)
+        said = re.sub(r"\b(?:bulls|angels)\b",
+                      lambda m: m.group(0).capitalize(), said, flags=re.IGNORECASE)
+        return said[:1].upper() + said[1:]
+
     @staticmethod
     def _taxi_route_words(text: str) -> list[str]:
         """Normalize a few observed STT renderings of NATO taxiway names."""
         normalized = (text or "").lower()
-        aliases = {
-            "is here": "sierra",  # observed for "Sierra" in the MP debrief
-            "see era": "sierra",
-            "sea era": "sierra",
-            "siera": "sierra",
-            "cr echo": "sierra echo",
-            "cra go": "sierra echo",  # observed for "Sierra Echo"
-            "number": "november",
-            "no member": "november",
-            "whisky": "whiskey",
-        }
-        for heard, canonical in aliases.items():
+        for heard, canonical in _TAXIWAY_SOUNDS.items():
             pattern = (r"\b" + r"[\s,]+".join(
                 map(re.escape, heard.split())) + r"\b")
             normalized = re.sub(pattern, canonical, normalized)
@@ -3579,6 +3674,7 @@ class AtcBrain:
         self._radio_policy = RADIO_NORMAL_POLICY
         self._unparsed_say_again = False
         text = hearing.expected(text, controller.value, self.callsigns)
+        self.understood = self._as_understood(text, controller, track, speaker)
         # Noise, thanks and goodbyes leave everything as it was, including a
         # readback that is still owed and its reminder.
         small_talk = self._small_talk_kind(text, controller)
@@ -3704,14 +3800,7 @@ class AtcBrain:
         # STT normalisation, applied once, at the point where every intent is
         # matched against the text: see `_fold_spoken_figures`. Done *after*
         # formation/check-in handling above, which need the word forms.
-        # Frequent STT rendering of "marking bulls" from the sortie log.
-        low = re.sub(r"\bmocking\s+(bulls?|bullseye)\b", r"marking \1", low)
-        # Live STT once rendered "hold in short" for "holding short". Fold
-        # that narrow phrase into the established hold-short intent.
-        low = re.sub(r"\bhold\s+in\s+short\b", "holding short", low)
-        low = re.sub(r"\b(?:hold\s+(?:sort|shot|shirt)|(?:hole|old)\s+short)\b",
-                     "hold short", low)
-        low = re.sub(r"\bholding\s+(?:sort|shot|shirt)\b", "holding short", low)
+        low = _normalize_phrases(low)
         low = smalltalk.without_thanks_for_help(low)
         low = _normalize_radio_stt(low)
         given = low
@@ -8483,10 +8572,10 @@ class AtcBrain:
         pilot.readback_replay = reply
         return reply
 
-    def _stingray_training_readback(self, callsign: str, pilot: PilotState,
-                                    task: dict, low: str) -> str:
-        """Check a pilot's readback of the currently assigned task order."""
-        clearance = task.get("readback_clearance", "")
+    @staticmethod
+    def _task_figures(low: str, task: dict) -> str:
+        """A readback of `task` with its position as the task gives it, where
+        speech recognition ran the same figures together."""
         normalized = re.sub(r"\bbooth\b", "Bulls", low,
                             flags=re.IGNORECASE)
         # Whisper can fuse "Bulls" into "both" after a fluent "proceed"
@@ -8518,6 +8607,13 @@ class AtcBrain:
             rf"{re.escape(distance)}\b",
             f"Bulls {bearing} range {distance}", normalized,
             flags=re.IGNORECASE)
+        return normalized
+
+    def _stingray_training_readback(self, callsign: str, pilot: PilotState,
+                                    task: dict, low: str) -> str:
+        """Check a pilot's readback of the currently assigned task order."""
+        clearance = task.get("readback_clearance", "")
+        normalized = self._task_figures(low, task)
         pilot.last_readback = True
         pilot.readback_replay = clearance
         item = self._readback_item(normalized, clearance)

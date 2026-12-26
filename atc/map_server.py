@@ -31,6 +31,7 @@ from urllib.parse import urlsplit
 
 from airspace import Airfield
 from brain import AtcBrain
+from debug_page import DebugPage
 from session_log import SessionLog
 from state_client import StateClient
 from topgun import BUST_RADIUS_M
@@ -250,8 +251,15 @@ class TrackHistory:
             comms = deque(maxlen=self.comm_max)
             self._comms[callsign] = comms
         comms.append({"lat": lat, "lon": lon, "kind": kind, "text": text,
-                      "controller": controller, "t": t,
+                      "understood": "", "controller": controller, "t": t,
                       "ts": time.time() if ts is None else float(ts)})
+
+    def understood(self, ts: float, text: str, understood: str) -> None:
+        """Note how the bot understood the pilot's call made at `ts`."""
+        for comms in list(self._comms.values()):
+            for comm in list(comms)[-5:]:
+                if comm["ts"] == ts and comm["text"] == text:
+                    comm["understood"] = understood
 
     def last_position(self, callsign: str) -> tuple[float, float] | None:
         track = self._tracks.get(callsign)
@@ -715,6 +723,7 @@ class MapService:
         # What happened to the bot and to everyone (see session_log.py).
         self.about: dict = {}  # more about this bot, from atc_bot
         self.srs_clients: Callable[[], dict] = dict  # who is on SRS, and where
+        self.srs_seats: Callable[[], dict] = dict  # in which aircraft, and seat
         self._session_pilots: set[str] = set()
         self.session = (
             SessionLog(self.debrief_dir, airfield.name, self.log,
@@ -728,6 +737,9 @@ class MapService:
         self._last_phase: dict[str, str] = {}
         # Live DCS tower/dispatcher lat/lon (TopGun uses the same bridge op).
         self._tower_pos: list[float] | None = None
+        # The players as the radar monitor last saw them, and when.
+        self.live_players: tuple[float, list] = (float("-inf"), [])
+        self.debug_page = DebugPage(self)  # `/debug`, for OpenKneeboard
 
     def save_tracks(self) -> None:
         """Write current trails to per-spawn files, or `tracks_file`.
@@ -1102,6 +1114,7 @@ class MapService:
         `Aircraft`. Idempotent with `snapshot`, which records the same way when
         the map *is* open. Selecting a replay changes only the map's view.
         """
+        self.live_players = (time.monotonic(), list(players))
         if not self._recording_enabled:
             return
         with self.lock:
@@ -1169,13 +1182,15 @@ class MapService:
         }
         if speech:
             entry["speech"] = speech
+        if kind == "rx":
+            entry["understood"] = ""  # until the brain has it, see `understood`
         with self._chatter_lock:
             self._chatter.append(entry)
             self._saved_chatter.append(entry)
         if self._recording_enabled:
             self.session_note("radio", by_bot=kind == "tx",
                               **{key: value for key, value in entry.items()
-                                 if key != "t"})
+                                 if key not in ("t", "understood")})
         # Attach the call to the aircraft's path, so the map can show *where*
         # the pilot called and *where* the reply came. ATC replies (tx) are
         # pinned to the pilot's last known position.
@@ -1217,6 +1232,25 @@ class MapService:
             if pos is not None:
                 self.tracks.add_comm(key, pos[0], pos[1], map_kind, text,
                                      controller, stamp, ts=event_ts)
+
+    def understood(self, who: str, text: str, understood: str) -> None:
+        """How the bot understood the latest call `text` of `who`.
+
+        People read this one. `text` stays what speech recognition wrote: that
+        is what `cases.py` replays, and what shows us what was misheard. The
+        key is there from the start, as others may be reading the entry now.
+        """
+        with self._chatter_lock:
+            entry = next((e for e in reversed(self._chatter)
+                          if e["kind"] == "rx" and e["who"] == who
+                          and e["text"] == text), None)
+            if entry is None:
+                return
+            entry["understood"] = understood
+        self.tracks.understood(entry["ts"], text, understood)
+        if understood != text and self._recording_enabled:
+            self.session_note("understood", who=who, text=text,
+                              understood=understood)
 
     def _live_position(self, who: str) -> tuple[float, float] | None:
         """Live lat/lon for a pilot (SRS/DCS name), or None."""
@@ -1595,6 +1629,17 @@ def make_handler(service: MapService):
                 body = json.dumps(service.snapshot(), separators=(",", ":")).encode()
                 self._send(200, body, "application/json; charset=utf-8")
                 return
+            if path == "/api/debug":
+                body = json.dumps(service.debug_page.payload(),
+                                  separators=(",", ":")).encode()
+                self._send(200, body, "application/json; charset=utf-8")
+                return
+            if path == "/api/debug/airfield":
+                body = json.dumps(_airspace_payload(
+                    service.airfield, service.basemap, service.brain.runway),
+                    separators=(",", ":")).encode()
+                self._send(200, body, "application/json; charset=utf-8")
+                return
             if path == "/api/debriefs":
                 body = json.dumps({"debriefs": service.list_debriefs()}).encode()
                 self._send(200, body, "application/json; charset=utf-8")
@@ -1603,6 +1648,10 @@ def make_handler(service: MapService):
                 "/": (WEB / "index.html", "text/html; charset=utf-8"),
                 "/map.js": (WEB / "map.js", "text/javascript; charset=utf-8"),
                 "/map.css": (WEB / "map.css", "text/css; charset=utf-8"),
+                "/debug": (WEB / "debug.html", "text/html; charset=utf-8"),
+                "/debug/test": (WEB / "debug_test.html",
+                                "text/html; charset=utf-8"),
+                "/debug.js": (WEB / "debug.js", "text/javascript; charset=utf-8"),
             }
             if path.startswith("/overlays/") and path.endswith(".png"):
                 overlay = OVERLAYS / Path(path).name

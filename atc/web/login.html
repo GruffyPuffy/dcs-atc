@@ -62,7 +62,7 @@
           }),
         });
         if (res.ok) {
-          location.href = '/';
+          location.reload();  // the page that asked for it
           return;
         }
         error.textContent = res.status === 401

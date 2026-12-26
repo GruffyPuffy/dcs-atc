@@ -190,6 +190,9 @@ If the port is already in use the bot logs a warning and keeps running without
 the map. The page also has a collapsible **Chatter** drawer (recent radio
 traffic, filterable by agency) for live debugging.
 
+`http://<host>:8090/debug` is a live debug page for **OpenKneeboard**, turned with
+its next/previous page buttons (see `ATC.md` §13).
+
 ### Debriefs / replay
 
 The bot saves a **debrief per pilot spawn**
@@ -257,9 +260,27 @@ log). Locally, just create the file yourself:
 container and published on port 18443 — see INSTALL.)
 
 A successful login sets a session cookie (24 h). Basic auth still works for
-API clients (`curl -u user:pass ...`). HTTPS is on by default (self-signed
-certificate, generated on first start); `--no-tls` serves plain HTTP for
+API clients (`curl -u user:pass ...`). HTTPS is on by default (a self-signed
+certificate, until you install a real one); `--no-tls` serves plain HTTP for
 LAN testing.
+
+**Live debug page for friends.** After login, *Live debug page* lists everyone who is
+on SRS now, each with a personal link to the [debug page](ATC.md#debug-page-for-openkneeboard):
+`https://<host>:18443/k/<SRS name>-<signature>/debug`. They put it in a Web Dashboard
+tab of OpenKneeboard once; it needs no login, and shows data only while that name is on
+SRS (and two minutes after). Links are made from the name and `atc/.viewer-secret`;
+delete that file and restart the bot to make all of them invalid. The page is the bot's
+own: the viewer passes on that page and its data from `--bot-url` (default
+`http://127.0.0.1:$ATC_MAP_PORT`), and nothing else (`atc/share.py`).
+
+**A real certificate**, without opening port 80 or 443:
+
+    ./scripts/viewer-cert.sh thecave.example.com
+
+It shows a TXT record to add to your DNS, waits for it, and installs the certificate in
+the bot container; the viewer picks it up without a restart. Certificates last 90 days or
+less: run it again (no name needed) in the last 30 days. OpenKneeboard has no way past a
+certificate warning, so an expired one also stops the pages of your friends.
 
 It binds `127.0.0.1` by default — expose it via a reverse proxy or tunnel, or
 pass `--host 0.0.0.0` to face the internet directly (then TLS + strong

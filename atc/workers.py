@@ -123,6 +123,9 @@ class SharedState:
     coach: Callable[[str, str], None] = lambda _who, _note: None
     # Deliver a private trainer state report to that pilot's mission log.
     trainer_info: Callable[[str, str], None] = lambda _who, _report: None
+    # How the brain understood a call: (controller, who, as heard, understood).
+    understood: Callable[[Controller, str, str, str], None] = (
+        lambda _controller, _who, _text, _understood: None)
     # Optional last-resort readback judge. Its result is applied only by a
     # state-checked brain method; it cannot issue clearances or change phase.
     llm_assist: Callable[[InterpretationRequest], Interpretation | None] | None = None
@@ -221,6 +224,7 @@ class ControllerWorker:
             reply = self.shared.brain.handle(
                 text, track, controller=self.controller, traffic=traffic,
                 speaker=who)
+            understood = self.shared.brain.understood
             unparsed_say_again = self.shared.brain.take_unparsed_say_again()
             radio_policy, radio_wait = self.shared.brain.take_radio_policy()
             callsign = self.shared.brain.extract_callsign(text, who)
@@ -320,6 +324,8 @@ class ControllerWorker:
                         InterpretationRequest(text, self.controller.value,
                                               context, candidates),
                     )
+        # Before any answer, so the pilot's own call is echoed first.
+        self.shared.understood(self.controller, who, text, understood)
         if command_assist:
             assist_callsign, state_at_request, request = command_assist
             self.shared.llm_notice(

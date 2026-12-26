@@ -295,6 +295,47 @@ class CallsignRegistry:
                     return name
         return None
 
+    def respell(self, text: str, callsign: str) -> str:
+        """`text` with a misheard spelling of `callsign` written as it is.
+
+        "Cold 1, 1" becomes "Colt 1-1". The flight alone ("Cold 1" from Colt
+        1-1) stays the flight, and other callsigns are left as they are.
+        """
+        num = _number_pattern()
+
+        def written(match: "re.Match") -> str:
+            # With the element number when it has one: "Colt 1, one ship" has not.
+            for heard, rest in ((match.group(0), ""),
+                                (match.group("flight"), match.group("rest") or "")):
+                found = self.extract(heard)
+                if found and (found == callsign
+                              or callsign.startswith(f"{found}-")):
+                    whole = rest or "-" in found or not match.group("rest")
+                    if whole:
+                        return found + rest
+            return match.group(0)
+
+        text = re.sub(rf"\b(?P<flight>[A-Za-z']+[\s,-]*(?:{num})\b)"
+                      rf"(?P<rest>[\s-]*(?:{num})\b)?",
+                      written, text, flags=re.IGNORECASE)
+        name, _, number = callsign.partition(" ")
+        if not number or re.search(rf"\b{re.escape(name)}\b", text, re.IGNORECASE):
+            return text
+
+        # "Add a one" from Adder 1: where the callsign goes, with their number.
+        def resembles(match: "re.Match") -> str:
+            words = re.sub(r"[^a-z]", "", match.group("name").lower())
+            heard = _normalise_number(match.group("num"))
+            if (heard != number.split("-")[0] or words[:1] != name[:1].lower()
+                    or _word_distance(words, name.lower(), 2) > 2):
+                return match.group(0)
+            return f"{name} {heard}"
+
+        spoken = rf"(?P<name>[a-z']+(?:\s+[a-z']+){{0,2}}?)\s+(?P<num>{num})\b"
+        for place in (rf"^{spoken}", rf"\b{spoken}(?=\W*$)"):
+            text = re.sub(place, resembles, text, count=1, flags=re.IGNORECASE)
+        return text
+
     def strip(self, text: str) -> str:
         """Remove every callsign from `text` (replaced with a space).
 
