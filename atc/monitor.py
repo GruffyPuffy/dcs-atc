@@ -342,6 +342,12 @@ class Monitor:
                              f"({ac.player})")
                     self.speak_to_pilot(callsign, land_call,
                                         *RADIO_ANSWER_POLICY)
+                # Broke off without a word: tell them where to go.
+                with self.lock:
+                    rejoin = self.brain.check_flew_away(callsign)
+                if rejoin:
+                    self.log(f"FLEW AWAY: {callsign} ({ac.player})")
+                    self.speak_to_pilot(callsign, rejoin, *RADIO_ANSWER_POLICY)
                 # Altitude bust: above the CTR ceiling while still under
                 # Tower/Ground control (not handed to Control).
                 with self.lock:

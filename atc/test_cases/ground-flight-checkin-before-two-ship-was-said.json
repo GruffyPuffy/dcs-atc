@@ -1,0 +1,314 @@
+{
+  "name": "ground-flight-checkin-before-two-ship-was-said",
+  "why": "The lead calls the wingman on the channel; Ground answered before the wingman could",
+  "source": {
+    "sortie": "Echo 2-1 20261226-184441",
+    "at": "18:52:51",
+    "state": "recorded"
+  },
+  "situation": {
+    "airfield": "Kutaisi",
+    "runway": "25",
+    "wind": "210, 8 knots",
+    "qnh": "2996",
+    "weather": "CAVOK",
+    "bullseye": [
+      42.200013752795,
+      41.641673393038
+    ],
+    "next_climb_angels": 13,
+    "mode": "coach",
+    "solo": false,
+    "active_pilots": [
+      "Adder 1-1",
+      "Echo 2-1",
+      "Echo 2-2"
+    ],
+    "flights": [
+      "Springfield",
+      "Enfield4 F",
+      "Palehorse",
+      "Rattler",
+      "Enfield",
+      "Pontiac",
+      "Apache",
+      "Python",
+      "Heavy",
+      "Dodge",
+      "Devil",
+      "Chevy",
+      "Venom",
+      "Adder",
+      "Colt",
+      "Hawk",
+      "Ford",
+      "Hawg",
+      "Crow",
+      "Echo",
+      "Pig",
+      "Uzi"
+    ],
+    "speaker": "Pilot",
+    "speaker_known": true,
+    "callsign": "Echo 2-1",
+    "agency": "ground",
+    "pilots": {
+      "Echo 2-1": {
+        "origin_ramp": "Ramp South"
+      },
+      "Echo 2-2": {
+        "origin_ramp": "Ramp South"
+      },
+      "Adder 1-1": {
+        "origin_ramp": "Ramp South"
+      }
+    },
+    "track": null,
+    "traffic": [
+      {
+        "callsign": "Kutaisi RSBN",
+        "player": "",
+        "lat": 42.178408347313,
+        "lon": 42.479379674744,
+        "alt_ft": 148.55909222320497,
+        "type": "rsbn_beacon",
+        "heading": 359.99999999999,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi 44X",
+        "player": "",
+        "lat": 42.178540601536,
+        "lon": 42.479199318772,
+        "alt_ft": 148.53528791152857,
+        "type": "Soldier M4",
+        "heading": 0.0,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi IRIS-T-1",
+        "player": "",
+        "lat": 42.180566099452,
+        "lon": 42.480554513983,
+        "alt_ft": 147.67403990518687,
+        "type": "CHAP_IRISTSLM_CP",
+        "heading": 343.99999085007,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi IRIS-T-2",
+        "player": "",
+        "lat": 42.180595351839,
+        "lon": 42.482724413262,
+        "alt_ft": 148.55275942525225,
+        "type": "CHAP_IRISTSLM_STR",
+        "heading": 137.97377496088,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Echo22",
+        "player": "Other 1",
+        "lat": 42.172418848409,
+        "lon": 42.471179511714,
+        "alt_ft": 153.68684383140626,
+        "type": "F-16C_50",
+        "heading": 344.01464675935,
+        "speed_kt": 1.0466061638183902e-05,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "Echo22",
+        "player": "Other 1",
+        "lat": 42.172418848409,
+        "lon": 42.471179511714,
+        "alt_ft": 153.68684383140626,
+        "type": "F-16C_50",
+        "heading": 344.01464675935,
+        "speed_kt": 1.0466061638183902e-05,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "Echo21",
+        "player": "Pilot",
+        "lat": 42.172383808983,
+        "lon": 42.470891587533,
+        "alt_ft": 153.68684383140626,
+        "type": "F-16C_50",
+        "heading": 343.99817137154,
+        "speed_kt": 4.1115454512726025e-06,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "Echo21",
+        "player": "Pilot",
+        "lat": 42.172383808983,
+        "lon": 42.470891587533,
+        "alt_ft": 153.68684383140626,
+        "type": "F-16C_50",
+        "heading": 343.99817137154,
+        "speed_kt": 4.1115454512726025e-06,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "Kutaisi PRMG G 07",
+        "player": "",
+        "lat": 42.176644563674,
+        "lon": 42.468509250639,
+        "alt_ft": 147.67403990518687,
+        "type": "prmg_gp_beacon",
+        "heading": 73.999998115742,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi IRIS-T-7",
+        "player": "",
+        "lat": 42.1776662166,
+        "lon": 42.468429521679,
+        "alt_ft": 147.67403990518687,
+        "type": "Ural-375",
+        "heading": 77.70000044274,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi IRIS-T-5",
+        "player": "",
+        "lat": 42.177300424122,
+        "lon": 42.468275439442,
+        "alt_ft": 147.67403990518687,
+        "type": "CHAP_IRISTSLM_LN",
+        "heading": 47.600002593969,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi IRIS-T-4",
+        "player": "",
+        "lat": 42.177966049677,
+        "lon": 42.468207861839,
+        "alt_ft": 147.67403990518687,
+        "type": "CHAP_IRISTSLM_LN",
+        "heading": 107.70000100208,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Adder11",
+        "player": "Other 2",
+        "lat": 42.17202382674,
+        "lon": 42.467985224436,
+        "alt_ft": 153.62276492720704,
+        "type": "FA-18C_hornet",
+        "heading": 343.98717263072,
+        "speed_kt": 3.056999749916402e-06,
+        "coalition": 2,
+        "category": 0
+      },
+      {
+        "callsign": "Kutaisi IRIS-T-8",
+        "player": "",
+        "lat": 42.18056909199,
+        "lon": 42.49284192101,
+        "alt_ft": 147.67403990518687,
+        "type": "Ural-375",
+        "heading": 46.700002032756,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi IRIS-T-3",
+        "player": "",
+        "lat": 42.180870484997,
+        "lon": 42.492857943875,
+        "alt_ft": 147.67403990518687,
+        "type": "CHAP_IRISTSLM_LN",
+        "heading": 204.00000528089,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi PRMG G 25",
+        "player": "",
+        "lat": 42.178587132476,
+        "lon": 42.494023368572,
+        "alt_ft": 147.67403990518687,
+        "type": "prmg_gp_beacon",
+        "heading": 254.00000890547,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi IRIS-T-6",
+        "player": "",
+        "lat": 42.180418934816,
+        "lon": 42.493653697671,
+        "alt_ft": 147.67403990518687,
+        "type": "CHAP_IRISTSLM_LN",
+        "heading": 278.59999999269,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi PRMG L 25",
+        "player": "",
+        "lat": 42.174602036399,
+        "lon": 42.457293693604,
+        "alt_ft": 143.46898697122404,
+        "type": "prmg_loc_beacon",
+        "heading": 254.00000840362,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      },
+      {
+        "callsign": "Kutaisi PRMG L 07",
+        "player": "",
+        "lat": 42.180647504028,
+        "lon": 42.505404479757,
+        "alt_ft": 147.80073341050132,
+        "type": "prmg_loc_beacon",
+        "heading": 73.999997874487,
+        "speed_kt": 0.0,
+        "coalition": 2,
+        "category": 2
+      }
+    ]
+  },
+  "steps": [
+    {
+      "say": "Echo two",
+      "logged_reply": [
+        "Echo 2-1, Ground."
+      ],
+      "expect": {
+        "silent": true
+      },
+      "also": [
+        "Echo 2",
+        "Echo two, check",
+        "Echo two flight, check in"
+      ]
+    }
+  ]
+}

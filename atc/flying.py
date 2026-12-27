@@ -117,6 +117,7 @@ class Pilot(Scenario):
         self.queued = True  # a wingman: at the runway behind the lead
         self.from_side = 0  # which side of the runway to wait; 0: the usual
         self.landing_read_back = False
+        self.stopped = False  # landed for good, in `flights.rounds`
         self.cleared, self.when_clear = 0.0, False
         self.closest = 99999.0  # least height above the ground, while obeying
         self.park("Ramp South").set_alt(sky.airfield.elevation_ft)

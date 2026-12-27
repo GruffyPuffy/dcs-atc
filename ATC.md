@@ -271,7 +271,7 @@ name, as after a respawn.
 
 | Pilot says (examples) | Intent | Tower replies |
 | --- | --- | --- |
-| "Colt 1" (after a frequency switch) | **flight check-in** | *(silent for a flight that said "two-ship" or more: it is flight-internal, and each wingman answers with their number: "2", "3", "4" …)* A single aircraft gets "Colt 1, Tower." |
+| "Colt 1", "Colt 1, check", "Colt 1 flight" | **flight check-in** | *(silent for a flight, on every channel and every time: it is flight-internal, and each wingman answers with their number: "2", "3", "4" …)* A single aircraft gets "Colt 1, Tower." See §11, Ground |
 | "Ground, Colt 1" / "Tower, Colt 1" / "Kutaisi Tower, Colt 1" | **check-in** | "Colt 1, Ground." / "Colt 1, Tower." (all three agencies answer; the full agency name counts as part of the address) |
 | "Ground, Colt 1, two-ship Hornets on Ramp South" | **check-in + position** (no ATIS) | "Colt 1, Ground, weather is CAVOK. Wind 270, 2 knots, runway 25 in use, QNH 2992." (Ground reads out the weather when the pilot has not listened to ATIS) |
 | "…with information Charlie" | **check-in + ATIS** | "Colt 1, Ground, runway 25 in use, QNH 2992." (the pilot already has the weather from ATIS) |
@@ -281,7 +281,7 @@ name, as after a respawn.
 | "Cleared taxi Sierra Echo and hold short runway 25, Colt 1" | **readback** | *(silent — the next step is the hold-short report)* |
 | "Colt 1, holding short runway 25" | **hold short** (after taxi) | "Colt 1, Ground, contact Tower on channel 7." |
 | "Tower, Colt 1, at runway 25, ready for departure" | **departure** (after taxi/holding) | "Colt 1, Tower, line up and wait runway 25." |
-| "Tower, Colt 1, airborne" / "…wheels up" / "…off the ground" | **departure report** (after takeoff) | "Colt 1, Tower, contact Control on channel 8." ("wheels up" is the MA call; "wheels up on the go" is a touch-and-go report and is **not** matched — see §7) |
+| "Tower, Colt 1, airborne" / "…wheels up" / "…off the ground" | **departure report** (after takeoff) | "Colt 1, Tower, contact Control on channel 8." ("wheels up" is the MA call; "wheels up on the go" is a touch-and-go report, see "The circuit" in §7) |
 | "Tower, Colt 1, ready for departure" (**while an arrival**) | **wrong call** | "Colt 1, Tower, negative, report runway in sight for landing." (never clears a takeoff for a pilot who is inbound/landing) |
 | "Line up and wait 25, Colt 1" | **readback** | *(silent)* — then, once the aircraft is actually **lined up** (at the threshold, pointing down the runway, stationary), the monitor issues the takeoff clearance unprompted. The clearance does **not** follow the readback alone: the pilot has only acknowledged the instruction, they may still be taxiing on. The assigned left or right turnout is spoken; a straight-out departure gets "fly runway heading". |
 | "Control, Colt 1, at 1500 ft" | **departure check-in** | "Colt 1, Control, radar contact, climb to the assigned Angels level (12–18)." |
@@ -840,6 +840,7 @@ being asked. Each fires **once per event** and re-arms when the condition clears
 | --- | --- | --- |
 | **CTR entry** | Enters the CTR without having called inbound | "…entering controlled airspace without clearance. Squawk 4201 and state intentions." |
 | **Go-around** | On final and the runway is occupied | "…go around, runway 25 is occupied." |
+| **Rejoin** | Flew away from an approach without a word (silent for about 12 s first, said once, not after a cleared touch-and-go) | "…rejoin left downwind for runway 25." |
 | **Altitude bust** | Above the CTR ceiling while still under Tower/Ground control (not handed to Control) | "…you are leaving the control zone, contact Control on channel 8." |
 | **Runway incursion** | On the runway (below 50 ft) without a takeoff/landing clearance | "…you are on the runway without clearance, vacate immediately." |
 | **Departure handoff** | A departure is past the runway (Tower phase) | "…contact Control on channel 8." (Tower initiates, unprompted — the pilot need not report "airborne") |
@@ -892,9 +893,8 @@ off, is not covered.
 | After landing | roll out behind each other | Only the lead is told to vacate and contact Ground |
 
 Nobody goes around because of their own wingman or lead: the flight keeps its
-own separation. Somebody else on the runway still sends them around. Wingmen
-within half a mile go around with the lead, on one call; those further behind are
-then on their own, with their own clearances.
+own separation. Somebody else on the runway still sends them around. After a
+go-around or a touch-and-go they are still one flight: see "The circuit" below.
 
 In a four-ship only two line up (MA Takeoff Procedures); #3 and #4 queue on the
 taxiway and roll about 10 seconds apart. The runway stays theirs until the last
@@ -913,6 +913,43 @@ above the ceiling is caught; pilots already talking to Control
 CTR. The incursion check exempts pilots in the `Lineup`/`Departure`/`Airborne`/
 `Landing` phases, who are legitimately on the runway (a departing aircraft
 climbing out over the runway corridor is not an incursion).
+
+### The circuit: touch-and-go, go-around and flights
+
+Radar decides when a clearance is used up; words only make it quicker. The same
+rules hold for a single aircraft and for a flight.
+
+1. The lead talks. The lead's clearance covers the wingmen flying along. A
+   wingman may stay silent, and may always speak for themselves.
+2. A clearance is for one approach. After a landing, a touch-and-go or a
+   go-around it is used up, and the next approach needs a new one.
+3. A touch-and-go can be asked for at any time from the break clearance to final.
+   Runway free: "cleared touch and go". Busy: "roger, touch and go, continue
+   approach" (or "continue approach, runway 25 is occupied"), and the clearance
+   comes by itself when the runway is free.
+4. Not asked for means a full stop. Ask again for each touch-and-go. A go-around
+   does not use up the wish.
+5. Stopping on a touch-and-go clearance, or a touch-and-go on a landing
+   clearance, is fine. Tower follows what the aircraft does.
+6. Going around: say "going around", or nothing. Climb, rejoin the same downwind
+   and get a new clearance. "Going around" after touchdown means "on the go".
+7. A flight stays a flight while they are within 3 miles of each other. The next
+   clearance is "2-ship Echo 2-1" again.
+8. When one lands and one flies on, Tower calls each by their own callsign, also
+   without a word from them. Together again in the air, they are a flight again.
+9. First to final is first, and a flight counts as one. Nobody goes around because
+   of their own flight. For others on the runway the go-around comes only about a
+   mile out.
+10. A low approach is "unable": ask for a touch-and-go, or go around.
+11. Flying away without a word: Tower says once "Echo 2-1, Tower, rejoin left
+    downwind for runway 25." It asks nothing and needs no readback. A flight that
+    goes around together gets one call, to the lead.
+12. When the lead lands and others fly on, the lowest number still flying leads,
+    and Tower counts only those in the air.
+
+A silent wingman without a known callsign (a dynamic slot) cannot be called by
+name, so Tower stays silent to them. Code: `_watch_approach`, `check_flew_away`,
+`_send_around` and `_share_clearance` in `brain.py`. Tests: `tests/test_circuit.py`.
 
 ### Traffic sequencing (players + AI)
 
@@ -1168,14 +1205,19 @@ Tactical 265.00) — the SOP's "contact Stingray on channel 3".
 
 ### Ground
 
-- "Colt 1" (a bare callsign, right after a frequency switch) → **flight
-  check-in**: the controller stays **silent** when the flight has said it is a
-  two-ship or more; a single aircraft is answered (*"Colt 1, Tower."*). Master Arms SOP has the flight
-  check in *as a flight* before addressing the agency — the lead says the flight
-  callsign, each wingman answers with their number ("2" for a 2-ship, "3"/"4"
-  for a 3/4-ship, in digits or words). It is a flight-internal call, so the bot
-  does not answer it (and no longer replies "say again"). A call that names an
-  agency ("Ground, Colt 1") is the *agency* check-in and is answered normally.
+- "Colt 1" (a bare callsign) → **flight check-in**: the controller stays
+  **silent**. Master Arms SOP has the flight check in *as a flight* before
+  addressing the agency: the lead says the flight callsign, and each wingman
+  answers with their number ("2", "3", "4", in digits or words). A call that names
+  the agency ("Ground, Colt 1") is answered normally. A readback still owed is
+  asked for by the usual reminder. A single aircraft is answered (*"Colt 1,
+  Tower."*).
+
+  It is a flight when the lead said "two-ship" or more, when another member of it
+  is online, or when the wingmen counted off: "two", "three" within 20 seconds of
+  the lead's call on the same channel means a 3-ship. What the lead says wins, also
+  "single ship". One gap: a wingman in a dynamic slot whom nobody knows yet. Then
+  the very first "Colt 1" is answered, and after the first count no more.
 - "Ground, Colt 1" → check-in: *"Colt 1, Ground."*
 - "…on Ramp South" (no ATIS info) → *"Colt 1, Ground, weather is CAVOK.
   Wind 270, 2 knots, runway 25 in use, QNH 2992."* (Ground reads out the weather
@@ -1695,6 +1737,8 @@ If a report does not match your live position, the bot **challenges** it and doe
   Squawk 4201 and state intentions." (§6)
 - **Go-around** if the runway is occupied while you are on final:
   "Colt 1, Tower, go around, runway 25 is occupied." (§7)
+- **Rejoin** if you fly away from your approach without a word:
+  "Colt 1, Tower, rejoin left downwind for runway 25." (§7)
 
 ---
 

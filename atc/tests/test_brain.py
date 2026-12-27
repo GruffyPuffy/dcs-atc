@@ -2689,7 +2689,7 @@ def test_touch_and_go_request_is_cleared_and_rearms_next_circuit(brain):
     assert "left-hand circuit" in reply.lower()
     assert pilot.phase == Phase.LANDING
     assert not pilot.cleared_landing
-    assert not pilot.pattern_flown
+    assert pilot.pattern_flown  # still sent around for traffic on the runway
     assert pilot.touch_and_go_pending
     assert pilot.go_around_circuit
     assert not pilot.landing_handoff_announced

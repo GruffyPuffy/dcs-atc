@@ -986,6 +986,83 @@ def touch_and_go(p):
     yield from down(p)
 
 
+TOUCH, OVER, STOP = "touch", "over", "stop"
+
+
+def finish(p, how):
+    """How an approach ends: a touch-and-go, or flying over the runway."""
+    field = p.airfield.elevation_ft
+    if how == TOUCH:
+        yield from p.go(p.runway(0.2), 140, field + 5)
+        yield from p.go(p.runway(0.7), 150, field + 5)
+    else:
+        yield from p.go(p.runway(0.2), 160, field + 400)
+    p.landing_read_back = False
+    yield from p.go(p.runway(2), 200, 1500)
+
+
+def _has_clearance(p):
+    pilot = p.brain._pilot(p.callsign)
+    return pilot.cleared_landing or pilot.touch_and_go_pending
+
+
+def rounds(p, endings, talks):
+    """Circuits from a half-mile final, and at last a landing. `talks` is how
+    often the pilot says what they do. Without a clearance they go around."""
+    endings = list(endings)
+    for _ in range(12):
+        how = endings[0] if endings else STOP
+        if how == TOUCH and random.random() < talks:
+            call(p, random.choice((
+                "Tower, Colt 1, request touch and go",
+                "Tower, Colt 1, on final, touch and go")), T)
+            yield
+        if not _has_clearance(p):
+            how = OVER
+        elif endings:
+            endings.pop(0)
+        if how == STOP:
+            if (yield from land(p)):
+                p.stopped = True
+                yield from vacate(p)
+                return
+            how = OVER
+        if how == OVER and random.random() < talks:
+            call(p, "Tower, Colt 1, going around", T)
+        yield from finish(p, how)
+        if how == TOUCH and random.random() < talks / 2:
+            call(p, random.choice(("Tower, Colt 1, on the go",
+                                   "Tower, Colt 1, going around")), T)
+        yield from circuit(p, reports=random.random() < talks / 2)
+
+
+def circuits(p, endings, talks=0.5):
+    yield
+    yield from come_home(p)
+    yield from pattern(p)
+    yield from rounds(p, endings, talks)
+
+
+def tags_along(p, lead, behind, splits):
+    """A silent wingman: the same way as the lead, some ticks later. When
+    `splits` they do the other thing once: land when the lead flies on, or fly
+    on when the lead lands."""
+    trail, final = [], False
+    while lead.flight is not None or trail:
+        if lead.flight is not None:
+            trail.append((lead.lat, lead.lon, lead.alt, lead.heading,
+                          lead.speed))
+        if len(trail) > behind or lead.flight is None:
+            p.lat, p.lon, p.alt, p.heading, p.speed = trail.pop(0)
+        was, final = final, bool(lead.breaks and p.alt < 900
+                                 and on_final(p, 0.6))
+        if final and not was and splits and random.random() < 0.5:
+            if _has_clearance(p):
+                yield from rounds(p, random.choice(([], [OVER], [TOUCH])), 0)
+                return
+        yield
+
+
 def mayday(p):
     """Calls an emergency on the way in, and lands."""
     yield

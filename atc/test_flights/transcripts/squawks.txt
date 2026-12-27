@@ -1,5 +1,4 @@
 00:22 Colt 2-1 > ground: Colt 2
-00:22   GROUND: Colt 2-1, Ground.
 00:22 Colt 2-2 > ground: 2
 00:22 Colt 2-1 > ground: Ground, Colt 2-1
 00:22   GROUND: Colt 2-1, Ground.
@@ -146,16 +145,11 @@
 38:02 Ford 5-1 > ground: Ford 5-1, runway 25 vacated, requesting taxi to parking
 38:02   GROUND: Ford 5-1, Ground, cleared taxi to Ramp North via Bravo November.
 38:04 Ford 5-1 > ground: Cleared to Ramp North via Bravo November, Ford 5-1
-39:06 * TOWER: Colt 2-1, Tower, wind calm, runway 25, cleared to land.
-39:18 * TOWER: Colt 2-2, Tower, wind calm, runway 25, cleared to land.
+39:06 * TOWER: 2-ship Colt 2-1, Tower, wind calm, runway 25, cleared to land.
 39:18 Colt 2-1 > tower: Runway 25, cleared to land, Colt 2-1
-39:42 * TOWER: Colt 2-2, read back the clearance.
 40:16 * TOWER: Colt 2-1, Tower, vacate left.
 40:16 Colt 2-1 > tower: vacate left, Colt 2-1
 40:16   TOWER: Colt 2-1, Tower, contact Ground on channel 6.
-40:28 * TOWER: Colt 2-2, Tower, vacate left.
-40:52 * TOWER: Colt 2-2, read back the clearance.
-41:00 * TOWER: Colt 2-2, Tower, contact Ground on channel 6.
 41:02 Colt 2-1 > tower: Colt 2, channel 6, push
 41:04 Colt 2-1 > ground: Colt 2
 41:04 Colt 2-2 > ground: 2

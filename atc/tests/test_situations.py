@@ -153,7 +153,7 @@ def test_recorded_situation_replays_to_the_same_reply(
     path, spoken, service = _fly_one_call(brain, airfield, tmp_path,
                                           monkeypatch)
     # The runway is blocked, so the reply depends on state, wind and traffic.
-    assert "go around" in spoken
+    assert "continue approach" in spoken
     call, = cases.load_calls(path)
     assert call.exact
     state = call.situation["pilots"]["Colt 1-1"]

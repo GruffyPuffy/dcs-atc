@@ -1,5 +1,4 @@
 00:02 Colt 1-1 > ground: Colt 1
-00:02   GROUND: Colt 1-1, Ground.
 00:02 Colt 1-2 > ground: 2
 00:02 Colt 1-1 > ground: Ground, Colt 1-1
 00:02   GROUND: Colt 1-1, Ground.

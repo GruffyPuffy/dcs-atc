@@ -27,6 +27,7 @@ CHECKS = [
     ("on_ctr_event", G, RADIO_EMERGENCY_POLICY),
     ("check_final", G, RADIO_EMERGENCY_POLICY),
     ("check_landing_clearance", G, RADIO_ANSWER_POLICY),
+    ("check_flew_away", G, RADIO_ANSWER_POLICY),
     ("check_altitude", G, RADIO_EMERGENCY_POLICY),
     ("check_incursion", G, RADIO_EMERGENCY_POLICY),
     ("check_runway_clear", T, RADIO_ANSWER_POLICY),

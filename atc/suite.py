@@ -31,10 +31,11 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import flights
 import simulator
 from airspace import Airspace, bearing_distance
 from airtime import Call, on_the_air
-from brain import Controller
+from brain import Controller, Phase
 from monitor import TICK_S
 
 RUNWAYS = ("25", "07")
@@ -68,6 +69,7 @@ class Rules:
         self.broken: list[str] = []
         self.cleared: dict[str, tuple[str, float]] = {}
         self.rolled: set[str] = set()  # used the runway they were given
+        self.on_final: set[str] = set()  # came down the final for it
         self.sent_around: dict[str, float] = {}
         self.said: dict[tuple, list[float]] = defaultdict(list)
         self.warned: dict[str, float] = {}  # of terrain
@@ -104,6 +106,11 @@ class Rules:
                 and field.is_established_final(p.lat, p.lon, p.heading,
                                                self.sim.brain.runway))
 
+    def _flew_over(self, p) -> bool:
+        """Past the middle of the runway and in the air: that was it."""
+        return (p.alt - self.sim.airfield.elevation_ft > 200
+                and flights._along(p) > 0.7)
+
     # ---- the rules ----
 
     def heard(self, heard) -> None:
@@ -122,6 +129,9 @@ class Rules:
             self.cleared.pop(who, None)
         if "terrain ahead" in text:
             self.warned[who] = now
+        if "rejoin" in text:  # they said so themselves
+            self.sent_around[next((p.callsign for p in self.sim.pilots
+                                   if text.startswith(p.callsign)), who)] = now
         if "go around" in text:
             self.sent_around[who] = now
             if "-ship " in text:  # and those on the wing go with the lead
@@ -135,6 +145,7 @@ class Rules:
             self._runway_is_theirs(pilot, clearance[0])
             self.cleared[who] = clearance[0], now
             self.rolled.discard(who)
+            self.on_final.discard(who)
         # Nobody is asked to be on two frequencies.
         if heard.tick is not None:
             tick, agency = self.by_radar.get(who, (None, None))
@@ -160,7 +171,8 @@ class Rules:
                 self.fail(f"{what} is on the runway")
             elif name in self.cleared:
                 self.fail(f"{what} was told {self.cleared[name][0]!r}")
-            elif ("land" not in clearance and self._short_final(other)
+            elif (not re.search("land|touch", clearance)
+                  and self._short_final(other)
                   and self.sim.clock.now - self.sent_around.get(name, 0) > 60):
                 self.fail(f"{what} is on short final")
 
@@ -171,7 +183,10 @@ class Rules:
             on_runway = pilot is not None and self._on_runway(pilot)
             if on_runway:
                 self.rolled.add(who)
+            if pilot is not None and self._short_final(pilot):
+                self.on_final.add(who)
             if (pilot is None or who in self.rolled and not on_runway
+                    or who in self.on_final and self._flew_over(pilot)
                     or self.sim.clock.now - since > 600):
                 del self.cleared[who]
 
@@ -191,7 +206,8 @@ class Rules:
         does no older clearance follow it?"""
         atc = [call for call in on_the_air(self.calls) if not call.pilot]
         latest = (URGENT_LATE_FORMATIONS_S
-                  if getattr(self.sim, "scenario", "") == "random_formations"
+                  if getattr(self.sim, "scenario", "") in (
+                      "random_formations", "random_circuits")
                   else URGENT_LATE_S)
         for urgent in (call for call in atc if call.emergency):
             minutes, seconds = divmod(
@@ -209,6 +225,12 @@ class Rules:
     def end(self) -> list[str]:
         self._airtime()
         self.broken += [f"PROBLEM {p}" for p in self.sim.problems]
+        for pilot in self.sim.pilots:
+            state = self.sim.brain.pilots.get(pilot.callsign)
+            if pilot.stopped and state and state.phase in (
+                    Phase.INBOUND, Phase.LANDING):
+                self.broken.append(f"{pilot.callsign} landed, and Tower does "
+                                   "not know it")
         if self.clean:
             for pilot in self.sim.pilots:
                 ramp = self.sim.airfield.nearest_parking_area(
@@ -268,14 +290,17 @@ def jobs_for(names, runways=RUNWAYS):
 def random_jobs(seeds, runway=None):
     """Random traffic; every third with bad radios, every third in a fight.
     And for every fourth seed one more flight, with formations in it,
-    and for another fourth with callsigns by squawk."""
+    for another fourth with callsigns by squawk, and for another with
+    touch-and-goes and go-arounds."""
     kinds = ("random_mumbled", "random_traffic", "random_combat")
     return [(kinds[seed % 3],
              runway or RUNWAYS[seed % 2], seed) for seed in seeds] + [
         ("random_formations", runway or RUNWAYS[seed // 4 % 2], seed)
         for seed in seeds if seed % 4 == 0] + [
         ("random_squawks", runway or RUNWAYS[seed // 4 % 2], seed)
-        for seed in seeds if seed % 4 == 1]
+        for seed in seeds if seed % 4 == 1] + [
+        ("random_circuits", runway or RUNWAYS[seed // 4 % 2], seed)
+        for seed in seeds if seed % 4 == 2]
 
 
 def main(argv=None) -> int:

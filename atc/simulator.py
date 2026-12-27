@@ -1049,6 +1049,37 @@ def random_squawks(sim):
             for pilot, flight in _by_squawk(sim, traffic, slots)]
 
 
+def random_circuits(sim):
+    """One or two flights of one to three ships who touch and go, go around
+    and land, with and without words, and others who come and go."""
+    pick, traffic = random.choice, []
+    for name in random.sample(("Hawg 8", "Viper 9"), random.randint(1, 2)):
+        miles = random.uniform(28, 48)
+        lead, *wings = [_inbound(sim, f"{name}-{n}", _side(sim), miles)
+                        for n in range(1, random.randint(1, 3) + 1)]
+        if wings:
+            lead.wing, lead.wings = wings[0], wings
+        endings = [pick((flights.TOUCH, flights.OVER))
+                   for _ in range(random.randint(1, 3))]
+        traffic.append((lead, flights.circuits(lead, endings,
+                                               pick((0, 0.5, 1)))))
+        gap = pick((1, 3, 5, 8))
+        traffic += [(wing, flights.tags_along(
+            wing, lead, gap * n, random.random() < 0.6))
+            for n, wing in enumerate(wings, 1)]
+    for name in random.sample(("Dodge 4-1", "Ford 5-1", "Pontiac 6-1"),
+                              random.randint(0, 2)):
+        if random.random() < 0.5:
+            p = _inbound(sim, name, _side(sim), random.uniform(30, 60))
+            traffic.append((p, flights.arrival(p)))
+        else:
+            p = _parked(sim, name)
+            traffic.append((p, flights.later(
+                p, random.uniform(0, 500),
+                flights.departure_when(p, lambda: True))))
+    return traffic
+
+
 def random_traffic(sim):
     """Three to six flights of any kind at any time, some of them careless."""
     pick, chance = random.choice, random.random
@@ -1093,7 +1124,8 @@ SCENARIOS = {scenario.__name__: scenario for scenario in
               rush_hour, two_ship, formation, three_ship, three_ship_talks, both_sides, touch_and_go, mayday, wind_shift, radar_lost,
               quits_on_final, dogfight, strike, wrong_radio, bad_radio,
               squawks, random_squawks, random_traffic,
-              random_mumbled, random_combat, random_formations)}
+              random_mumbled, random_combat, random_formations,
+              random_circuits)}
 SCENARIOS |= {path.stem: recorded.scenario(path)
               for path in sorted(recorded.FLIGHTS.glob("*.json"))}
 
