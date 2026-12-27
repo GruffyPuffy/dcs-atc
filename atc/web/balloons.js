@@ -35,8 +35,10 @@ function issueOf(call) {
 }
 
 // Time to read it, in seconds.
-const readingTime = (call) => Math.min(12, Math.max(4,
-  2.5 + (call.understood || call.text).length * 0.07));
+const TALK_LONGEST_S = 30;
+const readingTime = (call) => Math.max(Math.min(12, Math.max(4,
+  2.5 + (call.understood || call.text).length * 0.07)), Math.min(TALK_LONGEST_S,
+  call.sound ? secondsOf(call) + 1 : 0));  // while one hears it
 
 // Whose call it is, or who ATC talks to. Who flew twice is "Adder 1-1 (2)", and
 // has a flight of their own.
@@ -64,7 +66,7 @@ function talkNow(t) {
   const found = new Map();
   for (let i = said - 1; i >= 0 && found.size < TALK_MAX; i--) {
     const call = calls[i];
-    if (t - call.ts > 12 * playback.stretch) break;
+    if (t - call.ts > TALK_LONGEST_S * playback.stretch) break;
     const speaker = `${TALK_KINDS[call.kind]} ${call.callsign || call.who}`;
     if (!found.has(speaker)) found.set(speaker, call);
   }
@@ -90,6 +92,7 @@ function makeBalloon(call) {
   el.querySelector('b').textContent = who;
   el.querySelector('span').textContent = more;
   el.querySelector('i').textContent = `#${talkNumbers.get(call)}`;
+  if (call.sound) el.querySelector('header').append(hearButton(call));
   el.querySelector('p').textContent = call.understood || call.text;
   const issue = issueOf(call);
   if (ISSUES[issue]) {
@@ -366,7 +369,7 @@ function stepTalk(way, atOnce = false, issues = false) {
   const under = trip;
   setPlaying(false);  // this ends the trip too
   playback.stretch = 3;  // no hurry: the calls before it stay longer
-  if (under && way > 0) { goTo(under.to); return; }
+  if (under && way > 0) { goTo(under.to); syncSound(); return; }
   const calls = talkInLog().filter((c) => !issues || issueOf(c));
   const t = playback.now ?? -Infinity;
   const call = way > 0 ? calls.find((c) => c.ts > t)
@@ -379,7 +382,10 @@ function stepTalk(way, atOnce = false, issues = false) {
       (call.ts - from) / STEP_SPEED * 1000));
     trip = { from, to: call.ts, began: performance.now(), ms };
     requestAnimationFrame(travel);
-  } else goTo(call.ts);
+  } else {
+    goTo(call.ts);
+    if (!atOnce) syncSound();  // a held key rushes through
+  }
   bringIntoView(call);
 }
 
@@ -387,7 +393,7 @@ function travel(at) {
   if (!trip) return;
   const { from, to, began, ms } = trip;
   const part = Math.min(1, Math.max(0, (at - began) / ms));
-  if (part === 1) { trip = null; goTo(to); return; }
+  if (part === 1) { trip = null; goTo(to); syncSound(); return; }
   goTo(from + (to - from) * part * part * (3 - 2 * part));  // starts and ends softly
   requestAnimationFrame(travel);
 }

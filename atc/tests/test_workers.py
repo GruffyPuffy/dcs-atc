@@ -12,7 +12,7 @@ def _shared(brain, spoken, log):
     return SharedState(
         brain=brain, lock=threading.RLock(),
         track_for=lambda who: None,
-        transcribe=lambda pcm, who, dur, ctrl: pcm.decode(),
+        transcribe=lambda pcm, *_: pcm.decode(),
         speak=lambda text, freq, voice=None, controller=None, **_kw:
             spoken.append((controller, freq, text)),
         log=log.append,
@@ -326,7 +326,7 @@ def test_worker_survives_bad_transcription(brain):
     spoken, log = [], []
     shared = _shared(brain, spoken, log)
 
-    def boom(pcm, who, dur, ctrl):
+    def boom(*_):
         raise RuntimeError("stt exploded")
 
     shared.transcribe = boom
@@ -336,7 +336,7 @@ def test_worker_survives_bad_transcription(brain):
     worker.queue.join()
     assert any("error" in line for line in log)
     # worker is still alive and can process the next item
-    shared.transcribe = lambda pcm, who, dur, ctrl: pcm.decode()
+    shared.transcribe = lambda pcm, *_: pcm.decode()
     worker.submit("PilotA", b"Tower, Colt 1, ready for departure", 2.0)
     worker.queue.join()
     assert spoken

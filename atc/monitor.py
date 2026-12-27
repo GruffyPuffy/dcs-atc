@@ -19,6 +19,7 @@ from brain import (Controller, RADIO_ANSWER_POLICY, RADIO_EMERGENCY_POLICY,
                    RADIO_NORMAL_POLICY)
 from situation import capture as capture_situation
 from state_client import slot_callsign
+from voice_recorder import OFF_TEXT, ON_TEXT
 
 TICK_S = 2.0
 # How long Control waits for a check-in after Tower's handoff.
@@ -54,7 +55,7 @@ class Monitor:
                  speak_to_pilot, freq_for, working_controller, play_wav,
                  trainer_info_to_player, radio_setup_lines, map_service=None,
                  topgun_on=False, topgun_bust_clip=None,
-                 tower_position=lambda: None):
+                 tower_position=lambda: None, recorder=None):
         self.brain = brain
         self.lock = lock
         self.state = state  # None when the DCS bridge is disabled
@@ -79,6 +80,8 @@ class Monitor:
         self._bust_watch = topgun.BustWatch()
         self._sent_to_control: dict[str, float] = {}  # callsign -> when
         self.greeted: set[str] = set()  # players already sent the radio setup
+        self.recorder = recorder  # voice_recorder.py; None: there is none
+        self.told_rec: set[str] = set()  # players who know that REC is on
         self.seen_players: set[str] = set()
         self.seen_units: dict[str, str] = {}
 
@@ -147,6 +150,23 @@ class Monitor:
             self.speak(call, freq=self.freq_for(Controller.GROUND),
                        controller=Controller.GROUND, callsign=name)
 
+    def _tell_recording(self, online: set[str]) -> None:
+        """Tell who does not know it yet that REC was turned on, or off."""
+        if self.recorder is None:
+            return
+        on = self.recorder.on
+        for player in sorted(online):
+            if (player in self.told_rec) == on:
+                continue
+            try:
+                sent = self.state.message(ON_TEXT if on else OFF_TEXT, player=player,
+                                          duration=30.0, mission=True)
+            except (OSError, RuntimeError):
+                return  # bridge down; retry next tick
+            if sent:
+                (self.told_rec.add if on else self.told_rec.discard)(player)
+                self.log(f"REC {'on' if on else 'off'}: told {player}")
+
     def tick(self) -> None:
         """Run every check once, for every player."""
         self._seen = None
@@ -197,6 +217,7 @@ class Monitor:
                 self.seen_players.discard(name)
                 self.seen_units.pop(name, None)
                 self.greeted.discard(name)
+                self.told_rec.discard(name)
                 if self.map_service is not None:
                     self.map_service.end_spawn(name)
             for ac in players:
@@ -259,6 +280,7 @@ class Monitor:
                             self.greeted.add(ac.player)
                     except (OSError, RuntimeError):
                         pass  # bridge down; retry next tick
+            self._tell_recording(online)
             # Record the debrief trail whether or not the map page is open,
             # so a completed sortie is saved even with no browser polling.
             if self.map_service is not None:

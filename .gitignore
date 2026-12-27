@@ -35,6 +35,8 @@ atc/debrief/
 
 # Web-driven restart state file (written by the map, read by run_server.sh)
 atc/.control
+# REC is on (written by the map, read by the bot)
+atc/.rec
 
 # Viewer credentials (user/password accounts for the public viewer)
 atc/.viewer-auth.json

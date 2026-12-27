@@ -133,6 +133,7 @@ from map_server import (DEBRIEF_DIR, OVERLAYS, WEB, _airspace_payload,
                         _basemap_payload, _debrief_slug, saved_debriefs,
                         storage_warning, TrackHistory)
 from share import DebugShare
+from voice_recorder import FOLDER as VOICE_FOLDER, NAME as VOICE_NAME
 
 MS_TO_KT = 1.943844  # DCS weather is m/s; the map shows knots (same as bot)
 # How long the newest-debrief scan result may be reused (see newest_debrief).
@@ -397,6 +398,20 @@ def debrief_snapshot(path: Path, airfield, basemap: str | None) -> dict:
     return session_snapshot([path], airfield, basemap)
 
 
+def _with_sound(entry: dict, folder: Path) -> dict:
+    """A call that was recorded is shown from when it began on the air, so that
+    sound and balloon go together. Without its file it is a call like the others."""
+    if not entry.get("sound") or _voice_file(entry["sound"], folder) is None:
+        return {key: value for key, value in entry.items() if key != "sound"}
+    return dict(entry, ts=entry.get("said_at") or entry.get("ts"))
+
+
+def _voice_file(name: str, debrief_dir: Path) -> Path | None:
+    """The recording with this name, if it is still there."""
+    path = debrief_dir / VOICE_FOLDER / str(name)
+    return path if VOICE_NAME.fullmatch(str(name)) and path.is_file() else None
+
+
 def _merge(paths: list[Path]) -> tuple[list[dict], list[dict], dict]:
     """Aircraft, radio log and training tasks of these flights together.
 
@@ -423,13 +438,15 @@ def _merge(paths: list[Path]) -> tuple[list[dict], list[dict], dict]:
         for mark in TrackHistory.read_debug_markers(path):
             # Said once, and saved with everybody who was there. Whose it is, is
             # only known when there was one.
+            mark = _with_sound(mark, path.parent)
             at = _called_at(mark, path.name)
             note = log.setdefault(("mark", mark.get("guid")), {
                 "kind": "debug", "controller": "mark", "who": "DEBUG",
                 "freq": 0.0, "text": mark.get("note") or "Look at this",
                 "t": mark.get("t") or "", "ts": at, "at": at, "flights": [],
                 "guid": mark.get("guid"), "callsign": mark.get("callsign") or "",
-                "lat": mark.get("lat"), "lon": mark.get("lon")})
+                "lat": mark.get("lat"), "lon": mark.get("lon"),
+                **({"sound": mark["sound"]} if "sound" in mark else {})})
             if note["flights"] and path.name not in note["flights"]:
                 note["callsign"] = ""
             if note["lat"] is None:
@@ -440,6 +457,7 @@ def _merge(paths: list[Path]) -> tuple[list[dict], list[dict], dict]:
             # hides it until "debug" is ticked.
             if str(entry.get("kind")).startswith("llm"):
                 entry = dict(entry, controller="debug")
+            entry = _with_sound(entry, path.parent)
             # A call that is in the files of two pilots was made once.
             at = _called_at(entry, path.name)
             key = at, entry.get("kind"), entry.get("who"), entry.get("text")
@@ -822,6 +840,13 @@ def make_handler(service: "ViewerService"):
                      "warning": storage_warning(service.debrief_dir)}).encode(),
                     "application/json; charset=utf-8")
                 return
+            if path.startswith("/api/voice/"):
+                sound = _voice_file(path[len("/api/voice/"):], service.debrief_dir)
+                if sound is None:
+                    self.send_error(404)
+                    return
+                self._send(200, sound.read_bytes(), "audio/ogg")
+                return
             if path.startswith("/api/session/"):
                 self._session(path[len("/api/session/"):])
                 return
@@ -861,6 +886,7 @@ def make_handler(service: "ViewerService"):
                 "/help": (WEB / "help.html", "text/html; charset=utf-8"),
                 "/viewer.js": (WEB / "viewer.js", "text/javascript; charset=utf-8"),
                 "/balloons.js": (WEB / "balloons.js", "text/javascript; charset=utf-8"),
+                "/sound.js": (WEB / "sound.js", "text/javascript; charset=utf-8"),
                 "/playback.js": (WEB / "playback.js", "text/javascript; charset=utf-8"),
             }
             if path.startswith("/help/") and path.endswith(".webp"):

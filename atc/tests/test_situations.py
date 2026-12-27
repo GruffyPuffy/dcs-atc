@@ -134,7 +134,7 @@ def _fly_one_call(brain, airfield, tmp_path, monkeypatch):
     log, spoken = [], []
     shared = SharedState(
         brain=brain, lock=threading.RLock(), track_for=lambda who: track,
-        transcribe=lambda pcm, who, dur, ctrl: pcm.decode(),
+        transcribe=lambda pcm, *_: pcm.decode(),
         speak=lambda text, *a, **k: spoken.append(text), log=log.append,
         traffic=lambda: [blocker],
         record_situation=service.record_situation)
@@ -194,7 +194,7 @@ def test_failing_snapshot_never_stops_the_reply(brain):
 
     shared = SharedState(
         brain=brain, lock=threading.RLock(), track_for=lambda who: None,
-        transcribe=lambda pcm, who, dur, ctrl: pcm.decode(),
+        transcribe=lambda pcm, *_: pcm.decode(),
         speak=lambda text, *a, **k: spoken.append(text), log=log.append,
         record_situation=broken)
     ControllerWorker(Controller.TOWER, 270_000_000, shared)._handle(

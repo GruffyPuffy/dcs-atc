@@ -82,6 +82,7 @@ class SrsClient:
         self._decoders: dict[str, tuple[object, object]] = {}
         self._tx_queue: list[tuple[float, list[bytes], float, bool]] = []
         self._tx_metadata: dict[int, tuple[str, float]] = {}
+        self._tx_on_air: dict[int, object] = {}  # see `transmit`
         self._tx_lock = threading.Lock()
         self._tx_not_before: dict[float, float] = {}
         self._clearance_ended: dict[str, float] = {}  # callsign -> when
@@ -92,6 +93,8 @@ class SrsClient:
 
         # Active PCM is isolated by frequency and SRS source GUID.
         self.audio: dict[tuple[float, str], list[bytes]] = {}
+        # The same as it came in, for the recorder.
+        self._packets: dict[tuple[float, str], list[bytes]] = {}
         # The UDP reader appends packets while the watchdog closes streams.
         # Protect all receive-stream maps as one state transition.
         self._rx_lock = threading.Lock()
@@ -102,6 +105,8 @@ class SrsClient:
         self._squawks: dict[str, dict] = {}  # and transponders()
         self.on_transmission_start = None  # callable(freq, client_name)
         self.on_transmission_end = None  # callable(freq, client_name, pcm, duration)
+        # callable(freq, client_name, opus_packets, duration), just before it
+        self.on_transmission_packets = None
         self.on_tx_event = None  # callable(event, freq, label, elapsed_seconds)
 
         self._stream_start: dict[float, float] = {}
@@ -249,12 +254,14 @@ class SrsClient:
                         "Name", source_guid[:8] or "?")
                     self._source_stream_client[stream] = name
                     self.audio[stream] = []
+                    self._packets[stream] = []
                     if key not in self._stream_start:
                         self._stream_start[key] = now
                 else:
                     name = self._source_stream_client.get(stream, "?")
                 self._source_last_rx[stream] = now
                 self.audio[stream].append(pcm)
+                self._packets[stream].append(packet["audio_part1_bytes"])
             self._cancel_tx_wait(key)
             if is_new_stream and self.on_transmission_start:
                 self.on_transmission_start(key, name)
@@ -293,12 +300,19 @@ class SrsClient:
                 self._source_last_rx.pop(stream, None)
                 name = self._source_stream_client.pop(stream, "?")
                 pcm = b"".join(self.audio.pop(stream, []))
-                completed.append((freq, name, pcm, now - start))
+                packets = self._packets.pop(stream, [])
+                completed.append((freq, name, pcm, now - start, packets))
                 if not any(active_freq == freq
                            for active_freq, _guid in self._source_stream_start):
                     self._stream_start.pop(freq, None)
-        if self.on_transmission_end:
-            for freq, name, pcm, duration in completed:
+        for freq, name, pcm, duration, packets in completed:
+            if self.on_transmission_packets:
+                try:
+                    self.on_transmission_packets(freq, name, packets, duration)
+                except Exception:
+                    print(f"[srs] error recording {name}; continuing")
+                    traceback.print_exc()
+            if self.on_transmission_end:
                 try:
                     self.on_transmission_end(freq, name, pcm, duration)
                 except Exception:
@@ -399,8 +413,9 @@ class SrsClient:
     def transmit(self, pcm_48k: bytes, freq_hz: float,
                  wait_after: float = NORMAL_TX_GAP_SECONDS,
                  emergency: bool = False, label: str = "",
-                 to: str = "") -> None:
+                 to: str = "", on_air=None) -> None:
         """Queue 48 kHz s16 mono PCM for transmission on freq_hz (AM).
+        `on_air(packets)` is called when it goes out, if it ever does.
         Encodes to 40 ms opus frames (3840 bytes PCM each, like the SRS
         ExternalAudioClient); the TX thread paces them at 40 ms.
         A fresh encoder per transmission: flushing (encode(None)) closes an
@@ -435,6 +450,8 @@ class SrsClient:
             self._tx_queue.append((freq_hz, packets, max(0.0, wait_after),
                                    emergency))
             self._tx_metadata[id(packets)] = (label, queued_at)
+            if on_air:
+                self._tx_on_air[id(packets)] = on_air
         self._notify_tx_event("queued", freq_hz, label, 0.0)
 
     def _overtaken(self, label: str, to: str, now: float) -> bool:
@@ -453,6 +470,7 @@ class SrsClient:
                 queued = self._tx_metadata.get(id(item[1]), ("", 0.0))[0]
                 if to in queued and _RUNWAY_CLEARANCE.search(queued):
                     self._tx_metadata.pop(id(item[1]))
+                    self._tx_on_air.pop(id(item[1]), None)
                 else:
                     keep.append(item)
             self._tx_queue[:] = keep
@@ -514,9 +532,16 @@ class SrsClient:
             with self._tx_lock:
                 label, queued_at = self._tx_metadata.pop(
                     id(packets), ("", time.monotonic()))
+                on_air = self._tx_on_air.pop(id(packets), None)
             tx_started = time.monotonic()
             self._notify_tx_event("start", freq_hz, label,
                                   max(0.0, tx_started - queued_at))
+            if on_air:
+                try:
+                    on_air(packets)
+                except Exception:
+                    print("[srs] error recording a transmission; continuing")
+                    traceback.print_exc()
             freq_part = struct.pack("<dBB", float(freq_hz), 0, 0)  # AM, no encryption
             started = tx_started
             for n, opus in enumerate(packets):

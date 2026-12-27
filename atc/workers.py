@@ -112,7 +112,8 @@ class SharedState:
     brain: AtcBrain
     lock: threading.RLock
     track_for: Callable[[str], AircraftTrack | None]
-    transcribe: Callable[[bytes, str, float, Controller], str]
+    # (pcm, who, duration, controller, recording), see `submit`
+    transcribe: Callable[[bytes, str, float, Controller, dict | None], str]
     speak: Callable[..., None]
     log: Callable[[str], None]
     debug: Callable[[str], None] = lambda _line: None
@@ -156,14 +157,15 @@ class ControllerWorker:
         self._thread.start()
 
     def submit(self, who: str, pcm: bytes, duration: float,
-               start_track=None) -> None:
+               start_track=None, recording: dict | None = None) -> None:
         """Enqueue a finished transmission (called from the SRS rx thread).
 
         `start_track` is the aircraft's position at key-up (captured by the
         SRS client on transmission start); parse-time snapshots lag the spoken
         position by the whole Whisper pass, so the brain prefers this one.
+        `recording` is its file and when it began (voice_recorder.py), if any.
         """
-        self.queue.put((who, pcm, duration, start_track))
+        self.queue.put((who, pcm, duration, start_track, recording))
 
     def _run(self) -> None:
         while True:
@@ -202,9 +204,11 @@ class ControllerWorker:
                               radio_wait=radio_wait)
 
     def _handle(self, who: str, pcm: bytes, duration: float,
-                start_track: object = None) -> None:
+                start_track: object = None,
+                recording: dict | None = None) -> None:
         tag = f"{self.controller.value}@{self.freq_hz / 1e6:.3f}"
-        text = self.shared.transcribe(pcm, who, duration, self.controller)
+        text = self.shared.transcribe(
+            pcm, who, duration, self.controller, recording)
         if text == UNHEARD:
             self._unheard(who, duration)
             return

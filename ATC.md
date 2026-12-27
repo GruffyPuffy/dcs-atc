@@ -1865,6 +1865,28 @@ Each agency has a **checkbox filter** (Ground / Tower / Control / ATIS), so you
 can hide the ATIS spam and watch just the controller you care about. The log
 keeps the last 200 events.
 
+### REC: save what is said
+
+The **REC** button on the map page (8090, nowhere else) saves the calls of the pilots and of ATC
+as sound, for the replay in the viewer and for debugging. It is off by default, stays
+on until somebody turns it off, and a restart of the bot keeps it. While it is on, the
+button is red: "REC since 19:02 · 34 calls saved".
+
+- Everybody in the game gets a text when it is turned on or off, and so does who joins
+  while it is on. It asks who does not want it to leave, or not to call ATC. There is
+  no choice per pilot, and no check that the text was read. Who is on SRS without an
+  aircraft is recorded, but gets no text.
+- Every pilot call on the ATC channels is saved, also one that the bot did not
+  understand or use. ATC is saved as it was sent, so a later change of voice or speed
+  does not matter; a call that was cancelled before it went on the air has no sound.
+  ATIS is text only.
+- One small Ogg file per call in `atc/debrief/voice/`, about 3.5 KB for each second,
+  named after the time and the SRS name (`20261227-190233-417_maverick.ogg`,
+  `..._atc-tower.ogg`). The packets are those of SRS, not encoded again (`voice_recorder.py`). Nothing is
+  deleted by itself.
+- To remove somebody's voice, delete their files; the text of the call stays:
+  `docker exec dcs-atc-bot sh -c 'rm /data/atc/src/atc/debrief/voice/20261227-*_maverick.ogg'`
+
 ### Debug page for OpenKneeboard
 
 `http://<host>:8090/debug` shows live what ATC thinks of each pilot, for a
@@ -2041,9 +2063,16 @@ or goes to any moment (`web/playback.js`):
   log;
 - **Copy link** gives a link to that moment, for others with a login.
 
-All times are those of the reader's own clock. There is no sound, and no AI traffic: neither
-is saved. Sessions from before 29 November 2026 have no times on their paths, and
-so no time bar.
+A session that was recorded (see *REC* above) has a **Sound** button. The calls with
+sound have a loudspeaker in the log and in the balloon. One hears it when playing
+at x1, when going from call to call, and with a click on the call or the loudspeaker;
+faster than x1 there is no sound. Such a call is shown from when it began on the
+air, others from when the bot had understood or decided them. (`web/sound.js`, `/api/voice/<file>`,
+only after login.)
+
+All times are those of the reader's own clock. AI traffic is not saved, so not
+shown. Sessions from before 29 November 2026 have no times on their paths, and so no
+time bar.
 
 ### Chart overlay (georeferenced kneeboard)
 

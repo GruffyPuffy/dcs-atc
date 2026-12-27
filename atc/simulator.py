@@ -234,7 +234,7 @@ class Simulation(Sky):
         self.service.session_note("problem", text=line)
         self._note(f"PROBLEM: {line}")
 
-    def _heard_by_atc(self, pcm, who, duration, controller):
+    def _heard_by_atc(self, pcm, who, duration, controller, _recording=None):
         text = pcm.decode()
         self.service.log_chatter("rx", self.frequencies[controller], who, text,
                                  controller.value)

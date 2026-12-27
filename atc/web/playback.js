@@ -20,6 +20,7 @@ const playback = {
   followed: null,   // the flight pointed at in the list
   tracked: null,    // the flight the map stays with
   skip: false,      // play fast through the silence
+  sound: true,      // the voices, see sound.js
 };
 
 // How many of `items` (in the order of time) had happened at `t`.
@@ -200,6 +201,7 @@ function markLog(t) {
     rows[i].dataset.number = talkNumbers.get(calls[i]) || '';
     const issue = isTalk(calls[i]) && issueOf(calls[i]);
     if (issue) rows[i].dataset.issue = issue;
+    rows[i].classList.toggle('sound', Boolean(calls[i].sound));
     rows[i].classList.toggle('later', t !== null && i >= said);
     rows[i].classList.toggle('now', rows[i] === current);
   }
@@ -320,6 +322,7 @@ function wantedRate() {
 
 function setPlaying(on) {
   trip = null;
+  if (!on) hush();
   if (on === playback.playing) return;
   playback.playing = on;
   if (on) playback.stretch = playback.speed;
@@ -332,6 +335,7 @@ function setPlaying(on) {
   if (playback.now === null || playback.now >= end) goTo(start);
   lastFrame = performance.now();
   rate = playback.speed;
+  syncSound();
   requestAnimationFrame(playOn);
 }
 
@@ -341,7 +345,9 @@ function playOn(at) {
   const passed = Math.min(0.25, Math.max(0, (at - lastFrame) / 1000));
   lastFrame = at;
   rate += (wantedRate() - rate) * 0.2;
-  goTo(playback.now + passed * rate);
+  const before = playback.now;
+  goTo(before + passed * rate);
+  soundBetween(before, playback.now);
   if (playback.now >= session.session.end) setPlaying(false);
   else requestAnimationFrame(playOn);
 }
@@ -364,6 +370,7 @@ function openPlayback() {
   numberTalk();
   map.off('dragstart', stopTracking).on('dragstart', stopTracking);
   const { start, end } = session.session;
+  document.getElementById('play-sound').hidden = !session.chatter.some((c) => c.sound);
   map.off('zoomend move resize', mapMoved).on('zoomend move resize', mapMoved);
   const timed = session.aircraft.some(
     (ac) => ac.path.filter(pointTime).length > 1);
@@ -407,19 +414,21 @@ document.addEventListener('DOMContentLoaded', () => {
     trip = null;
     if (!playback.playing) playback.stretch = 3;
     goTo(session.session.start + Number(slider.value));
+    if (playback.playing) syncSound(); else hush();  // not while one drags
   });
   document.getElementById('play-back').addEventListener('click', () => stepTalk(-1));
   document.getElementById('play-next').addEventListener('click', () => stepTalk(1));
   document.getElementById('play-issue')
     .addEventListener('click', () => stepTalk(1, false, true));
   document.getElementById('play-link').addEventListener('click', copyLink);
-  for (const what of ['talk', 'animate', 'skip']) {
+  for (const what of ['talk', 'animate', 'skip', 'sound']) {
     const toggle = document.getElementById(`play-${what}`);
     toggle.setAttribute('aria-pressed', String(playback[what]));
     toggle.addEventListener('click', () => {
       playback[what] = !playback[what];
       toggle.setAttribute('aria-pressed', String(playback[what]));
       if (session) drawTalk();
+      if (what === 'sound') syncSound();
     });
   }
   document.getElementById('play-all').addEventListener('click', showWholeSession);
@@ -430,7 +439,7 @@ document.addEventListener('DOMContentLoaded', () => {
     pick.setAttribute('aria-pressed', String(speed === playback.speed));
     pick.addEventListener('click', () => {
       playback.speed = speed;
-      if (playback.playing) playback.stretch = speed;
+      if (playback.playing) { playback.stretch = speed; syncSound(); }
       for (const other of pick.parentNode.children) {
         other.setAttribute('aria-pressed', String(other === pick));
       }
@@ -447,6 +456,7 @@ document.addEventListener('DOMContentLoaded', () => {
     trip = null;
     if (!playback.playing) playback.stretch = 3;
     goTo(call.ts);
+    syncSound();
   });
 
   document.getElementById('chatter-filters')
@@ -469,6 +479,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } else if (jump) {
       trip = null;
       goTo((playback.now ?? session.session.start) + jump);
+      syncSound();
     } else return;
     event.preventDefault();
     event.stopPropagation();

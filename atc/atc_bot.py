@@ -47,6 +47,7 @@ from squawk_names import SquawkNames
 from state_client import (LastKnownTraffic, StateClient, norm_identity,
                           resolve_player_unit, slot_callsign)
 import topgun
+from voice_recorder import FOLDER as VOICE_FOLDER, AtcClip, VoiceRecorder
 from workers import UNHEARD, ControllerWorker, SharedState
 from llm import LLMSettings
 from llm.providers.codex import CodexProvider
@@ -445,6 +446,12 @@ def main() -> None:
                 return c
         return clients[Controller.TOWER]
 
+    def clip_for(controller: Controller | None) -> AtcClip | None:
+        """Records a call of this controller, if REC is on."""
+        if recorder is None or not recorder.on:
+            return None
+        return AtcClip(recorder, controller.value if controller else "tower")
+
     def speak(text: str, freq: int = freq_hz, voice=None,
               controller: Controller | None = None,
               agency: str | None = None, log_chatter: bool = True,
@@ -501,9 +508,11 @@ def main() -> None:
         volume = brain.tx_volume if brain.tx_volume is not None else args.tx_volume
         pcm48k = scale_pcm(pcm48k, volume)
         # Transmit outside the synthesis lock; the per-agency client queues audio.
+        clip = None if agency == "atis" else clip_for(controller)
         client_for(controller, freq).transmit(
             pcm48k, freq, wait_after=radio_wait,
-            emergency=(radio_policy == "emergency"), label=text, to=callsign)
+            emergency=(radio_policy == "emergency"), label=text, to=callsign,
+            on_air=clip and clip.on_air)
         audio_duration = len(pcm48k) / (SAMPLE_RATE * 2)
         if callsign:
             with lock:
@@ -524,7 +533,7 @@ def main() -> None:
             if text == topgun.NEGATIVE_LINE and callsign:
                 chatter_text = f"{callsign}, {text}"
             chatter("tx", freq, agency or (controller.value if controller else "atc"),
-                    chatter_text, agency or controller)
+                    chatter_text, agency or controller, clip=clip)
         return audio_duration
 
     def freq_for(controller: Controller) -> float:
@@ -568,16 +577,19 @@ def main() -> None:
         if channels != 1:
             raise ValueError(f"{path}: expected mono, got {channels} channels")
         pcm48k = frames if rate == SAMPLE_RATE else resample_to_48k(frames, rate)
+        clip = clip_for(controller)
         with tts_lock:
-            client_for(controller, freq).transmit(pcm48k, freq, label=text)
+            client_for(controller, freq).transmit(pcm48k, freq, label=text,
+                                                  on_air=clip and clip.on_air)
         tag = f"[{controller.value}] " if controller else ""
         log(f"{tag}ATC (tx wav): {Path(path).name}")
         line = text or Path(path).name
         chatter("tx", freq, controller.value if controller else "atc",
-                line, controller)
+                line, controller, clip=clip)
 
     def transcribe(pcm: bytes, who: str, duration: float,
-                   controller: Controller) -> str:
+                   controller: Controller,
+                   recording: dict | None = None) -> str:
         """STT one transmission. Runs in the controller's worker thread."""
         peak = peak_dbfs(pcm)
         wav_path = save_wav(pcm)
@@ -621,18 +633,18 @@ def main() -> None:
             marker_note = parse_debug_mark(text)
             if marker_note is not None:
                 capture_debug_mark(who, marker_note, controller, duration,
-                                   latency, source="radio")
+                                   latency, source="radio", recording=recording)
                 return ""  # save the marker without replying over SRS
         if not text:
             log(f"[{controller.value}] {who}: <unclear>  "
                 f"({duration:.1f} s, peak {peak:.0f} dBFS{wav_note})")
             chatter("rx", freq_for(controller), who, UNHEARD, controller,
-                    speech=speech)
+                    speech=speech, recording=recording)
             return UNHEARD
         log(f"[{controller.value}] {who}: \"{text}\"  (stt {latency:.0f} ms, "
             f"{duration:.1f} s, peak {peak:.0f} dBFS{wav_note})")
         chatter("rx", freq_for(controller), who, text, controller,
-                speech=speech)
+                speech=speech, recording=recording)
         return text
 
     warned_ambiguous = set()  # speakers already warned about multiple matches
@@ -712,6 +724,7 @@ def main() -> None:
     # --tracks-file) so a sortie can be replayed for after-action review after
     # the bot stops. --replay loads a saved file read-only.
     map_service = None
+    recorder = None  # voice_recorder.py: the REC button of the map
     if args.map_port:
         from map_server import (start_map_server, ControlPlane, DEBRIEF_DIR,
                                 RESTART_EXIT_CODE)
@@ -752,13 +765,22 @@ def main() -> None:
             airfield, brain, state, args.map_port,
             host=args.map_host, lock=lock, log=log, tracks_file=tracks_file,
             replay=bool(args.replay), control=control, debrief_dir=debrief_dir)
+        if debrief_dir is not None:
+            recorder = map_service.recorder = VoiceRecorder(
+                debrief_dir / VOICE_FOLDER, log,
+                # Not with the debriefs: those are copied to other computers.
+                switch=Path(__file__).with_name(".rec"))
+            if recorder.on:
+                log("REC is still ON: what the pilots and ATC say is saved")
 
     # Last speaker to transmit, so a TX mirror can be addressed to them.
     _debug_reply_to = [""]
 
     def chatter(kind: str, freq_hz: float, who: str, text: str,
                 controller: Controller | str | None = None,
-                speech: dict | None = None) -> None:
+                speech: dict | None = None,
+                recording: dict | None = None,
+                clip: AtcClip | None = None) -> None:
         """Push one radio event to the map's chatter log (if the map is on)."""
         if map_service is not None:
             if isinstance(controller, Controller):
@@ -766,7 +788,7 @@ def main() -> None:
             else:
                 agency = controller or ""
             map_service.log_chatter(kind, freq_hz / 1e6, who, text, agency,
-                                    speech=speech)
+                                    speech=speech, recording=recording, clip=clip)
         # Legacy in-game chat mirror is a debug aid only. Normal pilot echo is
         # written separately to the DCS mission log when enabled with echo on.
         # This chat side channel never feeds the brain.
@@ -849,7 +871,8 @@ def main() -> None:
                            controller: Controller | None,
                            duration: float = 0.0,
                            stt_latency_ms: float = 0.0,
-                           source: str = "radio") -> None:
+                           source: str = "radio",
+                           recording: dict | None = None) -> None:
         """Save a point-in-time state record and notify this pilot privately."""
         units = []
         snapshot_error = ""
@@ -941,6 +964,7 @@ def main() -> None:
                     "t": local_stamp,
                     "note": note,
                     "positions": marker_positions,
+                    **(recording or {}),
                 })
             except Exception as error:
                 log(f"DEBUG MARK {marker_guid} debrief/map attach failed: {error}")
@@ -1052,6 +1076,21 @@ def main() -> None:
             with lock:
                 brain.mic_open(who)
 
+    # The call that has just ended -> its recording, from `on_packets` to `on_end`.
+    recordings: dict[tuple[int, str], dict] = {}
+
+    def on_packets(freq: float, who: str, packets: list[bytes],
+                   duration: float) -> None:
+        """SRS rx callback, just before `on_end`: record it, if REC is on."""
+        recordings.pop((round(freq), who), None)
+        if recorder is None:
+            return
+        began = time.time() - duration
+        name = recorder.save(who, packets, began)
+        if name:
+            recordings[round(freq), who] = {"sound": name,
+                                            "said_at": round(began, 2)}
+
     def on_end(freq: float, who: str, pcm: bytes, duration: float) -> None:
         """SRS rx callback: enqueue to the right controller worker (never blocks)."""
         ended_at = datetime.datetime.now().strftime("%H:%M:%S.%f")[:-3]
@@ -1059,6 +1098,7 @@ def main() -> None:
             f"duration={duration:.2f}s, {len(pcm)} bytes")
         with start_tracks_lock:
             start_track = _start_tracks.pop((round(freq), who), None)
+        recording = recordings.pop((round(freq), who), None)
         worker = workers.get(round(freq))
         if map_service is not None:
             dropped = ("nobody listens on this frequency" if worker is None
@@ -1068,7 +1108,8 @@ def main() -> None:
             map_service.session_note(
                 "heard", ts=time.time() - duration, who=who,
                 freq=round(freq / 1e6, 3), seconds=round(duration, 1),
-                dropped=dropped)
+                dropped=dropped, **({"sound": recording["sound"]} if recording
+                                    else {}))
         if worker is None:
             debug(f"SRS RX drop: {who} on {freq / 1_000_000:.3f} MHz; no controller worker; "
                   f"{duration:.2f}s, {len(pcm)} bytes")
@@ -1087,7 +1128,7 @@ def main() -> None:
             return
         debug(f"SRS RX queued: {who} on {freq / 1_000_000:.3f} MHz; "
               f"{duration:.2f}s, {len(pcm)} bytes")
-        worker.submit(who, apply_gain(pcm), duration, start_track)
+        worker.submit(who, apply_gain(pcm), duration, start_track, recording)
 
     # TopGun easter egg: the tower position (from the bridge, cached).
     _tower_pos: list = [None]
@@ -1123,7 +1164,8 @@ def main() -> None:
         # Late-bound: it is defined further down.
         radio_setup_lines=lambda: radio_setup_lines(),
         map_service=map_service, topgun_on=topgun_on,
-        topgun_bust_clip=topgun_bust_clip, tower_position=tower_position)
+        topgun_bust_clip=topgun_bust_clip, tower_position=tower_position,
+        recorder=recorder)
 
     def monitor_ctr() -> None:
         """Run the radar monitor (see monitor.py) for as long as the bot runs."""
@@ -1319,6 +1361,7 @@ def main() -> None:
         c.ignore_guids = set(own_guids)  # ignore every bot client, incl. self
     # Single RX entry point: the Tower client delivers every transmission.
     clients[Controller.TOWER].on_transmission_end = on_end
+    clients[Controller.TOWER].on_transmission_packets = on_packets
     clients[Controller.TOWER].on_transmission_start = on_start
     client = clients[Controller.TOWER]  # SRS roster (positions) is shared
     if map_service is not None:

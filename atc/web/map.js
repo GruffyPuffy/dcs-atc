@@ -1473,6 +1473,7 @@ async function tick() {
       fitSimulation(data.aircraft, data.airfield.center);
     }
     drawDebugMarker(Boolean(data.debug_mark_enabled));
+    drawRecording(data.recording);
     const err = document.getElementById('error');
     if (data.error) { err.hidden = false; err.textContent = `DCS: ${data.error}`; }
     else { err.hidden = true; }
@@ -1591,6 +1592,49 @@ function drawSimulation(sim) {
     simulationTimer = setInterval(tick, 500);
   }
 }
+
+// ---- REC: save what the pilots say (voice_recorder.py) ----
+
+let recording = null;
+
+function drawRecording(state) {
+  recording = state;
+  const button = document.getElementById('rec-btn');
+  if (!button) return;  // the viewer has none
+  button.hidden = !state;
+  if (!state) return;
+  button.classList.toggle('on', state.on);
+  const since = new Date(state.since * 1000).toLocaleString('sv-SE').slice(0, 16);
+  const today = new Date().toLocaleDateString('sv-SE');
+  button.textContent = !state.on ? 'REC off' : `● REC since ${since.replace(`${today} `, '')}`
+    + ` · ${state.saved} call${state.saved === 1 ? '' : 's'} saved`;
+  button.title = state.on ? 'What the pilots say to ATC is saved. Click to stop'
+    : 'Click to save what the pilots say to ATC';
+}
+
+async function switchRecording() {
+  if (!recording) return;
+  const on = !recording.on;
+  if (!confirm(on ? 'Record what the pilots say to ATC?\n\nEverybody in the game is'
+    + ' told now, and whoever joins later. It stays on until you turn it off.'
+    : 'Stop recording?\n\nEverybody in the game is told. What is saved is kept.')) return;
+  try {
+    const res = await fetch('/api/record', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ on }),
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!result.ok) alert(`REC failed: ${result.error || `HTTP ${res.status}`}`);
+  } catch (e) {
+    alert('REC failed: the bot does not answer');
+  }
+  tick();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('rec-btn')?.addEventListener('click', switchRecording);
+});
 
 async function markDebugPoint() {
   const button = document.getElementById('debug-mark-btn');

@@ -677,6 +677,7 @@ class MapService:
         self.control = control
         # Optional explicit point-in-time DEBUG capture, installed by atc_bot.
         self.debug_marker_callback: Callable[[], None] | None = None
+        self.recorder = None  # voice_recorder.py, installed by atc_bot
         # The bot's own log() callable, used to report save failures (with a
         # traceback) instead of swallowing them. Defaults to a no-op so the
         # standalone map server / tests need no logger.
@@ -1222,10 +1223,13 @@ class MapService:
 
     def log_chatter(self, kind: str, freq_mhz: float, who: str,
                     text: str, controller: str = "",
-                    speech: dict | None = None) -> None:
+                    speech: dict | None = None,
+                    recording: dict | None = None, clip=None) -> None:
         """Record one radio event (kind: 'rx' pilot, 'tx' ATC, 'coach' note).
 
-        `speech` tells how well a pilot call was heard.
+        `speech` tells how well a pilot call was heard, `recording` the file with
+        its sound and when it began. `clip` is an `AtcClip`, whose sound may still
+        have to go on the air (both in voice_recorder.py).
         """
         # Resolve the flight callsign only from the SRS/DCS speaker binding.
         # Transcript content cannot assign a call to another pilot's log.
@@ -1259,6 +1263,9 @@ class MapService:
         }
         if speech:
             entry["speech"] = speech
+        entry.update(recording or {})
+        if clip is not None:
+            clip.log_line(entry)
         if kind == "rx":
             entry["understood"] = ""  # until the brain has it, see `understood`
         with self._chatter_lock:
@@ -1267,7 +1274,9 @@ class MapService:
         if self._recording_enabled:
             self.session_note("radio", by_bot=kind == "tx",
                               **{key: value for key, value in entry.items()
-                                 if key not in ("t", "understood")})
+                                 if key not in ("t", "understood")
+                                 and (clip is None or key not in (
+                                     "sound", "said_at", "seconds"))})
         # Attach the call to the aircraft's path, so the map can show *where*
         # the pilot called and *where* the reply came. ATC replies (tx) are
         # pinned to the pilot's last known position.
@@ -1582,6 +1591,9 @@ class MapService:
                                    and self.debug_marker_callback is not None),
             "replay_name": (self._replay_path.name
                             if self.replay and self._replay_path else ""),
+            # The REC button (None when this bot cannot record).
+            "recording": (self.recorder.payload() if self.recorder is not None
+                          else None),
             # Web-driven restart/airfield selection (None when not wired).
             "control": self.control.payload() if self.control else None,
             "simulation": (self.simulation.payload()
@@ -1663,6 +1675,18 @@ def make_handler(service: MapService):
                 lines = self._json_body().get("commands") or []
                 result = {"ok": True, "output": service.simulation.commands(
                     [str(line) for line in lines])}
+            elif path == "/api/record":
+                on = self._json_body().get("on")
+                if service.recorder is None or not isinstance(on, bool):
+                    self.send_error(404 if service.recorder is None else 400)
+                    return
+                try:
+                    service.recorder.turn(on)
+                    service.session_note("rec", by_bot=True, on=on)
+                    result = {"ok": True, **service.recorder.payload()}
+                except OSError as error:
+                    service.log(f"[!] REC could not be changed: {error}")
+                    result = {"ok": False, "error": str(error)}
             elif path == "/api/debug/mark":
                 if service.replay or service.debug_marker_callback is None:
                     result = {"ok": False, "error": "DEBUG marking is unavailable in replay mode"}
