@@ -222,6 +222,12 @@ console.log(JSON.stringify([99, 100, 101, 130, 162.5, 165, 167].map((t) => {
                    [42.02, 2000, 300, 10], [44, 2000, None, 10], None]
 
 
+def test_openstreetmap_is_told_which_site_it_is(site):
+    """Else its tiles are pictures that say "Access blocked"."""
+    assert get(f"{site}/")[1]["Referrer-Policy"] == "strict-origin"
+    assert get(f"{site}/api/sessions")[1]["Referrer-Policy"] == "no-referrer"
+
+
 def test_the_page_gets_its_scripts(site):
     page = get(f"{site}/")[2].decode()
     for script in ("/map.js", "/balloons.js", "/playback.js", "/viewer.js"):

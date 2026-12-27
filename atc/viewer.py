@@ -858,7 +858,10 @@ def make_handler(service: "ViewerService"):
                 self.send_error(404)
                 return
             file_path, content_type = files[path]
-            self._send(200, file_path.read_bytes(), content_type)
+            # OpenStreetMap wants to know which site shows its map, or it sends
+            # "Access blocked" pictures. It gets the site, not the page.
+            self._send(200, file_path.read_bytes(), content_type,
+                       referrer="strict-origin" if path == "/" else "no-referrer")
 
     return Handler
 
