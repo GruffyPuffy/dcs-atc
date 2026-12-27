@@ -420,7 +420,26 @@ def _merge(paths: list[Path]) -> tuple[list[dict], list[dict], dict]:
             aircraft.append(dict(
                 _retained(name, tracks.path(callsign), tracks.comms(callsign)),
                 flight=path.name))
+        for mark in TrackHistory.read_debug_markers(path):
+            # Said once, and saved with everybody who was there. Whose it is, is
+            # only known when there was one.
+            at = _called_at(mark, path.name)
+            note = log.setdefault(("mark", mark.get("guid")), {
+                "kind": "debug", "controller": "mark", "who": "DEBUG",
+                "freq": 0.0, "text": mark.get("note") or "Look at this",
+                "t": mark.get("t") or "", "ts": at, "at": at, "flights": [],
+                "guid": mark.get("guid"), "callsign": mark.get("callsign") or "",
+                "lat": mark.get("lat"), "lon": mark.get("lon")})
+            if note["flights"] and path.name not in note["flights"]:
+                note["callsign"] = ""
+            if note["lat"] is None:
+                note.update(lat=mark.get("lat"), lon=mark.get("lon"))
+            note["flights"].append(path.name)
         for entry in TrackHistory.read_chatter(path):
+            # What the bot asked the language model is for its makers: the page
+            # hides it until "debug" is ticked.
+            if str(entry.get("kind")).startswith("llm"):
+                entry = dict(entry, controller="debug")
             # A call that is in the files of two pilots was made once.
             at = _called_at(entry, path.name)
             key = at, entry.get("kind"), entry.get("who"), entry.get("text")

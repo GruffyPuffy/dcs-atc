@@ -5,7 +5,7 @@
 // playback.js says what time it is. Everything here follows from that moment, so
 // it looks the same if one plays, steps or drags to it.
 
-const TALK_KINDS = { rx: 'pilot', tx: 'atc', coach: 'coach' };
+const TALK_KINDS = { rx: 'pilot', tx: 'atc', coach: 'coach', debug: 'mark' };
 const TALK_MAX = 6;
 const balloons = new Map();  // call -> its balloon on the map
 let talkLayer = null;
@@ -23,10 +23,11 @@ function numberTalk() {
 }
 
 // What is worth a look afterwards: somebody was not understood, ATC corrected a
-// pilot, or somebody went around.
+// pilot, somebody went around, or somebody said "DEBUG" and why.
 const ISSUES = { again: 'Say again', wrong: 'Corrected', around: 'Go-around' };
 function issueOf(call) {
   const text = call.understood || call.text;
+  if (call.kind === 'debug') return 'mark';
   if (/\bgo(ing)?[ -]around\b/i.test(text)) return 'around';
   if (/\bsay\b.*\bagain\b|could not decode/i.test(text)) return 'again';
   if (call.kind === 'tx' && /\bnegative\b(?!.*\bon radar\b)|altitude immediately/i.test(text)) return 'wrong';
@@ -50,6 +51,7 @@ function planeOf(call) {
 // Where it is said. Somebody who is not on radar was last, or will first be, at
 // the end of the path. A call to nobody known comes from the tower.
 function talkPlace(call) {
+  if (call.kind === 'debug' && call.lat != null) return L.latLng(call.lat, call.lon);
   const plane = planeOf(call);
   return plane ? plane.marker.getLatLng() : L.latLng(session.airfield.tower_pos);
 }
@@ -74,7 +76,7 @@ function talkNow(t) {
 function makeBalloon(call) {
   const kind = TALK_KINDS[call.kind];
   const color = kind === 'pilot' ? '#111'
-    : kind === 'coach' ? '#8250df' : BALLOON_COLORS[call.controller] || '#444';
+    : kind === 'coach' ? '#8250df' : kind === 'mark' ? '#bc4c00' : BALLOON_COLORS[call.controller] || '#444';
   const el = document.createElement('div');
   el.className = `balloon ${kind}`;
   el.style.setProperty('--c', color);
@@ -83,13 +85,14 @@ function makeBalloon(call) {
   const [who, more] = kind === 'pilot' ? [call.callsign || call.who,
                                           call.callsign ? call.who : '']
     : kind === 'coach' ? ['Coach', '']
+    : kind === 'mark' ? ['Debug', call.callsign]
       : [call.controller || 'ATC', call.callsign ? `to ${call.callsign}` : ''];
   el.querySelector('b').textContent = who;
   el.querySelector('span').textContent = more;
   el.querySelector('i').textContent = `#${talkNumbers.get(call)}`;
   el.querySelector('p').textContent = call.understood || call.text;
   const issue = issueOf(call);
-  if (issue) {
+  if (ISSUES[issue]) {
     const tag = document.createElement('em');
     tag.dataset.issue = issue;
     tag.textContent = ISSUES[issue];
@@ -391,7 +394,7 @@ function travel(at) {
 
 // The place on the map where the call is made, also when it is still to come.
 function bringIntoView(call) {
-  const plane = planeOf(call);
+  const plane = call.kind !== 'debug' && planeOf(call);
   const at = plane && placeAt(plane.points, call.ts);
   const place = at ? L.latLng(at.lat, at.lon) : talkPlace(call);
   if (playback.tracked || map.getBounds().pad(-0.12).contains(place)) return;

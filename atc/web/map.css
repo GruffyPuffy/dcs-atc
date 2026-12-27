@@ -188,6 +188,10 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden;
 [data-issue="again"] { --issue: #f0b72f; }
 [data-issue="wrong"] { --issue: #f85149; }
 [data-issue="around"] { --issue: #ff7bdb; }
+[data-issue="mark"] { --issue: #f0883e; }
+.chat-row.mark .f { visibility: hidden; }
+.chat-row.mark .who, .chat-row.mark .txt { color: #f0883e; }
+.balloon.mark .shape { fill: #ffe2c4; stroke-width: 2.5; }
 .chat-row[data-issue] { box-shadow: inset 3px 0 var(--issue); }
 .balloon em { display: inline-block; margin: 3px 0 1px; padding: 0 7px;
   border-radius: 3px; font-style: normal; font-size: 11px; font-weight: 700;

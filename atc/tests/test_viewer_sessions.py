@@ -121,6 +121,32 @@ def test_one_radio_log_in_the_order_of_time(tmp_path, airfield):
         names[:1], names[1:], names, names[:1]]
 
 
+def test_debug_marks_are_in_the_log_and_model_questions_apart(tmp_path, airfield):
+    """A mark is saved with everybody who was there, but was said once."""
+    def mark(guid, clock, callsign, note):
+        return {"guid": guid, "t": clock, "callsign": callsign, "note": note,
+                "lat": 42.1, "lon": 42.9}
+    both = "why this?"
+    names = [save(tmp_path, "A", "Colt 1-1", 0, 30, [(1, "one"), (15, "three")],
+                  debug_markers=[mark("M1", "12:10:00", "Colt 1-1", both),
+                                 mark("M2", "12:20:00", "Colt 1-1", "")]),
+             save(tmp_path, "B", "Ford 2-1", 0, 30,
+                  debug_markers=[mark("M1", "12:10:00", "Ford 2-1", both)])]
+    data = json.loads((tmp_path / names[0]).read_text())
+    data["chatter"].append({"ts": NOON + 60, "kind": "llm_request", "who": "x",
+                            "text": "{}", "freq": 1.0, "controller": "tower"})
+    (tmp_path / names[0]).write_text(json.dumps(data))
+    log = viewer.session_snapshot([tmp_path / n for n in names], airfield,
+                                  None)["chatter"]
+    assert [(c["text"], c["controller"]) for c in log] == [
+        ("one", "tower"), ("{}", "debug"), (both, "mark"), ("three", "tower"),
+        ("Look at this", "mark")]
+    first, second = (c for c in log if c["kind"] == "debug")
+    assert (first["callsign"], first["flights"]) == ("", names)
+    assert first["ts"] == NOON + 600 and first["lat"] == 42.1
+    assert (second["callsign"], second["flights"]) == ("Colt 1-1", names[:1])
+
+
 def test_who_flew_twice_has_two_paths(tmp_path, airfield):
     task = {"stingray_training_tasks": {"Colt 1-1": [{"task_id": 1}]}}
     names = [save(tmp_path, "A", "Colt 1-1", 0, 30),
@@ -248,6 +274,7 @@ def test_the_page_gets_its_scripts(site):
     ("rx", "Negative, Colt 1", ""),
     ("tx", "Colt 1-1, Tower, go around, traffic on the runway.", "around"),
     ("rx", "Colt 1, going around", "around"),
+    ("debug", "I was not handled correctly", "mark"),
     ("tx", "Colt 1-1, Ground, readback correct.", ""),
     ("tx", "Colt 1-1, Tower, wind 210, 8 knots, runway 25, cleared to land.", "")])
 def test_what_went_wrong_is_marked(kind, text, issue):

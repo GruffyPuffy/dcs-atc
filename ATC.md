@@ -2035,6 +2035,10 @@ or goes to any moment (`web/playback.js`):
 - calls that went wrong are marked on the bar, in the log and in the balloon: "say
   again" (yellow), corrected by ATC (red), go-around (pink). **Issues** (shift +
   arrow down) goes to the next one;
+- a "DEBUG" said on the radio, with its note, is one too (orange): a balloon and a
+  "D" where it was said, and a line in the log. All who can log in can read it;
+- what the bot asked the language model is hidden; tick **debug** to see it in the
+  log;
 - **Copy link** gives a link to that moment, for others with a login.
 
 All times are those of the reader's own clock. There is no sound, and no AI traffic: neither

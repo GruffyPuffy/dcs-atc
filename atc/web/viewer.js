@@ -33,6 +33,7 @@ async function loadSession(id, at = null) {
     if (mine !== loading) return;
     session = data;
     useLocalTime(data);
+    for (const ac of data.aircraft) ac.comms = ac.comms.filter(isRadio);
     hiddenFlights = new Set();
     if (!map) initMap(data.airfield.center);
     document.getElementById('title').textContent =
@@ -86,6 +87,11 @@ function makeRoomForLog() {
 // The files have the clock of the server. Everybody sees their own.
 const localClock = (at) => new Date(at * 1000).toLocaleTimeString('sv-SE');
 const span = (s) => `${localClock(s.start).slice(0, 5)}-${localClock(s.end).slice(0, 5)}`;
+
+// What the bot asks the language model is long and technical: not at the radio
+// marks, and in the log only when "debug" is ticked.
+chatterHidden.add('debug');
+const isRadio = (comm) => !comm.kind.startsWith('llm');
 
 function useLocalTime(data) {
   const start = data.session.start;

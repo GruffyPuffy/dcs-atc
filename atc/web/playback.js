@@ -172,6 +172,16 @@ function showCalls(t) {
   drawBullseyeCalls(aircraft, session.airfield, tasks);
 }
 
+// The orange D where somebody said "DEBUG", from then on.
+function showMarks(t) {
+  const marks = lastChatter.filter((c) => c.kind === 'debug' && (t === null || c.ts <= t));
+  const key = marks.map((c) => c.guid).join();
+  if (key === playback.marks) return;
+  playback.marks = key;
+  drawDebugMarkers(marks.filter((c) => c.lat != null)
+    .map((c) => ({ ...c, label: 'DEBUG', note: c.text })));
+}
+
 // The radio log: the newest call stands out, those still to come are faint.
 const callsInLog = () => lastChatter
   .filter((call) => !chatterHidden.has(call.controller || 'atc'));
@@ -240,6 +250,7 @@ function showMoment() {
   spreadLabels();
   drawTalk();
   showCalls(t);
+  showMarks(t);
   markLog(t);
   countTalk();
   const { start, end } = session.session;
@@ -360,7 +371,7 @@ function openPlayback() {
   document.getElementById('play-time').max = end - start;
   document.getElementById('play-end').textContent = clockAt(end);
   document.getElementById('play-marks').replaceChildren(
-    ...session.chatter.filter((call) => call.ts && ['rx', 'tx'].includes(call.kind))
+    ...session.chatter.filter((call) => call.ts && ['rx', 'tx', 'debug'].includes(call.kind))
       .map((call) => {
         const mark = document.createElement('i');
         mark.className = call.kind;
