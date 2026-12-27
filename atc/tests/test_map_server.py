@@ -158,7 +158,7 @@ def test_spawn_debrief_is_one_file_per_pilot_spawn(brain, airfield, tmp_path):
     brain.sync_speakers([("Caveman", "Adder11")])
     service = MapService(airfield, brain, FakeState([]), debrief_dir=tmp_path)
     service.begin_spawn("Caveman", "Adder 1-1")
-    service.tracks.update("Adder 1-1", 42.18, 42.50, 1.0, 1000.0)
+    service.tracks.update("Adder 1-1", 42.18, 42.50, 1000.0)
     service.save_tracks()
     first = list(tmp_path.glob("tracks_*.json"))
     assert len(first) == 1
@@ -170,7 +170,7 @@ def test_spawn_debrief_is_one_file_per_pilot_spawn(brain, airfield, tmp_path):
     service.end_spawn("Caveman")
     brain.sync_speakers([("Caveman", "Adder21")])
     service.begin_spawn("Caveman", "Adder 2-1")
-    service.tracks.update("Adder 2-1", 42.19, 42.51, 1.0, 2000.0)
+    service.tracks.update("Adder 2-1", 42.19, 42.51, 2000.0)
     service.save_tracks()
     files = list(tmp_path.glob("tracks_*.json"))
     assert len(files) == 2
@@ -187,8 +187,8 @@ def test_debug_marker_guid_is_saved_to_each_active_debrief(brain, airfield,
     service = MapService(airfield, brain, FakeState([]), debrief_dir=tmp_path)
     service.begin_spawn("Caveman", "Colt 1")
     service.begin_spawn("Bandit", "Colt 2")
-    service.tracks.update("Colt 1", 42.18, 42.50, 1.0, 1200)
-    service.tracks.update("Colt 2", 42.20, 42.52, 1.0, 2400)
+    service.tracks.update("Colt 1", 42.18, 42.50, 1200)
+    service.tracks.update("Colt 2", 42.20, 42.52, 2400)
 
     service.record_debug_marker({
         "guid": "1A2B3C4D",
@@ -239,7 +239,7 @@ def test_replay_loads_and_freezes(brain, airfield, tmp_path):
 def test_snapshot_retained_trail_without_live_state(brain, airfield):
     """A MapService with no state still renders a retained trail."""
     service = MapService(airfield, brain, None)
-    service.tracks.update("Caveman", 42.18, 42.50, 2.0, 1200.0)
+    service.tracks.update("Caveman", 42.18, 42.50, 1200.0)
     snap = service.snapshot()
     assert any(a["callsign"] == "Caveman" for a in snap["aircraft"])
 
@@ -389,9 +389,9 @@ def test_chatter_atc_lines_resolve_callsign(brain, airfield):
 
 def test_track_history_records_path():
     t = TrackHistory()
-    t.update("Colt 1", 42.18, 42.50, distance_nm=5.0, alt_ft=1000,
+    t.update("Colt 1", 42.18, 42.50, alt_ft=1000,
              agency="tower", speed_kt=120, heading_deg=90, ts=100.0)
-    t.update("Colt 1", 42.19, 42.51, distance_nm=5.0, alt_ft=1200,
+    t.update("Colt 1", 42.19, 42.51, alt_ft=1200,
              agency="control", speed_kt=180, heading_deg=270, ts=101.0)
     assert t.path("Colt 1") == [
         [42.18, 42.50, 1000, "tower", 100.0, 120, 90],
@@ -399,25 +399,25 @@ def test_track_history_records_path():
     ]
 
 
-def test_track_history_stops_beyond_radius():
-    t = TrackHistory(radius_nm=40.0)
-    t.update("Colt 1", 42.18, 42.50, distance_nm=5.0)
-    t.update("Colt 1", 43.00, 43.00, distance_nm=80.0)  # off-station
-    assert len(t.path("Colt 1")) == 1
+def test_track_history_goes_on_far_away():
+    t = TrackHistory()
+    t.update("Colt 1", 42.18, 42.50)
+    t.update("Colt 1", 45.00, 38.00)  # some 260 NM away
+    assert len(t.path("Colt 1")) == 2
 
 
 def test_track_history_skips_tiny_moves():
     t = TrackHistory(min_move_nm=0.02)
-    t.update("Colt 1", 42.1800, 42.5000, distance_nm=5.0, ts=100.0)
-    t.update("Colt 1", 42.1800, 42.5000, distance_nm=5.0, ts=101.0)
+    t.update("Colt 1", 42.1800, 42.5000, ts=100.0)
+    t.update("Colt 1", 42.1800, 42.5000, ts=101.0)
     assert len(t.path("Colt 1")) == 1
 
 
 def test_track_history_keeps_periodic_stationary_samples():
     t = TrackHistory()
-    t.update("Colt 1", 42.18, 42.50, distance_nm=5.0, ts=100.0,
+    t.update("Colt 1", 42.18, 42.50, ts=100.0,
              speed_kt=0, heading_deg=90)
-    t.update("Colt 1", 42.18, 42.50, distance_nm=5.0, ts=102.0,
+    t.update("Colt 1", 42.18, 42.50, ts=102.0,
              speed_kt=0, heading_deg=90)
     assert len(t.path("Colt 1")) == 2
     assert t.path("Colt 1")[-1][4:] == [102.0, 0, 90]
@@ -426,7 +426,7 @@ def test_track_history_keeps_periodic_stationary_samples():
 def test_track_history_caps_points():
     t = TrackHistory(max_points=3)
     for i in range(10):
-        t.update("Colt 1", 42.18 + i * 0.01, 42.50, distance_nm=5.0)
+        t.update("Colt 1", 42.18 + i * 0.01, 42.50)
     assert len(t.path("Colt 1")) == 3
 
 
@@ -434,8 +434,8 @@ def test_track_history_retains_absent():
     # Trails are NOT dropped when an aircraft leaves: a completed sortie must
     # stay reviewable for debrief (the bug this guards against).
     t = TrackHistory()
-    t.update("Colt 1", 42.18, 42.50, distance_nm=5.0)
-    t.update("Ford 2", 42.19, 42.51, distance_nm=5.0)
+    t.update("Colt 1", 42.18, 42.50)
+    t.update("Ford 2", 42.19, 42.51)
     t.set_active({"Colt 1"})
     assert len(t.path("Ford 2")) == 1          # retained, not pruned
     assert t.is_active("Colt 1")
@@ -445,7 +445,7 @@ def test_track_history_retains_absent():
 
 def test_track_history_save_load(tmp_path):
     t = TrackHistory()
-    t.update("Colt 1", 42.18, 42.50, distance_nm=5.0, alt_ft=1000)
+    t.update("Colt 1", 42.18, 42.50, alt_ft=1000)
     t.add_comm("Colt 1", 42.18, 42.50, "rx", "hello", "ground", "12:00:00")
     path = tmp_path / "tracks.json"
     t.save(path)
@@ -646,7 +646,7 @@ def test_unrecognized_pilot_call_still_on_trail(brain, airfield, tmp_path):
     service = MapService(airfield, brain, None)
     # A trail exists keyed by the raw speaker name (not yet learned to a
     # callsign): "Caveman".
-    service.tracks.update("Caveman", 42.18, 42.50, 2.0, 1200.0)
+    service.tracks.update("Caveman", 42.18, 42.50, 1200.0)
     # A pilot call with no parseable callsign -> attached under the raw name.
     service.log_chatter("rx", 250.0, "Caveman", "uhh ground mumble")
     comms = service.tracks.comms("Caveman")
@@ -1063,7 +1063,7 @@ def test_save_reports_write_failure(brain, airfield, tmp_path):
     bad.mkdir()
     service = MapService(airfield, brain, FakeState([]),
                          tracks_file=bad, log=messages.append)
-    service.tracks.update("Colt 1", 42.18, 42.50, 2.0, 100.0)
+    service.tracks.update("Colt 1", 42.18, 42.50, 100.0)
     service.save_tracks()
     assert any("debrief" in m for m in messages)
 
@@ -1073,7 +1073,7 @@ def test_start_autosave_writes_on_a_timer(brain, airfield, tmp_path):
     tracks_file = tmp_path / "tracks.json"
     service = MapService(airfield, brain, FakeState([]),
                          tracks_file=tracks_file)
-    service.tracks.update("Colt 1", 42.18, 42.50, 2.0, 100.0)
+    service.tracks.update("Colt 1", 42.18, 42.50, 100.0)
     service.start_autosave(interval=0.05)
     deadline = time.time() + 2.0
     while time.time() < deadline and not tracks_file.exists():

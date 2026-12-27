@@ -40,7 +40,9 @@ async function loadSession(id) {
     setBaseMap(data.airfield.basemap);
     drawOverlay(data.airfield);
     drawAirspace(data.airfield);
-    fitReplayPaths(data.aircraft);
+    openPlayback();
+    fitSession();
+    placeAwacs();
     drawSession();
     document.getElementById('chatter-log').scrollTop = 0;  // from the start
     status.textContent = 'replay';
@@ -54,23 +56,38 @@ async function loadSession(id) {
   }
 }
 
+// All paths in view. The radio log and the time bar take room from the map
+// instead of covering it: when they grow, the paths are fitted again, unless the
+// reader has moved the map.
+let fitted = '';
+const view = () => `${map.getZoom()} ${map.getCenter()}`;
+
+function fitSession() {
+  fitReplayPaths(session.aircraft);
+  fitted = view();
+}
+
+function makeRoomForLog() {
+  document.getElementById('map').style.bottom =
+    `${document.getElementById('chatter').offsetHeight}px`;
+  if (!map || !session) return;
+  const untouched = view() === fitted;
+  map.invalidateSize({ pan: false });
+  if (untouched) fitSession();
+}
+
 // The flights that are ticked: their paths, radio marks, tasks and radio calls.
 function drawSession() {
   const aircraft = session.aircraft.filter((ac) => !hiddenFlights.has(ac.flight));
-  const shown = new Set(aircraft.map((ac) => ac.callsign));
-  const tasks = Object.fromEntries(
-    Object.entries(session.stingray_training_tasks || {})
-      .filter(([callsign]) => shown.has(callsign)));
   const reading = topOfLog();
   resetClientState();
   clearBullseyeCompass();
   drawAircraft(aircraft);
-  drawStingrayTrainingTasks(tasks);
-  drawBullseyeCalls(aircraft, session.airfield, tasks);
   drawChatter(session.chatter.filter(
     (call) => call.flights.some((name) => !hiddenFlights.has(name))),
     session.airfield.agencies || []);
   if (reading) scrollLogTo(reading);
+  rebuildPlayback(aircraft);  // the marks, tasks and aircraft, at that moment
   drawFlights();
 }
 
@@ -99,13 +116,8 @@ function showOnly(names) {
 
 // Point at a flight in the list: the others fade, so one can be followed.
 function follow(name) {
-  for (const ac of session.aircraft) {
-    const group = paths.get(ac.callsign);
-    if (!group) continue;
-    const other = name && ac.flight !== name;
-    group.eachLayer((line) => line.setStyle(
-      { opacity: other ? 0.15 : 0.85, weight: name && !other ? 5 : 2.5 }));
-  }
+  playback.followed = name;
+  fadePaths();
 }
 
 function drawFlights() {
@@ -161,6 +173,8 @@ document.addEventListener('DOMContentLoaded', () => {
   window.__viewerTimersActive = true;  // our own intervals are not tagged
 
   // Not map.js's #debrief-select: that one gets "— live —" and single flights.
+  new ResizeObserver(makeRoomForLog).observe(document.getElementById('chatter'));
+
   const sel = document.getElementById('session-select');
   const refreshSessions = async () => {
     try {

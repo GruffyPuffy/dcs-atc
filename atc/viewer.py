@@ -309,6 +309,20 @@ def list_sessions(debrief_dir: Path) -> list[dict]:
     return sessions[::-1]
 
 
+def _clock_offset_s(chatter: list[dict], start: float) -> int:
+    """From UTC to the clock in the radio log, for the time bar.
+
+    The log was written on the server's clock; the reader may be elsewhere."""
+    for entry in chatter:
+        clock = re.fullmatch(r"(\d\d):(\d\d):(\d\d)", str(entry.get("t") or ""))
+        if clock and entry.get("ts"):
+            hours, minutes, seconds = map(int, clock.groups())
+            ahead = hours * 3600 + minutes * 60 + seconds - entry["ts"]
+            # Zones are whole quarters; the log may lag the time by a second.
+            return round(((ahead + 43200) % 86400 - 43200) / 900) * 900
+    return time.localtime(start).tm_gmtoff
+
+
 def _clock(span: dict, day: str = "") -> str:
     """"18:44-19:47", on the clock of the radio log."""
     return (time.strftime(day + "%H:%M", time.localtime(span["start"]))
@@ -749,6 +763,8 @@ def make_handler(service: "ViewerService"):
                  for flight in session["flights"]],
                 service.airfield, service.basemap)
             snapshot["session"] = session
+            snapshot["clock_offset_s"] = _clock_offset_s(
+                snapshot["chatter"], session["start"])
             snapshot["version"] = os.environ.get("ATC_VERSION", "")
             body = json.dumps(snapshot, separators=(",", ":")).encode()
             # A big evening is some megabytes, and a tenth of it when packed.
@@ -831,6 +847,8 @@ def make_handler(service: "ViewerService"):
                 "/live": (WEB / "links.html", "text/html; charset=utf-8"),
                 "/help": (WEB / "help.html", "text/html; charset=utf-8"),
                 "/viewer.js": (WEB / "viewer.js", "text/javascript; charset=utf-8"),
+                "/balloons.js": (WEB / "balloons.js", "text/javascript; charset=utf-8"),
+                "/playback.js": (WEB / "playback.js", "text/javascript; charset=utf-8"),
             }
             if path.startswith("/help/") and path.endswith(".webp"):
                 picture = WEB / "help" / Path(path).name

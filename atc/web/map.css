@@ -155,3 +155,112 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden;
 #flights-all { margin-top: 10px; }
 #flights-all[hidden] { display: none; }
 #session-select { max-width: 420px; }
+
+/* Viewer: the time bar, on top of the radio log. */
+#chatter:has(#playbar:not([hidden])).collapsed { height: auto; }
+#playbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 12px;
+  border-bottom: 1px solid var(--line); }
+#playbar[hidden] { display: none; }
+/* It keeps its room: the bar must not change its width while one drags. */
+#play-all[hidden] { visibility: hidden; }
+#playbar button { background: var(--bg); color: var(--text);
+  border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px;
+  font: inherit; cursor: pointer; white-space: nowrap; }
+#playbar button:hover { border-color: var(--control); }
+#play-btn { width: 34px; }
+#play-clock, #play-end { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+#play-end { color: var(--muted); }
+#play-speeds { display: flex; gap: 2px; }
+#playbar [aria-pressed="true"] { border-color: var(--control);
+  color: var(--control); }
+#play-track { position: relative; flex: 1; min-width: 160px; height: 26px; }
+/* The knob's middle goes from 7 px inside one end to 7 px inside the other. */
+#play-marks { position: absolute; inset: 0 7px; pointer-events: none; }
+#play-marks i { position: absolute; top: 1px; width: 2px; height: 7px;
+  margin-left: -1px; background: var(--control); opacity: .8; }
+#play-marks i.tx { background: var(--tower); }
+#play-time { -webkit-appearance: none; appearance: none; background: none;
+  position: absolute; inset: 8px 0 0; width: 100%; height: 18px; margin: 0;
+  cursor: pointer; }
+#play-time::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
+  background: linear-gradient(to right, var(--text) var(--done, 0%),
+    var(--line) var(--done, 0%)); }
+#play-time::-moz-range-track { height: 4px; border-radius: 2px;
+  background: var(--line); }
+#play-time::-moz-range-progress { height: 4px; border-radius: 2px;
+  background: var(--text); }
+#play-time::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
+  height: 14px; margin-top: -5px; border-radius: 50%; background: var(--text); }
+#play-time::-moz-range-thumb { width: 14px; height: 14px; border: 0;
+  border-radius: 50%; background: var(--text); }
+.chat-row.later { opacity: .4; }
+.chat-row.now { background: #1f3a5f; }
+.plane { white-space: nowrap; }
+.plane svg { display: block; stroke: #000; stroke-width: 1.5; }
+.plane svg + div { position: absolute; left: 26px; top: 0; font-size: 11px;
+  line-height: 1.2; padding: 1px 5px; border-radius: 3px;
+  background: rgba(13, 17, 23, .75); color: var(--text); }
+.plane span { display: block; color: #c9d1d9; }
+.plane i { color: #c9d1d9; }
+.plane svg { overflow: visible; }
+.plane svg.talks { filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 6px #fff); }
+#play-steps { display: flex; align-items: center; gap: 6px; }
+#play-count { min-width: 76px; text-align: center; color: var(--muted);
+  font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+#playbar button:disabled { opacity: .4; cursor: default;
+  border-color: var(--line); }
+
+/* What is said, as in a comic. Above the map, below its buttons. */
+#talk { position: absolute; inset: 0; z-index: 500; overflow: hidden;
+  pointer-events: none; }
+.leaflet-zoom-anim #talk { visibility: hidden; }  /* it would lag behind */
+.balloon { position: absolute; left: 0; top: 0; color: #111; }
+.balloon.speaking { z-index: 1; }
+.balloon .pop { animation: balloon-pop .18s ease-out; }
+.balloon svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px;
+  overflow: visible; }
+.balloon .shape { fill: #fff; stroke: var(--c); stroke-width: 2;
+  stroke-linejoin: round; }
+.balloon.atc .shape, .balloon.coach .shape { fill: #fffbea; stroke-width: 2.5; }
+.balloon .shade { fill: #000; opacity: .35; transform: translate(4px, 4px); }
+.balloon .say { position: relative; width: max-content; max-width: 270px;
+  min-width: 90px; padding: 7px 14px 9px; }
+.balloon header { display: flex; gap: 8px; align-items: baseline;
+  font-size: 11px; line-height: 1.3; white-space: nowrap; }
+.balloon header b { color: var(--c); text-transform: uppercase;
+  letter-spacing: .05em; }
+.balloon header i { margin-left: auto; padding: 0 5px; border-radius: 8px;
+  font-style: normal; font-weight: 700; color: #57606a; background: #d8dee4; }
+/* The latest one: a filled number, and the full outline. */
+.balloon.speaking header i { color: #fff; background: var(--c); }
+.balloon:not(.speaking) .shape { stroke: #8b949e; stroke-width: 1.5; }
+.balloon:not(.speaking) p { color: #424a53; }
+.balloon header span { color: #57606a; overflow: hidden; text-overflow: ellipsis; }
+.balloon p { margin: 1px 0 0; font-size: 14px; line-height: 1.3; font-weight: 600;
+  overflow-wrap: anywhere; }
+#radio { position: absolute; inset: 0; width: 100%; height: 100%; }
+#radio path { fill: none; stroke-linecap: round; }
+#radio .casing { stroke: #fff; stroke-width: 7; opacity: .9; }
+#radio .wave { stroke: var(--radio); stroke-width: 3.5; stroke-dasharray: 7 9;
+  animation: radio-wave .6s linear infinite; }
+#station { position: absolute; left: 0; top: 0; padding: 1px 8px;
+  border: 2px solid #fff; border-radius: 10px; background: var(--radio);
+  color: #fff; font-size: 11px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .05em; }
+#station[hidden] { display: none; }
+.awacs svg { display: block; fill: #bc8cff; stroke: #1b1f24; stroke-width: 1.5;
+  stroke-linejoin: round; }
+.awacs g { fill: #f0f3f6; transform-origin: 0 5px; }
+.awacs.talks g { animation: radar-turn 1.6s linear infinite; }
+.awacs.talks div { visibility: hidden; }  /* its name is lit up then */
+.awacs.talks svg { filter: drop-shadow(0 0 5px #fff); }
+.awacs div { text-align: center; font-size: 10px; font-weight: 700;
+  letter-spacing: .05em; color: #3b1d6e; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+@keyframes radar-turn { to { transform: rotate(360deg); } }
+/* The number of a call, in the radio log. */
+.chat-row[data-number]::before { content: attr(data-number); flex: 0 0 26px;
+  text-align: right; color: var(--muted); }
+@keyframes radio-wave { to { stroke-dashoffset: -16; } }
+@keyframes balloon-pop { from { transform: scale(.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .balloon .pop, #radio .wave, .awacs g { animation: none !important; } }

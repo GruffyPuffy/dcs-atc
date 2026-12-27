@@ -3,6 +3,8 @@
 import base64
 import gzip
 import json
+import shutil
+import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -176,3 +178,52 @@ def test_no_other_session_and_no_other_file(site, wanted):
 def test_sessions_need_the_login(site):
     assert get(f"{site}/api/sessions", login=False)[0] == 401
     assert get(f"{site}/api/session/20261226-120000", login=False)[0] == 401
+
+
+def test_the_time_bar_has_the_clock_of_the_radio_log(site):
+    """The server may be on UTC, and the reader in Sweden."""
+    session = json.loads(get(f"{site}/api/sessions")[2])["sessions"][0]
+    data = json.loads(get(f"{site}/api/session/{session['id']}")[2])
+    assert data["clock_offset_s"] == time.localtime(NOON).tm_gmtoff  # no calls
+
+    midnight = 1798243200.0  # UTC
+    for t, ts, offset in (("18:00:00", 18 * 3600, 0),
+                          ("19:00:01", 18 * 3600, 3600),
+                          ("00:30:00", 23.5 * 3600, 3600),
+                          ("22:59:59", 3 * 3600, -4 * 3600)):
+        calls = [{"t": "x", "ts": 1.0}, {"t": t, "ts": midnight + ts}]
+        assert viewer._clock_offset_s(calls, NOON) == offset
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_where_an_aircraft_was_at_a_moment():
+    """Between two points; not in a gap, and not on the way of a jump."""
+    script = """
+const fs = require('fs');
+global.document = { addEventListener() {} };
+global.window = {};
+global.PATH_JUMP_NM = 2.5;
+global.nmBetween = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]) * 60;
+const placeAt = new Function(
+  fs.readFileSync('WEB/playback.js', 'utf8') + ';return placeAt')();
+const path = [[42, 42, 1000, 'tower', 100, 200, 350],
+              [42.01, 42, 2000, 'tower', 102, 300, 10],
+              [42.02, 42, 2000, 'tower', 162, 300, 10],
+              [44, 42, 2000, 'tower', 163, null, 10]];
+console.log(JSON.stringify([99, 100, 101, 130, 162.5, 165, 167].map((t) => {
+  const at = placeAt(path, t);
+  return at && [at.lat, at.alt, at.speed, at.heading % 360];
+})));
+""".replace("WEB", str(viewer.WEB))
+    got = json.loads(subprocess.run(["node", "-e", script], check=True,
+                                    capture_output=True, text=True).stdout)
+    assert got == [None, [42, 1000, 200, 350],
+                   [pytest.approx(42.005), 1500, 250, 0], None,
+                   [42.02, 2000, 300, 10], [44, 2000, None, 10], None]
+
+
+def test_the_page_gets_its_scripts(site):
+    page = get(f"{site}/")[2].decode()
+    for script in ("/map.js", "/balloons.js", "/playback.js", "/viewer.js"):
+        assert f'src="{script}"' in page
+        assert get(f"{site}{script}")[0] == 200

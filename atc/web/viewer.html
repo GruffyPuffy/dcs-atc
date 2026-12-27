@@ -38,6 +38,25 @@
     <p id="error" class="error" hidden></p>
   </aside>
   <section id="chatter" class="collapsed">
+    <div id="playbar" hidden>
+      <button id="play-btn" type="button" title="Play (space)" aria-label="Play">▶</button>
+      <span id="play-steps" role="group" aria-label="Radio calls">
+        <button id="play-back" type="button" title="Previous call (arrow up)" aria-label="Previous call">◀ Prev</button>
+        <span id="play-count" title="Radio calls so far"></span>
+        <button id="play-next" type="button" title="Next call (arrow down)" aria-label="Next call">Next ▶</button>
+        <button id="play-animate" type="button" title="Next: fly there (x10 or faster). Off: jump at once" aria-pressed="true">Animate</button>
+      </span>
+      <span id="play-clock" title="Same clock as the radio log"></span>
+      <div id="play-track">
+        <div id="play-marks" aria-hidden="true"></div>
+        <input id="play-time" type="range" min="0" step="any" value="0" aria-label="Time"
+               title="Drag to a moment. Left and right arrow: 10 seconds">
+      </div>
+      <span id="play-end"></span>
+      <span id="play-speeds" role="group" aria-label="Speed"></span>
+      <button id="play-talk" type="button" title="Show what is said on the map" aria-pressed="true">Talk</button>
+      <button id="play-all" type="button" title="Leave playback and show everything" hidden>Whole session</button>
+    </div>
     <header id="chatter-head">
       <button id="chatter-toggle" aria-expanded="false">▲ Chatter</button>
       <span id="chatter-filters" class="filters"></span>
@@ -59,6 +78,8 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="/map.js"></script>
+  <script src="/balloons.js"></script>
+  <script src="/playback.js"></script>
   <script src="/viewer.js"></script>
 </body>
 </html>

@@ -1829,9 +1829,9 @@ shows:
 - **Flight paths**: each aircraft leaves a coloured **trail** (matching its
   controller colour) showing where it has been. The trail is recorded by
   `map_server.TrackHistory` on each poll: it keeps up to `TRACK_MAX_POINTS`
-  (3600 ≈ 2 hours at the 2 s cadence — this is a **debug** tool, so nothing is
-  time-expired), **stops recording beyond `TRACK_RADIUS_NM`** (60 NM —
-  off-station), and skips points closer than `TRACK_MIN_MOVE_NM` (0.02 NM) so a
+  (10800, about 3 hours of flying at one point per second; then the oldest go),
+  however far away the aircraft is, and skips points closer than
+  `TRACK_MIN_MOVE_NM` (0.02 NM) so a
   parked aircraft does not fill the trail with dots. Trails are **retained**
   when the aircraft leaves the mission or the pilot quits the slot (they are
   drawn dimmed and dashed, as history), so a completed sortie stays reviewable
@@ -1999,6 +1999,38 @@ The radio log holds the calls of all shown flights in the order of time. Who fle
 twice in a session is listed twice, the second path as "Adder 1-1 (2)". The bot's
 own map page still loads one debrief at a time. (`viewer.list_sessions`,
 `session_snapshot`; `/api/sessions` and `/api/session/<id>`.)
+
+A session opens with everything drawn. The **time bar** at the bottom plays it,
+or goes to any moment (`web/playback.js`):
+
+- drag the bar, or play at x1, x2, x3, x5 or x10. Space plays and pauses, the
+  left and right arrows go 10 seconds back or forth;
+- each aircraft shows its phase, altitude and ground speed. What it has flown is
+  bright, the rest of its path is faint. Radio marks, bullseye calls and
+  training tasks appear when they were made;
+- what is said comes up as in a comic (`web/balloons.js`): a round balloon at the
+  pilot who talks, a square box in the agency's colour for ATC, at the aircraft it
+  talks to. It stays as long as it takes to read, also at x10. **Talk** hides them;
+- the latest call has a filled number and the full outline. The number (#62) is
+  the same in the balloon, on the bar and in the radio log, whatever is hidden;
+- a radio line runs between the airport and the aircraft for the latest call with
+  Ground, Tower or Control, in the direction of the talk. Not when they are close
+  on the screen (taxi). For Stingray it runs from an AWACS. That one is made up,
+  as Stingray has no aircraft in the mission: it is placed where nobody flew in the
+  session;
+- **Prev** and **Next** (arrow up and down) go from call to call and pause there.
+  With **Animate**, Next flies everybody there, at x10 or faster (2 seconds at
+  most); Next once more on the way is there at once, and so is a held key. Without
+  it each step is a jump. Prev always jumps.
+  The calls just before stay up, so one sees what is answered. Only the calls in
+  the radio log count: untick flights or agencies to step through the others;
+- the small marks on the bar are radio calls (blue: pilot, green: ATC). The radio
+  log follows, and a click on a call goes to that moment;
+- **Whole session** leaves playback.
+
+The clock is that of the radio log. There is no sound, and no AI traffic: neither
+is saved. Sessions from before 29 November 2026 have no times on their paths, and
+so no time bar.
 
 ### Chart overlay (georeferenced kneeboard)
 

@@ -63,9 +63,6 @@ SAVED_MAX = 20000
 # one recorded point per second. Nothing is time-expired — the trail stays
 # until the aircraft leaves the mission (or the server restarts).
 TRACK_MAX_POINTS = 10800
-# Stop recording a trail once the aircraft is this far from the field (it is
-# off-station; the trail would only clutter the map and waste memory).
-TRACK_RADIUS_NM = 60.0
 # Don't add a point unless the aircraft has moved at least this far, so a parked
 # or orbiting aircraft does not fill the trail with near-identical points.
 TRACK_MIN_MOVE_NM = 0.02
@@ -183,9 +180,9 @@ class TrackHistory:
 
     Keeps a bounded deque of recent positions per aircraft, plus the radio calls
     made at those positions (so the map can show *where* a pilot called and
-    *where* the reply came). Recording stops beyond `radius_nm` (off-station)
-    and points closer than `min_move_nm` are skipped, so the trail is a clean
-    path rather than a cloud of dots.
+    *where* the reply came). It does not matter how far away the aircraft is.
+    Points closer than `min_move_nm` are skipped, so the trail is a clean path
+    rather than a cloud of dots.
 
     Trails are **retained** after an aircraft leaves the mission (or the pilot
     quits the slot): this is a debrief tool, so a completed sortie must stay
@@ -195,12 +192,10 @@ class TrackHistory:
     `tracks_file`, or (optionally) loading a saved file. See `save`/`load`.
     """
 
-    def __init__(self, radius_nm: float = TRACK_RADIUS_NM,
-                 max_points: int = TRACK_MAX_POINTS,
+    def __init__(self, max_points: int = TRACK_MAX_POINTS,
                  min_move_nm: float = TRACK_MIN_MOVE_NM,
                  comm_max: int = COMM_MAX,
                  log: Callable[[str], None] | None = None):
-        self.radius_nm = radius_nm
         self.max_points = max_points
         self.min_move_nm = min_move_nm
         self.comm_max = comm_max
@@ -211,13 +206,12 @@ class TrackHistory:
                                            float | None]]] = {}
         self._comms: dict[str, deque[dict]] = {}
         self._active: set[str] = set()
-        # Last known position per callsign, even when off-station (where we do
-        # not record a trail point). Used to pin a radio call to a position when
-        # the aircraft is outside the recording radius.
+        # Last known position per callsign, also when it has no trail (any
+        # more). Used to pin a radio call to a position.
         self._last_pos: dict[str, tuple[float, float]] = {}
 
     def update(self, callsign: str, lat: float, lon: float,
-               distance_nm: float, alt_ft: float = 0.0,
+               alt_ft: float = 0.0,
                agency: str = "", speed_kt: float | None = None,
                heading_deg: float | None = None,
                ts: float | None = None) -> None:
@@ -225,8 +219,6 @@ class TrackHistory:
         ts = time.time() if ts is None else float(ts)
         self._active.add(callsign)
         self._last_pos[callsign] = (lat, lon)
-        if distance_nm > self.radius_nm:
-            return  # off-station: stop recording
         track = self._tracks.get(callsign)
         if track is None:
             track = deque(maxlen=self.max_points)
@@ -1175,9 +1167,7 @@ class MapService:
                 callsign = self.brain.callsign_for_speaker(ac.player)
                 pilot = self.brain.pilots.get(callsign)
                 radio = self.brain.on_the_radio_for(callsign)
-                distance = self.airfield.ctr.distance_nm(ac.lat, ac.lon)
-                self.tracks.update(callsign, ac.lat, ac.lon, distance,
-                                   ac.alt_ft,
+                self.tracks.update(callsign, ac.lat, ac.lon, ac.alt_ft,
                                    radio.checked_in_at if radio else "",
                                    speed_kt=ac.speed_kt,
                                    heading_deg=ac.heading)
@@ -1471,9 +1461,7 @@ class MapService:
                     callsign = self.brain.callsign_for_speaker(ac.player)
                     pilot = self.brain.pilots.get(callsign)
                     radio = self.brain.on_the_radio_for(callsign)
-                    distance = self.airfield.ctr.distance_nm(ac.lat, ac.lon)
-                    self.tracks.update(callsign, ac.lat, ac.lon, distance,
-                                       ac.alt_ft,
+                    self.tracks.update(callsign, ac.lat, ac.lon, ac.alt_ft,
                                    radio.checked_in_at if radio else "",
                                    speed_kt=ac.speed_kt,
                                    heading_deg=ac.heading)

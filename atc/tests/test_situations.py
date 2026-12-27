@@ -123,7 +123,7 @@ def _fly_one_call(brain, airfield, tmp_path, monkeypatch):
     pilot.phase = Phase.LANDING
     pilot.break_cleared = pilot.readback_pending = True
     pilot.last_controller = pilot.checked_in_at = "tower"
-    service.tracks.update("Colt 1-1", 42.18, 42.50, 1.0, 1200)
+    service.tracks.update("Colt 1-1", 42.18, 42.50, 1200)
 
     track = CtrTracker(airfield).track("Colt11", 42.18, 42.50, 1200.0, 250.0)
     length = airfield.runway_length_nm(airfield.active_runway)
