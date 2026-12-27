@@ -130,8 +130,8 @@ class _ViewerHTTPServer(ThreadingHTTPServer):
 # Read-only reuse of the map server's payload helpers and constants. Nothing
 # here mutates bot state; importing must not start servers or threads.
 from map_server import (DEBRIEF_DIR, OVERLAYS, WEB, _airspace_payload,
-                        _basemap_payload, _debrief_slug, flight_label,
-                        TrackHistory)
+                        _basemap_payload, _debrief_slug, saved_debriefs,
+                        storage_warning, TrackHistory)
 from share import DebugShare
 
 MS_TO_KT = 1.943844  # DCS weather is m/s; the map shows knots (same as bot)
@@ -202,21 +202,7 @@ def newest_debrief(debrief_dir: Path, _cache: dict = {}) -> Path | None:
 
 def list_debriefs(debrief_dir: Path) -> list[dict]:
     """Saved debrief files with a trail, newest first (same shape as the bot)."""
-    out: list[dict] = []
-    for path in debrief_dir.glob("tracks_*.json"):
-        try:
-            data = json.loads(path.read_text())
-            if not data.get("tracks"):
-                continue
-            mtime = path.stat().st_mtime
-            flown = flight_label(data)
-        except (OSError, ValueError):
-            continue
-        out.append({"name": path.name, "mtime": mtime, "flown": flown})
-    out.sort(key=lambda d: d["mtime"], reverse=True)
-    for d in out:
-        d["time"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(d["mtime"]))
-    return out
+    return saved_debriefs(debrief_dir)
 
 
 # ---- sessions: the flights that were up at the same time ----
@@ -224,10 +210,17 @@ def list_debriefs(debrief_dir: Path) -> list[dict]:
 SESSION_GAP_S = 300.0  # crashed and back again is still the same session
 
 
-def flights(debrief_dir: Path, _known: dict = {}) -> list[dict]:
-    """Every saved flight with a trail: who, from when to when.
+_reading = threading.Lock()
 
-    The page asks every few seconds, so a file is only read when it is new or
+
+def flights(debrief_dir: Path) -> list[dict]:
+    """Every saved flight with a trail: who, from when to when."""
+    with _reading:  # who comes second waits, and does not read it all again
+        return _flights(debrief_dir)
+
+
+def _flights(debrief_dir: Path, _known: dict = {}) -> list[dict]:
+    """The page asks every few seconds, so a file is only read when it is new or
     has changed."""
     found, known = [], {}
     for path in debrief_dir.glob("tracks_*.json"):
@@ -806,7 +799,8 @@ def make_handler(service: "ViewerService"):
                 return
             if path == "/api/sessions":
                 self._send(200, json.dumps(
-                    {"sessions": list_sessions(service.debrief_dir)}).encode(),
+                    {"sessions": list_sessions(service.debrief_dir),
+                     "warning": storage_warning(service.debrief_dir)}).encode(),
                     "application/json; charset=utf-8")
                 return
             if path.startswith("/api/session/"):
@@ -957,6 +951,8 @@ def start_viewer(airfield, port: int, host: str = "127.0.0.1",
         if cert.is_file() and key.is_file():
             server.tls = Certificate(cert, key)
             print(f"[*] TLS enabled ({cert})")
+    # Hundreds of flights take some seconds to read: before somebody asks.
+    threading.Thread(target=flights, args=(debrief_dir,), daemon=True).start()
     scheme = "https" if tls else "http"
     print(f"[*] Viewer (read-only) on {scheme}://{host}:{port}/  "
           f"(airfield {airfield.name}, debriefs: {debrief_dir})")

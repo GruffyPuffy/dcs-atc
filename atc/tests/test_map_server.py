@@ -628,17 +628,40 @@ def test_save_skips_empty_history(brain, airfield, tmp_path):
     assert tracks_file.exists()
 
 
-def test_prune_debriefs_keeps_newest(tmp_path):
-    """Debriefs are saved every session, so old ones must be pruned."""
+def test_saved_flights_are_kept_and_a_warning_comes(brain, airfield, tmp_path,
+                                                    monkeypatch):
+    import collections
     import os
-    import time as _time
-    for i in range(5):
-        p = tmp_path / f"tracks_k_{i}.json"
-        p.write_text("{}")
-        os.utime(p, (1000 + i, 1000 + i))   # deterministic mtimes
-    map_server.prune_debriefs(keep=2, directory=tmp_path)
-    left = sorted(p.name for p in tmp_path.glob("tracks_*.json"))
-    assert left == ["tracks_k_3.json", "tracks_k_4.json"]
+    monkeypatch.setattr(map_server, "FLIGHTS_WARN", 50)
+    for i in range(50):
+        path = tmp_path / f"tracks_k_{i}.json"
+        path.write_text("{}")
+        os.utime(path, (1000 + i, 1000 + i))
+    messages = []
+    service = MapService(airfield, brain, FakeState([]), debrief_dir=tmp_path,
+                         log=messages.append)
+    assert map_server.storage_warning(tmp_path) == ""
+    service.begin_spawn("Caveman", "Colt 1-1")
+    service.tracks.update("Colt 1-1", 42.18, 42.50, 1000.0)
+    service.save_tracks()
+    service.save_tracks()
+    assert len(list(tmp_path.glob("tracks_*.json"))) == 51
+    assert [m for m in messages if "51 saved flights" in m] == messages[-1:]
+    usage = collections.namedtuple("usage", "free")
+    monkeypatch.setattr(map_server.shutil, "disk_usage", lambda _: usage(2e9))
+    assert "2.0 GB left" in map_server.storage_warning(tmp_path)
+
+
+def test_the_list_reads_a_saved_flight_once(tmp_path, monkeypatch):
+    path = tmp_path / "tracks_k_1.json"
+    path.write_text('{"tracks": {"Colt 1-1": [[42, 42]]}}')
+    (tmp_path / "tracks_k_2.json").write_text('{"tracks": {}}')
+    assert [d["name"] for d in map_server.saved_debriefs(tmp_path)] == [path.name]
+    with monkeypatch.context() as patch:
+        patch.setattr(map_server.json, "loads", None)
+        assert len(map_server.saved_debriefs(tmp_path)) == 1
+    path.write_text('{"tracks": {"Colt 1-1": [[42, 42]]}, "simulation": "circuit"}')
+    assert map_server.saved_debriefs(tmp_path)[0]["flown"] == "circuit"
 
 
 def test_unrecognized_pilot_call_still_on_trail(brain, airfield, tmp_path):

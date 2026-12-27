@@ -1,7 +1,6 @@
 """Several pilots: nothing that explains a problem may be missing."""
 
 import json
-import os
 import threading
 import time
 
@@ -194,17 +193,6 @@ def test_a_half_written_line_is_skipped(tmp_path):
     with log.path.open("a") as file:
         file.write('{"ts": 1, "ev')
     assert [e["event"] for e in read(log.path)] == ["start", "join"]
-
-
-def test_old_files_go_but_never_those_of_today(tmp_path):
-    for number in range(4):
-        path = tmp_path / f"tracks_k_{number}.json"
-        path.write_text("{}")
-        if number < 2:
-            os.utime(path, (1000 + number, 1000 + number))
-    map_server.prune_debriefs(keep=1, directory=tmp_path)
-    assert sorted(p.name for p in tmp_path.iterdir()) == \
-        ["tracks_k_2.json", "tracks_k_3.json"]
 
 
 def test_who_is_on_srs_and_where():

@@ -2028,7 +2028,16 @@ or goes to any moment (`web/playback.js`):
   log follows, and a click on a call goes to that moment;
 - **Whole session** leaves playback.
 
-The clock is that of the radio log. There is no sound, and no AI traffic: neither
+- **Skip silence** plays at the chosen speed while somebody talks, and rushes
+  through the rest;
+- **◎** (follow) at a flight, or a click on an aircraft, keeps it in the middle of the
+  map. Dragging the map ends it;
+- calls that went wrong are marked on the bar, in the log and in the balloon: "say
+  again" (yellow), corrected by ATC (red), go-around (pink). **Issues** (shift +
+  arrow down) goes to the next one;
+- **Copy link** gives a link to that moment, for others with a login.
+
+All times are those of the reader's own clock. There is no sound, and no AI traffic: neither
 is saved. Sessions from before 29 November 2026 have no times on their paths, and
 so no time bar.
 

@@ -19,7 +19,7 @@ let loading = 0;               // only the last one picked may be drawn
 
 // Client-side playback: fetch the saved payload and feed it to the same draw
 // functions the live page uses. No server state is changed.
-async function loadSession(id) {
+async function loadSession(id, at = null) {
   const mine = ++loading;
   const status = document.getElementById('status');
   try {
@@ -32,6 +32,7 @@ async function loadSession(id) {
     const data = await res.json();
     if (mine !== loading) return;
     session = data;
+    useLocalTime(data);
     hiddenFlights = new Set();
     if (!map) initMap(data.airfield.center);
     document.getElementById('title').textContent =
@@ -45,6 +46,12 @@ async function loadSession(id) {
     placeAwacs();
     drawSession();
     document.getElementById('chatter-log').scrollTop = 0;  // from the start
+    if (at !== null && canPlay()) {
+      playback.stretch = 3;
+      goTo(at);
+      const call = talkInLog().findLast((c) => c.ts <= at);
+      if (call) bringIntoView(call);
+    }
     status.textContent = 'replay';
     status.className = 'status ok';
     status.title = '';
@@ -74,6 +81,24 @@ function makeRoomForLog() {
   const untouched = view() === fitted;
   map.invalidateSize({ pan: false });
   if (untouched) fitSession();
+}
+
+// The files have the clock of the server. Everybody sees their own.
+const localClock = (at) => new Date(at * 1000).toLocaleTimeString('sv-SE');
+const span = (s) => `${localClock(s.start).slice(0, 5)}-${localClock(s.end).slice(0, 5)}`;
+
+function useLocalTime(data) {
+  const start = data.session.start;
+  const ahead = -60 * new Date(start * 1000).getTimezoneOffset() - data.clock_offset_s;
+  const all = [...data.chatter, ...data.aircraft.flatMap((ac) => ac.comms)];
+  for (const entry of all) {
+    if (entry.ts) entry.t = localClock(entry.ts);
+    else if (/^\d\d:\d\d:\d\d$/.test(entry.t)) {  // the oldest files
+      const [h, m, s] = entry.t.split(':').map(Number);
+      entry.t = new Date(((h * 3600 + m * 60 + s + ahead + 86400) % 86400) * 1000)
+        .toISOString().slice(11, 19);
+    }
+  }
 }
 
 // The flights that are ticked: their paths, radio marks, tasks and radio calls.
@@ -140,10 +165,21 @@ function drawFlights() {
     who.className = 'who';
     who.textContent = flight.callsign;
     const more = document.createElement('small');
-    more.textContent = [flight.player, flight.time].filter(Boolean).join(' · ');
+    more.textContent = [flight.player, span(flight)].filter(Boolean).join(' · ');
     who.append(more);
     label.append(tick, who);
     row.append(label);
+    if (canPlay()) {
+      const stay = document.createElement('button');
+      stay.type = 'button';
+      stay.textContent = '◎';
+      stay.setAttribute('aria-label', `Follow ${flight.callsign}`);
+      stay.title = `Follow ${flight.callsign}: keep it in the middle of the map`;
+      stay.disabled = !on;
+      stay.setAttribute('aria-pressed', String(playback.tracked === flight.name));
+      stay.addEventListener('click', () => track(flight.name));
+      row.append(stay);
+    }
     if (flights.length > 1) {
       const only = document.createElement('button');
       only.type = 'button';
@@ -161,7 +197,8 @@ function drawFlights() {
 
 function sessionLabel(s) {
   const who = [...new Set(s.flights.map((f) => f.callsign))];
-  return `${s.time} · ${who.slice(0, 4).join(', ')}`
+  const day = new Date(s.start * 1000).toLocaleDateString('sv-SE');
+  return `${day} ${span(s)} · ${who.slice(0, 4).join(', ')}`
     + (who.length > 4 ? ` +${who.length - 4}` : '');
 }
 
@@ -179,7 +216,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const refreshSessions = async () => {
     try {
       const res = await fetch('/api/sessions', { cache: 'no-store' });
-      const sessions = (await res.json()).sessions || [];
+      const { sessions = [], warning } = await res.json();
+      const storage = document.getElementById('storage');
+      storage.hidden = !warning;
+      storage.textContent = warning ? `⚠ ${warning}` : '';
       const current = sel.value;
       const placeholder = new Option('— pick a session —', '');
       placeholder.disabled = true;
@@ -201,8 +241,23 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     if (sel.value) return;
-    sel.value = sessions[0].id;
-    loadSession(sel.value);
+    openLink(sessions);
   });
+  window.addEventListener('hashchange', () => refreshSessions().then(openLink));
+
+  // "#s=20261226-184441&t=1798311764.28": a session, and a moment in it. Without
+  // a link the newest session. The name of a session is when it began, so if
+  // that has changed the moment still tells which one it is.
+  function openLink(sessions) {
+    const link = new URLSearchParams(location.hash.slice(1));
+    const at = Number(link.get('t')) || null;
+    const wanted = sessions.find((s) => s.id === link.get('s'))
+      || sessions.find((s) => at && s.start <= at && at <= s.end);
+    if (link.get('s') && !wanted) alert('The session of this link is not here any more.');
+    const chosen = wanted || sessions[0];
+    if (!chosen) return;
+    sel.value = chosen.id;
+    loadSession(chosen.id, wanted ? at : null);
+  }
   setInterval(refreshSessions, 10000);
 });

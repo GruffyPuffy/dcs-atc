@@ -137,29 +137,32 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden;
   padding: 2px 8px; font: inherit; }
 
 /* Viewer: the flights of a session, to show or hide. */
-.flight { display: flex; align-items: center; gap: 8px; padding: 5px 4px;
+.flight { display: flex; align-items: center; gap: 5px; padding: 5px 0;
   border-bottom: 1px solid var(--line); }
 .flight:hover { background: #21262d; }
 .flight label { flex: 1; min-width: 0; display: flex; align-items: center;
   gap: 8px; cursor: pointer; }
 .flight .who { min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; }
-.flight small { display: block; color: var(--muted); overflow: hidden;
+.flight small { display: block; font-size: 11px; color: var(--muted); overflow: hidden;
   text-overflow: ellipsis; }
 .flight.off .who { opacity: .5; }
+.plane { cursor: pointer; }
+.plane.followed svg { filter: drop-shadow(0 0 2px #ffd33d) drop-shadow(0 0 5px #ffd33d); }
 .flight button, #flights-all { background: var(--panel); color: var(--muted);
-  border: 1px solid var(--line); border-radius: 4px; padding: 1px 8px;
+  border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px;
   font: inherit; cursor: pointer; }
 .flight button:hover, #flights-all:hover { border-color: var(--control);
   color: var(--control); }
+.flight button[aria-pressed="true"] { border-color: #ffd33d; color: #ffd33d; }
 #flights-all { margin-top: 10px; }
 #flights-all[hidden] { display: none; }
 #session-select { max-width: 420px; }
 
 /* Viewer: the time bar, on top of the radio log. */
 #chatter:has(#playbar:not([hidden])).collapsed { height: auto; }
-#playbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 12px;
-  border-bottom: 1px solid var(--line); }
+#playbar { padding: 4px 12px 6px; border-bottom: 1px solid var(--line); }
+.bar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 #playbar[hidden] { display: none; }
 /* It keeps its room: the bar must not change its width while one drags. */
 #play-all[hidden] { visibility: hidden; }
@@ -179,6 +182,17 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden;
 #play-marks i { position: absolute; top: 1px; width: 2px; height: 7px;
   margin-left: -1px; background: var(--control); opacity: .8; }
 #play-marks i.tx { background: var(--tower); }
+/* What went wrong: say again, a correction, a go-around. */
+#play-marks i[data-issue] { width: 4px; height: 11px; margin-left: -2px; top: -2px;
+  border-radius: 1px; opacity: 1; z-index: 1; background: var(--issue); }
+[data-issue="again"] { --issue: #f0b72f; }
+[data-issue="wrong"] { --issue: #f85149; }
+[data-issue="around"] { --issue: #ff7bdb; }
+.chat-row[data-issue] { box-shadow: inset 3px 0 var(--issue); }
+.balloon em { display: inline-block; margin: 3px 0 1px; padding: 0 7px;
+  border-radius: 3px; font-style: normal; font-size: 11px; font-weight: 700;
+  color: #111; background: var(--issue); }
+#play-all { margin-left: auto; }
 #play-time { -webkit-appearance: none; appearance: none; background: none;
   position: absolute; inset: 8px 0 0; width: 100%; height: 18px; margin: 0;
   cursor: pointer; }

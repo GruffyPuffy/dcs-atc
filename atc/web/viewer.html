@@ -36,26 +36,34 @@
     <!-- Live traffic, which a replay does not have. map.js writes to it. -->
     <table id="traffic" hidden><tbody></tbody></table>
     <p id="error" class="error" hidden></p>
+    <p id="storage" class="error" hidden></p>
   </aside>
   <section id="chatter" class="collapsed">
     <div id="playbar" hidden>
-      <button id="play-btn" type="button" title="Play (space)" aria-label="Play">▶</button>
-      <span id="play-steps" role="group" aria-label="Radio calls">
-        <button id="play-back" type="button" title="Previous call (arrow up)" aria-label="Previous call">◀ Prev</button>
-        <span id="play-count" title="Radio calls so far"></span>
-        <button id="play-next" type="button" title="Next call (arrow down)" aria-label="Next call">Next ▶</button>
-        <button id="play-animate" type="button" title="Next: fly there (x10 or faster). Off: jump at once" aria-pressed="true">Animate</button>
-      </span>
-      <span id="play-clock" title="Same clock as the radio log"></span>
+     <div class="bar-row">
+      <span id="play-clock" title="Your local time, as in the radio log"></span>
       <div id="play-track">
         <div id="play-marks" aria-hidden="true"></div>
         <input id="play-time" type="range" min="0" step="any" value="0" aria-label="Time"
                title="Drag to a moment. Left and right arrow: 10 seconds">
       </div>
       <span id="play-end"></span>
+     </div>
+     <div class="bar-row">
+      <button id="play-btn" type="button" title="Play (space)" aria-label="Play">▶</button>
       <span id="play-speeds" role="group" aria-label="Speed"></span>
+      <button id="play-skip" type="button" title="Play fast through the parts where nobody talks" aria-pressed="false">Skip silence</button>
+      <span id="play-steps" role="group" aria-label="Radio calls">
+        <button id="play-back" type="button" title="Previous call (arrow up)" aria-label="Previous call">◀ Prev</button>
+        <span id="play-count" title="Radio calls so far"></span>
+        <button id="play-next" type="button" title="Next call (arrow down)" aria-label="Next call">Next ▶</button>
+        <button id="play-animate" type="button" title="Next: fly there (x10 or faster). Off: jump at once" aria-pressed="true">Animate</button>
+      </span>
+      <button id="play-issue" type="button" title="Next call that went wrong: say again, a correction or a go-around (shift + arrow down)"></button>
       <button id="play-talk" type="button" title="Show what is said on the map" aria-pressed="true">Talk</button>
+      <button id="play-link" type="button" title="Copy a link to this moment">Copy link</button>
       <button id="play-all" type="button" title="Leave playback and show everything" hidden>Whole session</button>
+     </div>
     </div>
     <header id="chatter-head">
       <button id="chatter-toggle" aria-expanded="false">▲ Chatter</button>

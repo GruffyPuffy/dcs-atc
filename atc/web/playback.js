@@ -18,6 +18,8 @@ const playback = {
   planes: [],
   calls: 0,         // how many calls of the aircraft had been made
   followed: null,   // the flight pointed at in the list
+  tracked: null,    // the flight the map stays with
+  skip: false,      // play fast through the silence
 };
 
 // How many of `items` (in the order of time) had happened at `t`.
@@ -88,8 +90,8 @@ function makePlane(ac) {
     marker: L.marker([points[0][0], points[0][1]], {
       icon: L.divIcon({ className: 'plane', html: icon,
                         iconSize: [24, 24], iconAnchor: [12, 12] }),
-      interactive: false, keyboard: false, zIndexOffset: 10000,
-    }),
+      keyboard: false, zIndexOffset: 10000,
+    }).on('click', () => track(ac.flight)),
     arrow: icon.querySelector('svg'),
     numbers: icon.querySelector('span'),
     label: icon.lastElementChild,
@@ -186,6 +188,8 @@ function markLog(t) {
   log.dataset.said = mark;
   for (let i = 0; i < rows.length; i++) {
     rows[i].dataset.number = talkNumbers.get(calls[i]) || '';
+    const issue = isTalk(calls[i]) && issueOf(calls[i]);
+    if (issue) rows[i].dataset.issue = issue;
     rows[i].classList.toggle('later', t !== null && i >= said);
     rows[i].classList.toggle('now', rows[i] === current);
   }
@@ -193,13 +197,46 @@ function markLog(t) {
   if (current && !log.matches(':hover')) current.scrollIntoView({ block: 'nearest' });
 }
 
-function clockAt(t) {
-  return new Date((t + session.clock_offset_s) * 1000).toISOString().slice(11, 19);
+// The clock of who reads it, not of the server.
+const clockAt = (t) => new Date(t * 1000).toLocaleTimeString('sv-SE');
+
+// The map stays with one aircraft, until somebody drags the map.
+let panning = false, vectorsAt = 0;
+
+function track(flight) {
+  playback.tracked = playback.tracked === flight ? null : flight;
+  if (playback.tracked && playback.now === null) {
+    const ac = playback.aircraft.find((a) => a.flight === flight
+      && a.path.filter(pointTime).length > 1);
+    if (ac) goTo(ac.path.find(pointTime)[4]);
+  }
+  showMoment();
+  drawFlights();
+}
+
+function keepInMiddle() {
+  for (const plane of playback.planes) {
+    const mine = plane.flight === playback.tracked;
+    plane.marker.getElement()?.classList.toggle('followed', mine);
+    if (!mine || !plane.shown || map._animatingZoom) continue;
+    const off = map.latLngToContainerPoint(plane.marker.getLatLng())
+      .subtract(map.getSize().divideBy(2)).round();
+    if (!off.x && !off.y) continue;
+    panning = true;
+    map.panBy(off, { animate: false });
+    panning = false;
+    // map.js draws the town names anew when the map has come to rest.
+    if (performance.now() - vectorsAt > 1500) {
+      vectorsAt = performance.now();
+      refreshVectors();
+    }
+  }
 }
 
 function showMoment() {
   const t = playback.now;
   for (const plane of playback.planes) movePlane(plane, t);
+  keepInMiddle();
   spreadLabels();
   drawTalk();
   showCalls(t);
@@ -256,7 +293,19 @@ function showWholeSession() {
   rebuildPlayback(playback.aircraft);
 }
 
-let lastFrame = 0;
+let lastFrame = 0, rate = 1;
+
+// Through the silence it goes as fast as it takes to be there in a moment: from
+// when the last call has been read until just before the next one.
+function wantedRate() {
+  if (!playback.skip) return playback.speed;
+  const calls = talkInLog(), t = playback.now;
+  const said = countUntil(calls, t, (call) => call.ts);
+  const last = calls[said - 1], next = calls[said];
+  if (last && t - last.ts < readingTime(last) * playback.speed) return playback.speed;
+  const until = next ? next.ts - 1.5 * playback.speed : session.session.end + 1;
+  return Math.max(playback.speed, (until - t) / 0.5);
+}
 
 function setPlaying(on) {
   trip = null;
@@ -271,6 +320,7 @@ function setPlaying(on) {
   const { start, end } = session.session;
   if (playback.now === null || playback.now >= end) goTo(start);
   lastFrame = performance.now();
+  rate = playback.speed;
   requestAnimationFrame(playOn);
 }
 
@@ -279,15 +329,19 @@ function playOn(at) {
   // A hidden page gets no frames; go on from there, do not jump.
   const passed = Math.min(0.25, Math.max(0, (at - lastFrame) / 1000));
   lastFrame = at;
-  goTo(playback.now + passed * playback.speed);
+  rate += (wantedRate() - rate) * 0.2;
+  goTo(playback.now + passed * rate);
   if (playback.now >= session.session.end) setPlaying(false);
   else requestAnimationFrame(playOn);
 }
 
 function mapMoved() {
+  if (panning) return;  // showMoment draws the rest
   spreadLabels();
   drawTalk();
 }
+
+const stopTracking = () => { if (playback.tracked) track(playback.tracked); };
 
 // Another session is opened: all of it is shown first. The oldest files do not
 // say when the aircraft was where, so they have no time bar.
@@ -295,8 +349,9 @@ function openPlayback() {
   setPlaying(false);
   clearPlanes();
   playback.now = null;
-  playback.followed = null;
+  playback.followed = playback.tracked = null;
   numberTalk();
+  map.off('dragstart', stopTracking).on('dragstart', stopTracking);
   const { start, end } = session.session;
   map.off('zoomend move resize', mapMoved).on('zoomend move resize', mapMoved);
   const timed = session.aircraft.some(
@@ -309,9 +364,26 @@ function openPlayback() {
       .map((call) => {
         const mark = document.createElement('i');
         mark.className = call.kind;
+        const issue = issueOf(call);
+        if (issue) mark.dataset.issue = issue;
         mark.style.left = `${100 * (call.ts - start) / (end - start)}%`;
         return mark;
       }));
+}
+
+// A link to what is shown now. Whoever opens it logs in first, if needed.
+async function copyLink() {
+  const at = playback.now === null ? ''
+    : `&t=${Math.ceil(playback.now * 1000) / 1000}`;  // up, or the call is not yet made
+  const link = `${location.href.split('#')[0]}#s=${session.session.id}${at}`;
+  const button = document.getElementById('play-link');
+  try {
+    await navigator.clipboard.writeText(link);
+    button.textContent = 'Copied ✓';
+    setTimeout(() => { button.textContent = 'Copy link'; }, 1500);
+  } catch (e) {  // only https pages may write to the clipboard
+    prompt('Copy this link:', link);
+  }
 }
 
 const canPlay = () => session && !document.getElementById('playbar').hidden;
@@ -327,7 +399,10 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('play-back').addEventListener('click', () => stepTalk(-1));
   document.getElementById('play-next').addEventListener('click', () => stepTalk(1));
-  for (const what of ['talk', 'animate']) {
+  document.getElementById('play-issue')
+    .addEventListener('click', () => stepTalk(1, false, true));
+  document.getElementById('play-link').addEventListener('click', copyLink);
+  for (const what of ['talk', 'animate', 'skip']) {
     const toggle = document.getElementById(`play-${what}`);
     toggle.setAttribute('aria-pressed', String(playback[what]));
     toggle.addEventListener('click', () => {
@@ -379,7 +454,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (event.key === ' ' && !pressed) {
       if (!event.repeat) setPlaying(!playback.playing);
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      stepTalk(event.key === 'ArrowDown' ? 1 : -1, event.repeat);
+      stepTalk(event.key === 'ArrowDown' ? 1 : -1, event.repeat, event.shiftKey);
     } else if (jump) {
       trip = null;
       goTo((playback.now ?? session.session.start) + jump);

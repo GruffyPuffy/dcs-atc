@@ -20,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import threading
 import time
 import traceback
@@ -426,27 +427,55 @@ class TrackHistory:
         return tasks if isinstance(tasks, dict) else {}
 
 
-# Keep at most this many debrief files (one file per pilot spawn, so a
-# multi-ship session writes several). Oldest are pruned after a save, but never
-# those of the last day: a big evening must not delete its own first flights.
-DEBRIEF_KEEP = 40
-DEBRIEF_KEEP_S = 24 * 3600.0
+# Saved flights are never deleted. When there are many, or the disk fills up, the
+# log and the viewer say so, and somebody can tidy up.
+FLIGHTS_WARN = 500
+DISK_WARN_GB = 5.0
 
 
-def prune_debriefs(keep: int = DEBRIEF_KEEP, directory: Path | None = None) -> None:
-    """Delete the oldest debrief files, keeping the newest `keep`."""
-    directory = directory or DEBRIEF_DIR
+def storage_warning(directory: Path) -> str:
+    """What to tell about the saved flights, or "" when all is well."""
     try:
-        files = sorted(directory.glob("tracks_*.json"),
-                       key=lambda p: p.stat().st_mtime, reverse=True)
+        count = sum(1 for _ in directory.glob("tracks_*.json"))
+        free_gb = shutil.disk_usage(directory).free / 1e9
     except OSError:
-        return
-    for path in files[keep:]:
+        return ""
+    if free_gb < DISK_WARN_GB:
+        return (f"Only {free_gb:.1f} GB left on the disk with the saved flights. "
+                "New flights may be lost.")
+    if count > FLIGHTS_WARN:
+        return (f"{count} saved flights. Nothing is deleted by itself: "
+                "time to tidy up?")
+    return ""
+
+
+_labels: dict[str, tuple] = {}
+
+
+def saved_debriefs(directory: Path) -> list[dict]:
+    """The saved flights that have a trail, newest first.
+
+    Pages ask every few seconds and there may be hundreds, so a file is only
+    read when it is new or has changed."""
+    out: list[dict] = []
+    for path in directory.glob("tracks_*.json"):
         try:
-            if time.time() - path.stat().st_mtime > DEBRIEF_KEEP_S:
-                path.unlink()
-        except OSError:
-            pass
+            stat = path.stat()
+            version = stat.st_mtime_ns, stat.st_size
+            known = _labels.get(str(path))
+            if known is None or known[0] != version:
+                data = json.loads(path.read_text())
+                known = version, (flight_label(data) if data.get("tracks") else None)
+                _labels[str(path)] = known
+        except (OSError, ValueError):
+            continue
+        if known[1] is not None:
+            out.append({"name": path.name, "flown": known[1],
+                        "mtime": stat.st_mtime})
+    out.sort(key=lambda d: d["mtime"], reverse=True)
+    for d in out:
+        d["time"] = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(d["mtime"]))
+    return out
 
 
 def _nm_between(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -657,6 +686,7 @@ class MapService:
         self._chatter_lock = threading.Lock()
         # The same for the debrief files, long enough for a full evening.
         self._saved_chatter: deque[dict] = deque(maxlen=SAVED_MAX)
+        self._storage_warned = False  # say it once
         # Flight-path trails (per callsign), for the map's path overlay.
         self.tracks = TrackHistory(log=self.log)
         # A selected debrief is only a display source. Live data continues to
@@ -760,7 +790,10 @@ class MapService:
                 if data is not None:
                     self.tracks.save_json(data, path)
         if pending:
-            prune_debriefs(directory=self.debrief_dir)
+            warning = storage_warning(self.debrief_dir or DEBRIEF_DIR)
+            if warning and not self._storage_warned:
+                self.log(f"[!] {warning}")
+            self._storage_warned = bool(warning)
 
     def _session_data(self) -> dict:
         """Everything of this run, for a single `tracks_file`."""
@@ -1318,21 +1351,7 @@ class MapService:
         Empty files (no recorded points) are skipped: they are unusable as a
         replay and would only clutter the map's load dropdown.
         """
-        out: list[dict] = []
-        for path in (self.debrief_dir or DEBRIEF_DIR).glob("tracks_*.json"):
-            try:
-                data = json.loads(path.read_text())
-                if not data.get("tracks"):
-                    continue
-                out.append({"name": path.name, "flown": flight_label(data),
-                            "mtime": path.stat().st_mtime})
-            except (OSError, ValueError):
-                continue
-        out.sort(key=lambda d: d["mtime"], reverse=True)
-        for d in out:
-            d["time"] = time.strftime("%Y-%m-%d %H:%M:%S",
-                                      time.localtime(d["mtime"]))
-        return out
+        return saved_debriefs(self.debrief_dir or DEBRIEF_DIR)
 
     def load_debrief(self, name: str) -> dict:
         """Load a saved debrief by filename and switch to read-only replay.

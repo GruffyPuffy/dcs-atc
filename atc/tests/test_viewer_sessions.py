@@ -180,7 +180,7 @@ def test_sessions_need_the_login(site):
     assert get(f"{site}/api/session/20261226-120000", login=False)[0] == 401
 
 
-def test_the_time_bar_has_the_clock_of_the_radio_log(site):
+def test_the_page_knows_the_clock_of_the_server(site):
     """The server may be on UTC, and the reader in Sweden."""
     session = json.loads(get(f"{site}/api/sessions")[2])["sessions"][0]
     data = json.loads(get(f"{site}/api/session/{session['id']}")[2])
@@ -227,3 +227,28 @@ def test_the_page_gets_its_scripts(site):
     for script in ("/map.js", "/balloons.js", "/playback.js", "/viewer.js"):
         assert f'src="{script}"' in page
         assert get(f"{site}{script}")[0] == 200
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+@pytest.mark.parametrize("kind, text, issue", [
+    ("tx", "Colt 1-1, Tower, say again.", "again"),
+    ("tx", "Colt 1-1, Control, I could not decode that picture. Say the "
+           "reference, bearing, and range again.", "again"),
+    ("rx", "Stingray, Echo 2, say again.", "again"),
+    ("tx", "Colt 1-1, Ground, negative, taxi route Echo.", "wrong"),
+    ("tx", "Colt 1-1, Tower, you are above 1500 ft, reduce altitude immediately.",
+     "wrong"),
+    ("tx", "Colt 1-1, Stingray, negative, no tanker on radar.", ""),
+    ("rx", "Negative, Colt 1", ""),
+    ("tx", "Colt 1-1, Tower, go around, traffic on the runway.", "around"),
+    ("rx", "Colt 1, going around", "around"),
+    ("tx", "Colt 1-1, Ground, readback correct.", ""),
+    ("tx", "Colt 1-1, Tower, wind 210, 8 knots, runway 25, cleared to land.", "")])
+def test_what_went_wrong_is_marked(kind, text, issue):
+    script = ("const issueOf = new Function(require('fs').readFileSync("
+              f"{json.dumps(str(viewer.WEB / 'balloons.js'))}, 'utf8')"
+              " + ';return issueOf')();"
+              f"console.log(issueOf({json.dumps({'kind': kind, 'text': text})}))")
+    got = subprocess.run(["node", "-e", script], check=True, capture_output=True,
+                         text=True).stdout
+    assert got.strip() == issue

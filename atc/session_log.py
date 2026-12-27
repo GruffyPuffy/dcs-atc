@@ -22,7 +22,6 @@ from typing import Callable
 # After this long without a word a new file is started, so a bot that runs for
 # weeks gives one file per evening.
 NEW_FILE_AFTER_S = 3600.0
-SESSION_KEEP = 40
 
 
 class SessionLog:
@@ -106,7 +105,6 @@ class SessionLog:
         if state:
             self._write("state", None, state)
             self._state = state
-        self._prune()
 
     def _write(self, event: str, ts: float | None, data: dict) -> None:
         when = time.time() if ts is None else ts
@@ -116,12 +114,6 @@ class SessionLog:
                           ensure_ascii=False, default=str)
         with self.path.open("a", encoding="utf-8") as file:
             file.write(line + "\n")
-
-    def _prune(self) -> None:
-        files = sorted(self.directory.glob("session_*.jsonl"),
-                       key=lambda path: path.stat().st_mtime, reverse=True)
-        for path in files[SESSION_KEEP:]:
-            path.unlink(missing_ok=True)
 
 
 def read(path: Path) -> list[dict]:

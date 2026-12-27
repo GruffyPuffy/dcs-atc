@@ -22,6 +22,17 @@ function numberTalk() {
   session.chatter.filter(isTalk).forEach((call, i) => talkNumbers.set(call, i + 1));
 }
 
+// What is worth a look afterwards: somebody was not understood, ATC corrected a
+// pilot, or somebody went around.
+const ISSUES = { again: 'Say again', wrong: 'Corrected', around: 'Go-around' };
+function issueOf(call) {
+  const text = call.understood || call.text;
+  if (/\bgo(ing)?[ -]around\b/i.test(text)) return 'around';
+  if (/\bsay\b.*\bagain\b|could not decode/i.test(text)) return 'again';
+  if (call.kind === 'tx' && /\bnegative\b(?!.*\bon radar\b)|altitude immediately/i.test(text)) return 'wrong';
+  return '';
+}
+
 // Time to read it, in seconds.
 const readingTime = (call) => Math.min(12, Math.max(4,
   2.5 + (call.understood || call.text).length * 0.07));
@@ -77,6 +88,13 @@ function makeBalloon(call) {
   el.querySelector('span').textContent = more;
   el.querySelector('i').textContent = `#${talkNumbers.get(call)}`;
   el.querySelector('p').textContent = call.understood || call.text;
+  const issue = issueOf(call);
+  if (issue) {
+    const tag = document.createElement('em');
+    tag.dataset.issue = issue;
+    tag.textContent = ISSUES[issue];
+    el.querySelector('.say').append(tag);
+  }
   talkLayer.append(el);
   const say = el.querySelector('.say');
   return { el, call, kind, pop: el.firstElementChild, paths: el.querySelectorAll('path'),
@@ -289,7 +307,7 @@ function drawRadioLine(call) {
   // The name is at the station, or where the line comes into the map.
   const inside = edgePoint(from, to);
   const lift = inside !== from ? 9 : call.controller === 'stingray' ? 44 : 30;
-  const box = { x: inside.x - sign.offsetWidth / 2, y: inside.y - lift,
+  const box = { x: inside.x - sign.offsetWidth / 2, y: Math.max(4, inside.y - lift),
                 w: sign.offsetWidth, h: sign.offsetHeight };
   sign.style.transform = `translate(${box.x}px, ${box.y}px)`;
   return box;
@@ -341,12 +359,12 @@ const STEP_SPEED = 10;
 const STEP_MS = [300, 2000];
 let trip = null;  // { from, to, began, ms } on the way to the next call
 
-function stepTalk(way, atOnce = false) {
+function stepTalk(way, atOnce = false, issues = false) {
   const under = trip;
   setPlaying(false);  // this ends the trip too
   playback.stretch = 3;  // no hurry: the calls before it stay longer
   if (under && way > 0) { goTo(under.to); return; }
-  const calls = talkInLog();
+  const calls = talkInLog().filter((c) => !issues || issueOf(c));
   const t = playback.now ?? -Infinity;
   const call = way > 0 ? calls.find((c) => c.ts > t)
     : calls.findLast((c) => c.ts < t);
@@ -376,7 +394,7 @@ function bringIntoView(call) {
   const plane = planeOf(call);
   const at = plane && placeAt(plane.points, call.ts);
   const place = at ? L.latLng(at.lat, at.lon) : talkPlace(call);
-  if (map.getBounds().pad(-0.12).contains(place)) return;
+  if (playback.tracked || map.getBounds().pad(-0.12).contains(place)) return;
   // There is more room when the aircraft is in the middle: choose again.
   map.once('moveend', () => {
     for (const balloon of balloons.values()) balloon.slot = null;
@@ -394,4 +412,10 @@ function countTalk() {
   document.getElementById('play-back').disabled =
     !calls.length || playback.now === null || playback.now <= calls[0].ts;
   document.getElementById('play-next').disabled = said >= calls.length;
+  const issues = calls.filter(issueOf);
+  const passed = playback.now === null ? 0
+    : countUntil(issues, playback.now, (call) => call.ts);
+  const button = document.getElementById('play-issue');
+  button.textContent = `⚠ Issues ${passed ? `${passed} / ` : ''}${issues.length}`;
+  button.disabled = passed >= issues.length;
 }
