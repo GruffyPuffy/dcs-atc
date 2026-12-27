@@ -235,8 +235,10 @@ validated against `airspace.json`, so the endpoint can never launch an arbitrary
 
 To share the map with people who must **not** be able to restart or stop the
 bot, run the separate viewer instead. It is a GET-only sidecar that reads the
-bot's debrief files: "live" is the newest debrief (the bot autosaves one per
-pilot spawn every ~10 s), and the debrief dropdown reviews any saved sortie.
+bot's debrief files (the bot autosaves one per pilot spawn every ~10 s) and
+opens on the newest **session**: everybody who flew at the same time. Pick an
+older one in the dropdown, and tick the flights to see on the right (see
+`ATC.md` §13, "Sessions in the viewer").
 The active runway and wind are recovered from the sortie's own radio chatter
 (ATIS / "runway 07 in use"), so the zones are drawn for the runway that was
 actually in use. There is no mutating endpoint (the only POST is the login

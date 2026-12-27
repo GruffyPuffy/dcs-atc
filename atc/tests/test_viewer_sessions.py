@@ -1,0 +1,178 @@
+"""The viewer shows everybody who flew at the same time as one session."""
+
+import base64
+import gzip
+import json
+import time
+import urllib.error
+import urllib.request
+
+import pytest
+
+import viewer
+
+NOON = time.mktime((2026, 12, 26, 12, 0, 0, 0, 0, -1))
+
+
+def save(folder, pilot, callsign, start, end, calls=(), **more):
+    """A debrief from `start` to `end`, in minutes after noon."""
+    at = NOON + start * 60
+    name = (f"tracks_kutaisi_{pilot.lower()}_{callsign.lower().replace(' ', '-')}"
+            f"_{time.strftime('%Y%m%d-%H%M%S', time.localtime(at))}.json")
+    path = [[42.17, 42.48 + n / 100, 1000 * n, "tower", at + n * (end - start) * 20,
+             200, 250] for n in range(4)]
+    (folder / name).write_text(json.dumps({
+        "player": pilot, "callsign": callsign,
+        "tracks": {pilot: path[:1], callsign: path},
+        "comms": {callsign: [{"kind": "rx", "text": "hello", "t": "12:00:00",
+                              "lat": 42.17, "lon": 42.48}]},
+        "chatter": [{"ts": NOON + minute * 60, "t": "x", "kind": "rx",
+                     "who": pilot, "text": text, "freq": 270.0,
+                     "controller": "tower"} for minute, text in calls],
+        **more}))
+    return name
+
+
+def groups(folder):
+    return [[flight["callsign"] for flight in session["flights"]]
+            for session in viewer.list_sessions(folder)]
+
+
+def test_flights_that_overlap_are_one_session(tmp_path):
+    """Colt and Echo never met, but Ford flew with both."""
+    save(tmp_path, "A", "Colt 1-1", 0, 30)
+    save(tmp_path, "B", "Ford 2-1", 20, 60)
+    save(tmp_path, "C", "Echo 2-1", 50, 90)
+    save(tmp_path, "D", "Adder 1-1", 120, 150)
+    assert groups(tmp_path) == [["Adder 1-1"],
+                                ["Colt 1-1", "Ford 2-1", "Echo 2-1"]]
+    session = viewer.list_sessions(tmp_path)[1]
+    assert session["time"] == "2026-12-26 12:00-13:30"
+    assert [f["time"] for f in session["flights"]] == [
+        "12:00-12:30", "12:20-13:00", "12:50-13:30"]
+
+
+@pytest.mark.parametrize("pause, sessions", [(4, 1), (6, 2)])
+def test_crashed_and_back_again_is_the_same_session(tmp_path, pause, sessions):
+    save(tmp_path, "A", "Colt 1-1", 0, 30)
+    save(tmp_path, "A", "Colt 1-1", 30 + pause, 60)
+    assert len(viewer.list_sessions(tmp_path)) == sessions
+
+
+def test_who_is_parked_and_talks_is_still_there(tmp_path):
+    """No trail then; the radio tells."""
+    save(tmp_path, "A", "Colt 1-1", 0, 10, calls=[(40, "Ground, Colt 1")])
+    save(tmp_path, "B", "Ford 2-1", 38, 60)
+    assert len(viewer.list_sessions(tmp_path)) == 1
+
+
+def test_the_id_stays_while_others_join(tmp_path):
+    save(tmp_path, "A", "Colt 1-1", 0, 30)
+    before = viewer.list_sessions(tmp_path)[0]["id"]
+    save(tmp_path, "B", "Ford 2-1", 20, 60)
+    assert [s["id"] for s in viewer.list_sessions(tmp_path)] == [before]
+
+
+def test_a_file_that_grows_is_read_again(tmp_path):
+    save(tmp_path, "A", "Colt 1-1", 0, 30)
+    assert viewer.list_sessions(tmp_path)[0]["time"].endswith("12:00-12:30")
+    save(tmp_path, "A", "Colt 1-1", 0, 100)
+    assert viewer.list_sessions(tmp_path)[0]["time"].endswith("12:00-13:40")
+
+
+def test_damaged_and_empty_files_do_not_hide_the_others(tmp_path):
+    save(tmp_path, "A", "Colt 1-1", 0, 30)
+    save(tmp_path, "B", "Ford 2-1", 0, 30, tracks={})
+    for number, text in enumerate(("{", "[]", '{"tracks": {"x": 1}}')):
+        (tmp_path / f"tracks_kutaisi_x_y_20261226-13000{number}.json"
+         ).write_text(text)
+    assert groups(tmp_path) == [["Colt 1-1"]]
+
+
+def test_files_from_before_the_points_had_a_time(tmp_path):
+    """The day is in the name, the time in the radio log. That may start with
+    calls from before the flight, which must not end up on the next day."""
+    name = save(tmp_path, "A", "Colt 1-1", 0, 30)
+    data = json.loads((tmp_path / name).read_text())
+    for track in data["tracks"].values():
+        track[:] = [point[:4] for point in track]
+    data["chatter"] = [{"t": t, "kind": "rx", "who": "A", "text": t,
+                        "freq": 270.0} for t in ("11:40:00", "12:25:00")]
+    (tmp_path / name).write_text(json.dumps(data))
+    assert viewer.list_sessions(tmp_path)[0]["time"].endswith("12:00-12:25")
+
+
+def test_one_radio_log_in_the_order_of_time(tmp_path, airfield):
+    """A call in two files was made once, and belongs to both flights."""
+    both = (25, "Kutaisi information Kilo")
+    names = [save(tmp_path, "A", "Colt 1-1", 0, 30, [(21, "one"), (29, "four")]),
+             save(tmp_path, "B", "Ford 2-1", 20, 60, [(22, "two")])]
+    for name in names:
+        data = json.loads((tmp_path / name).read_text())
+        data["chatter"].append({"ts": NOON + both[0] * 60, "kind": "tx",
+                                "who": "ATC", "text": both[1], "freq": 270.5})
+        (tmp_path / name).write_text(json.dumps(data))
+    log = viewer.session_snapshot([tmp_path / n for n in names], airfield,
+                                  None)["chatter"]
+    assert [call["text"] for call in log] == ["one", "two", both[1], "four"]
+    assert [call["flights"] for call in log] == [
+        names[:1], names[1:], names, names[:1]]
+
+
+def test_who_flew_twice_has_two_paths(tmp_path, airfield):
+    task = {"stingray_training_tasks": {"Colt 1-1": [{"task_id": 1}]}}
+    names = [save(tmp_path, "A", "Colt 1-1", 0, 30),
+             save(tmp_path, "A", "Colt 1-1", 33, 60, **task)]
+    data = viewer.session_snapshot([tmp_path / n for n in names], airfield, None)
+    assert [(ac["callsign"], ac["flight"]) for ac in data["aircraft"]] == [
+        ("A", names[0]), ("Colt 1-1", names[0]),
+        ("A (2)", names[1]), ("Colt 1-1 (2)", names[1])]
+    assert list(data["stingray_training_tasks"]) == ["Colt 1-1 (2)"]
+
+
+@pytest.fixture
+def site(tmp_path, airfield):
+    save(tmp_path, "A", "Colt 1-1", 0, 30)
+    save(tmp_path, "B", "Ford 2-1", 20, 60)
+    server = viewer.start_viewer(airfield, 0, debrief_dir=tmp_path,
+                                 credentials={"me": "secret"})
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    server.shutdown()
+    server.server_close()
+
+
+def get(url, login=True, **headers):
+    if login:
+        headers["Authorization"] = "Basic " + base64.b64encode(
+            b"me:secret").decode()
+    try:
+        with urllib.request.urlopen(
+                urllib.request.Request(url, headers=headers), timeout=5) as got:
+            return got.status, got.headers, got.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.headers, error.read()
+
+
+def test_the_page_gets_a_session(site):
+    sessions = json.loads(get(f"{site}/api/sessions")[2])["sessions"]
+    url = f"{site}/api/session/{sessions[0]['id']}"
+    status, headers, plain = get(url)
+    assert status == 200 and headers["Content-Encoding"] is None
+    status, headers, packed = get(url, **{"Accept-Encoding": "gzip"})
+    assert headers["Content-Encoding"] == "gzip"
+    assert gzip.decompress(packed) == plain
+    data = json.loads(plain)
+    assert data["session"] == sessions[0]
+    assert {ac["flight"] for ac in data["aircraft"]} == {
+        flight["name"] for flight in sessions[0]["flights"]}
+
+
+@pytest.mark.parametrize("wanted", [
+    "", "x", "20261226-000000", "../viewer.py", "..%2f.viewer-auth.json"])
+def test_no_other_session_and_no_other_file(site, wanted):
+    assert get(f"{site}/api/session/{wanted}")[0] == 404
+
+
+def test_sessions_need_the_login(site):
+    assert get(f"{site}/api/sessions", login=False)[0] == 401
+    assert get(f"{site}/api/session/20261226-120000", login=False)[0] == 401

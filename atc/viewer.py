@@ -4,8 +4,9 @@ A sidecar service for sharing the map on the Internet with *no authority*:
 
 - GET-only: there is no POST handler, so no request can restart, stop or
   mutate anything. The stdlib answers other methods with 501.
-- The map = the newest debrief file (the bot autosaves one per pilot spawn
-  every ~10 s), so it never needs the DCS bridge or the bot.
+- The map = the newest session: the debrief files (the bot autosaves one per
+  pilot spawn every ~10 s) of those who flew at the same time. So it never needs
+  the DCS bridge or the bot.
 - The live debug page is passed on from the bot for who is on SRS, and nothing
   else of the bot is (`share.py`).
 - Debrief playback is client-side: the browser fetches a saved file and renders
@@ -31,6 +32,7 @@ on the Internet.
 from __future__ import annotations
 
 import base64
+import gzip
 import hashlib
 import hmac
 import json
@@ -217,6 +219,102 @@ def list_debriefs(debrief_dir: Path) -> list[dict]:
     return out
 
 
+# ---- sessions: the flights that were up at the same time ----
+
+SESSION_GAP_S = 300.0  # crashed and back again is still the same session
+
+
+def flights(debrief_dir: Path, _known: dict = {}) -> list[dict]:
+    """Every saved flight with a trail: who, from when to when.
+
+    The page asks every few seconds, so a file is only read when it is new or
+    has changed."""
+    found, known = [], {}
+    for path in debrief_dir.glob("tracks_*.json"):
+        if not _valid_debrief_name(path.name):
+            continue
+        try:
+            stat = path.stat()
+            key = str(path), stat.st_mtime_ns, stat.st_size
+            flight = _known.get(key) or _flight(path)
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue  # half written or damaged: the others still show
+        known[key] = flight
+        if flight.get("start"):
+            found.append(flight)
+    _known.clear()
+    _known.update(known)
+    return sorted(found, key=lambda flight: (flight["start"], flight["name"]))
+
+
+def _called_at(entry: dict, name: str) -> float:
+    """When a call was made. Files from before December 2026 only have the
+    clock; the day is in the file name. They may hold calls from before the
+    flight too, so it is the nearest such moment, not the next one."""
+    if entry.get("ts"):
+        return float(entry["ts"])
+    start = _started(name)
+    clock = re.fullmatch(r"(\d\d):(\d\d):(\d\d)", str(entry.get("t") or ""))
+    if not clock:
+        return start
+    hours, minutes, seconds = map(int, clock.groups())
+    began = time.localtime(start)
+    later = (hours * 3600 + minutes * 60 + seconds - began.tm_hour * 3600
+             - began.tm_min * 60 - began.tm_sec)
+    return start + (later + 43200) % 86400 - 43200
+
+
+def _started(name: str) -> float:
+    stamp = name[-len(".json") - _STAMP_LEN:-len(".json")]
+    return time.mktime(time.strptime(stamp, "%Y%m%d-%H%M%S"))
+
+
+def _flight(path: Path) -> dict:
+    data = json.loads(path.read_text())
+    tracks = data.get("tracks") or {}
+    if not tracks:
+        return {}
+    times = [point[4] for track in tracks.values() for point in track
+             if len(point) > 4 and point[4]] or [_started(path.name)]
+    # Parked aircraft leave no trail, but may still talk.
+    talked = [_called_at(entry, path.name)
+              for entry in data.get("chatter") or []]
+    longest = max(tracks, key=lambda name: len(tracks[name]))
+    return {"name": path.name, "start": min(times),
+            "end": max(times + talked),
+            "callsign": data.get("callsign") or longest,
+            "player": data.get("player") or ""}
+
+
+def list_sessions(debrief_dir: Path) -> list[dict]:
+    """The saved flights, those that overlap in time together, newest first.
+
+    A session runs from when the first one appears until the last one leaves.
+    Its id is the start of its first flight, so it stays the same while others
+    join."""
+    sessions: list[dict] = []
+    for flight in flights(debrief_dir):
+        if sessions and flight["start"] <= sessions[-1]["end"] + SESSION_GAP_S:
+            sessions[-1]["flights"].append(flight)
+            sessions[-1]["end"] = max(sessions[-1]["end"], flight["end"])
+        else:
+            sessions.append({
+                "id": flight["name"][-len(".json") - _STAMP_LEN:-len(".json")],
+                "start": flight["start"], "end": flight["end"],
+                "flights": [flight]})
+    for session in sessions:
+        session["time"] = _clock(session, "%Y-%m-%d ")
+        session["flights"] = [dict(flight, time=_clock(flight))
+                              for flight in session["flights"]]
+    return sessions[::-1]
+
+
+def _clock(span: dict, day: str = "") -> str:
+    """"18:44-19:47", on the clock of the radio log."""
+    return (time.strftime(day + "%H:%M", time.localtime(span["start"]))
+            + time.strftime("-%H:%M", time.localtime(span["end"])))
+
+
 def _parse_wind_kt(text: str) -> tuple[float, float] | None:
     """(dir_deg, speed_kt) from a spoken wind phrase, or None.
 
@@ -288,7 +386,48 @@ def sortie_conditions(chatter: list[dict]) -> dict:
 
 
 def debrief_snapshot(path: Path, airfield, basemap: str | None) -> dict:
-    """A map payload built purely from a saved debrief file.
+    """The map payload of one saved flight, see `session_snapshot`."""
+    return session_snapshot([path], airfield, basemap)
+
+
+def _merge(paths: list[Path]) -> tuple[list[dict], list[dict], dict]:
+    """Aircraft, radio log and training tasks of these flights together.
+
+    Each says which file it is from (`flight`), so the page can hide a flight.
+    Who flew twice gets a number: the page knows an aircraft by its callsign."""
+    aircraft: list[dict] = []
+    log: dict[tuple, dict] = {}
+    tasks: dict[str, list] = {}
+    taken: set[str] = set()
+    for path in paths:
+        tracks = TrackHistory()
+        tracks.load(path)
+        names = {}
+        for callsign in tracks.callsigns():
+            name, number = callsign, 1
+            while name in taken:
+                number += 1
+                name = f"{callsign} ({number})"
+            taken.add(name)
+            names[callsign] = name
+            aircraft.append(dict(
+                _retained(name, tracks.path(callsign), tracks.comms(callsign)),
+                flight=path.name))
+        for entry in TrackHistory.read_chatter(path):
+            # A call that is in the files of two pilots was made once.
+            at = _called_at(entry, path.name)
+            key = at, entry.get("kind"), entry.get("who"), entry.get("text")
+            log.setdefault(key, dict(entry, flights=[], at=at))
+            if path.name not in log[key]["flights"]:
+                log[key]["flights"].append(path.name)
+        for callsign, given in TrackHistory.read_stingray_training(path).items():
+            tasks.setdefault(names.get(callsign, callsign), []).extend(given)
+    chatter = sorted(log.values(), key=lambda entry: entry.pop("at"))
+    return aircraft, chatter, tasks
+
+
+def session_snapshot(paths: list[Path], airfield, basemap: str | None) -> dict:
+    """A map payload built purely from saved debrief files.
 
     Same shape as the bot's live snapshot (so the same page renders it), but
     every aircraft is a retained trail (`active: false`) and there is no AI
@@ -297,12 +436,7 @@ def debrief_snapshot(path: Path, airfield, basemap: str | None) -> dict:
     (final wedge, runway corridor, line-up) are drawn for the runway the
     sortie actually used, not the config default.
     """
-    tracks = TrackHistory()
-    tracks.load(path)
-    chatter = TrackHistory.read_chatter(path)
-    aircraft = [_retained(callsign, tracks.path(callsign),
-                          tracks.comms(callsign))
-                for callsign in tracks.callsigns()]
+    aircraft, chatter, tasks = _merge(paths)
     conditions = sortie_conditions(chatter)
     # Rebuild the zone geometry for the sortie's runway. The airfield object
     # is shared/mutable, so flip the runway, derive the payload, and restore —
@@ -322,8 +456,8 @@ def debrief_snapshot(path: Path, airfield, basemap: str | None) -> dict:
                   "text": conditions["text"]}
     # Coalition bullseye, saved with the sortie (None for older files). Drawn
     # on the map so a bullseye call can be checked by eye during review.
-    af["bullseye"] = TrackHistory.read_bullseye(path)
-    tasks = TrackHistory.read_stingray_training(path)
+    af["bullseye"] = next(
+        filter(None, map(TrackHistory.read_bullseye, paths)), None)
     # The dcsmaps tiles are plain http:// — an https:// viewer page must not
     # load them directly (mixed content = blocked = black map). Rewrite the
     # URL to the viewer's own tile proxy, which fetches from dcsmaps over
@@ -343,7 +477,7 @@ def debrief_snapshot(path: Path, airfield, basemap: str | None) -> dict:
         "chatter": chatter,
         "error": None,
         "replay": True,
-        "replay_name": path.name,
+        "replay_name": paths[0].name,
         "control": None,
         "stingray_training_tasks": tasks,
     }
@@ -468,10 +602,12 @@ def make_handler(service: "ViewerService"):
             pass  # keep the log clean; auth failures are logged explicitly
 
         def _send(self, status: int, body: bytes, content_type: str,
-                  referrer: str = "no-referrer") -> None:
+                  referrer: str = "no-referrer", encoding: str = "") -> None:
             try:
                 self.send_response(status)
                 self.send_header("Content-Type", content_type)
+                if encoding:
+                    self.send_header("Content-Encoding", encoding)
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
                 # The viewer is read-only; nothing here may be cached as an
@@ -600,6 +736,27 @@ def make_handler(service: "ViewerService"):
             except (BrokenPipeError, ConnectionResetError):
                 self.close_connection = True
 
+        def _session(self, wanted: str) -> None:
+            """All flights of one session, ready to draw."""
+            session = next((s for s in list_sessions(service.debrief_dir)
+                            if s["id"] == wanted), None)
+            if session is None:
+                self._send(404, b'{"error": "not found"}',
+                           "application/json; charset=utf-8")
+                return
+            snapshot = session_snapshot(
+                [service.debrief_dir / flight["name"]
+                 for flight in session["flights"]],
+                service.airfield, service.basemap)
+            snapshot["session"] = session
+            snapshot["version"] = os.environ.get("ATC_VERSION", "")
+            body = json.dumps(snapshot, separators=(",", ":")).encode()
+            # A big evening is some megabytes, and a tenth of it when packed.
+            packed = "gzip" in (self.headers.get("Accept-Encoding") or "")
+            self._send(200, gzip.compress(body, 5) if packed else body,
+                       "application/json; charset=utf-8",
+                       encoding="gzip" if packed else "")
+
         def _route(self) -> None:
             split = urlsplit(self.path)
             path = split.path
@@ -630,6 +787,14 @@ def make_handler(service: "ViewerService"):
                 self._send(200, json.dumps(
                     {"debriefs": list_debriefs(service.debrief_dir)}).encode(),
                     "application/json; charset=utf-8")
+                return
+            if path == "/api/sessions":
+                self._send(200, json.dumps(
+                    {"sessions": list_sessions(service.debrief_dir)}).encode(),
+                    "application/json; charset=utf-8")
+                return
+            if path.startswith("/api/session/"):
+                self._session(path[len("/api/session/"):])
                 return
             if path.startswith("/api/debrief/"):
                 name = path[len("/api/debrief/"):]

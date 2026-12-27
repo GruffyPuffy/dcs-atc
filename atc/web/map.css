@@ -24,7 +24,7 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden;
 .status.bad { color: #f85149; }
 .legend { margin-left: auto; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .toggle { color: var(--muted); display: flex; align-items: center; gap: 5px; cursor: pointer; }
-#debrief-select { background: var(--panel); color: var(--muted);
+#debrief-select, #session-select { background: var(--panel); color: var(--muted);
   border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px;
   font: inherit; max-width: 260px; }
 #debug-mark-btn { background: var(--panel); color: var(--text);
@@ -135,3 +135,23 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden;
 .simulation select, .simulation button { background: var(--panel);
   color: var(--text); border: 1px solid var(--line); border-radius: 4px;
   padding: 2px 8px; font: inherit; }
+
+/* Viewer: the flights of a session, to show or hide. */
+.flight { display: flex; align-items: center; gap: 8px; padding: 5px 4px;
+  border-bottom: 1px solid var(--line); }
+.flight:hover { background: #21262d; }
+.flight label { flex: 1; min-width: 0; display: flex; align-items: center;
+  gap: 8px; cursor: pointer; }
+.flight .who { min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+.flight small { display: block; color: var(--muted); overflow: hidden;
+  text-overflow: ellipsis; }
+.flight.off .who { opacity: .5; }
+.flight button, #flights-all { background: var(--panel); color: var(--muted);
+  border: 1px solid var(--line); border-radius: 4px; padding: 1px 8px;
+  font: inherit; cursor: pointer; }
+.flight button:hover, #flights-all:hover { border-color: var(--control);
+  color: var(--control); }
+#flights-all { margin-top: 10px; }
+#flights-all[hidden] { display: none; }
+#session-select { max-width: 420px; }

@@ -24,17 +24,17 @@
     </label>
     <a href="/live" title="Watch live, or get your page for OpenKneeboard">Live</a>
     <a href="/help" title="The live page, and how to get it in OpenKneeboard">Help</a>
-    <select id="debrief-select" title="Pick a saved debrief (read-only replay)">
-      <option value="" disabled>— pick a debrief —</option>
+    <select id="session-select" title="Everybody who flew at the same time (read-only replay)">
+      <option value="" disabled>— pick a session —</option>
     </select>
   </header>
   <div id="map"></div>
   <aside id="panel">
-    <h2>Traffic</h2>
-    <table id="traffic">
-      <thead><tr><th>Callsign</th><th>Phase</th><th>Alt</th><th>Hdg</th></tr></thead>
-      <tbody></tbody>
-    </table>
+    <h2>Flights</h2>
+    <div id="flights"></div>
+    <button id="flights-all" type="button" hidden>Show all</button>
+    <!-- Live traffic, which a replay does not have. map.js writes to it. -->
+    <table id="traffic" hidden><tbody></tbody></table>
     <p id="error" class="error" hidden></p>
   </aside>
   <section id="chatter" class="collapsed">

@@ -1981,6 +1981,25 @@ one line per event, a new file after an hour without anyone). It holds:
 Read it with `atc/cases.py session <file>`; `--short` shows only what deserves a
 look. The map and the viewer do not use it.
 
+### Sessions in the viewer
+
+The public viewer shows saved flights by **session**: all flights that overlap in
+time, from when the first pilot appears until the last one leaves. The viewer
+finds them by itself from the debrief files; a break of up to 5 minutes (crashed
+and back again) is still the same session. The dropdown lists them, newest first:
+"2026-12-26 18:44-19:47 · Echo 2-1, Echo 2-2, Adder 1-1".
+
+On the right are the flights of the session, all shown at first:
+
+- untick a flight to hide its path, radio marks, tasks and radio calls;
+- **only** shows that flight alone, **Show all** brings the others back;
+- point at a flight, and its path stands out from the others.
+
+The radio log holds the calls of all shown flights in the order of time. Who flew
+twice in a session is listed twice, the second path as "Adder 1-1 (2)". The bot's
+own map page still loads one debrief at a time. (`viewer.list_sessions`,
+`session_snapshot`; `/api/sessions` and `/api/session/<id>`.)
+
 ### Chart overlay (georeferenced kneeboard)
 
 **All ATC geometry lives in `airspace.json`, in DCS's coordinate system.** The
